@@ -5,6 +5,7 @@ import { parseAuthoredJsx } from './authored-forwarding.mjs'
 import { componentFingerprint } from './component-proof.mjs'
 import { baseRule, cssFields, cssParser } from './prepared-css.mjs'
 import { inlinePadding, preparedOpenings } from './prepared-site-qualification.mjs'
+import { sourceUseId } from './selection-provenance.mjs'
 import { recordKeyInput } from './runtime-record-contract.mjs'
 import { identifier, member, returnedValue, renderOwnerFunction, walk } from './record-render-path.mjs'
 
@@ -115,27 +116,29 @@ function keyedCollection(fn, element, record) {
   return calls.length === 1 && key
 }
 
-function absentTopPadding(root, graph, host) {
+function absentStyle(root, graph, host, property) {
   const parser = cssParser(root)
   const classes = host.attributes.find(attr => attr.name?.name === 'className')?.value
   if (classes?.type !== 'StringLiteral' || host.attributes.some(attr => attr.name?.name === 'style'))
-    throw Error('Absent top padding requires a literal native class and no inline styles.')
+    throw Error('An absent property needs a literal native class and no inline styles.')
+  const competitors = property === 'padding-top' ? /^(?:all|padding|padding-top|padding-block(?:-start|-end)?)$/ :
+    /^(?:all|border-radius|border-(?:top|bottom)-(?:left|right)-radius|border-(?:start|end)-(?:start|end)-radius)$/
   const guards = new Set()
   for (const sheet of graph.sheets) {
     parser.parse(read(root,sheet.file,/\.css$/)).walkRules(rule => {
       if (rule.nodes.some(declaration => declaration.type === 'decl' &&
-          /^(?:all|padding|padding-top|padding-block(?:-start|-end)?)$/.test(declaration.prop)))
+          competitors.test(declaration.prop)))
         guards.add(rule.selector)
     })
   }
-  return [{property:'padding-top', absent:true, guards:[...guards], local:'ordinary'}]
+  return [{property, absent:true, guards:[...guards], local:'ordinary'}]
 }
 
 export function mappedPreviewSites(root, map, graph, resolved, boundary) {
   if (!map) return []
   if (map.version !== 1 || !Array.isArray(map.bindings) || !map.bindings.length || map.bindings.length > 12)
     throw Error('Invalid shared preview binding map.')
-  const ids = new Set(), owners = new Set()
+  const ids = new Set(), owners = new Set(), placements = new Map()
   return map.bindings.map(spec => {
     const { id, scope, host, invocation, css, properties, record, absent } = spec
     const key = JSON.stringify(host)
@@ -148,8 +151,8 @@ export function mappedPreviewSites(root, map, graph, resolved, boundary) {
         .every(value => typeof value === 'string' && /^[a-zA-Z_$][\w$]*$/.test(value)) ||
         !Array.isArray(record.dependencies) || record.dependencies.length === 0 || record.dependencies.length > 8))
       throw Error('A record binding requires the collection, forwarded record and source dependencies.')
-    if (absent && (!record || css || absent !== 'padding-top' || properties.length !== 1 || properties[0] !== absent))
-      throw Error('The reviewed absent-property adapter supports keyed physical top padding.')
+    if (absent && (!record || css || !knownProperties.has(absent) || properties.length !== 1 || properties[0] !== absent))
+      throw Error('An absent property requires a single reviewed input on a keyed record.')
     ids.add(id)
     owners.add(key)
     const source = anchor(root, host)
@@ -157,8 +160,15 @@ export function mappedPreviewSites(root, map, graph, resolved, boundary) {
         !directRender(source.fn, source.element, scope === 'shared'))
       throw Error('The mapped part must be an authored native render opening.')
     const placement = invocation && mappedInvocation(root, invocation, {...source,spec:host}, resolved, record)
+    const namespace = placement && sourceUseId(placement.file,placement.owner,placement.opening)
+    if (placement) {
+      const owner = JSON.stringify([placement.component,record ?? null])
+      if (placements.has(namespace) && (!record || placements.get(namespace) !== owner))
+        throw Error('The same invocation has conflicting placement or record identity.')
+      placements.set(namespace,owner)
+    }
     const padding = !css && inlinePadding(source.node)
-    const styles = absent ? absentTopPadding(root,graph,source.node) : css ? stylesheetStyles(root, graph, css, source.node, properties) :
+    const styles = absent ? absentStyle(root,graph,source.node,absent) : css ? stylesheetStyles(root, graph, css, source.node, properties) :
       padding && properties.length === 1 && properties[0] === 'padding-top' &&
         [{property:'padding-top', tag:source.node.name.name, inlinePadding:true, base:padding.base}]
     if (!styles) throw Error('The mapped inline padding has no unambiguous static shorthand.')
@@ -167,7 +177,7 @@ export function mappedPreviewSites(root, map, graph, resolved, boundary) {
       .map(file => [file,componentFingerprint(read(root,file,/\.[jt]sx?$/))]))
     const dependencies = [...new Set([...relevantCSS,...Object.keys(proofs)])]
     return { ...host, id:'mapped-' + id, styles, dependencies, mapping:{scope, properties,
-      ...(placement ? {invocation:placement} : {}), ...(record ? {record} : {})},
+      ...(placement ? {invocation:placement} : {}), ...(record ? {record:{...record,namespace}} : {})},
       ...(placement ? {componentProof:proofs} : {}) }
   })
 }
@@ -175,6 +185,7 @@ export function mappedPreviewSites(root, map, graph, resolved, boundary) {
 export function markMappedPlacements(file, sites, code, tree, out) {
   let changed = false
   let records = false
+  const registered = new Set()
   for (const site of sites) {
     const placement = site.mapping?.invocation
     if (placement?.file !== file || componentFingerprint(code) !== site.componentProof[file]) continue
@@ -184,10 +195,12 @@ export function markMappedPlacements(file, sites, code, tree, out) {
     const record = site.mapping.record
     let token = JSON.stringify(site.id)
     if (record) {
+      if (registered.has(record.namespace)) continue
       const key = recordKeyInput(opening)
       if (key?.field !== record.field) continue
-      token = '{__liMappedRecord(' + JSON.stringify(site.id) + ',' + record.collection + ',' + key.variable + ',' +
+      token = '{__liMappedRecord(' + JSON.stringify(record.namespace) + ',' + record.collection + ',' + key.variable + ',' +
         JSON.stringify(key.field) + ')}'
+      registered.add(record.namespace)
       records = true
     }
     out.appendLeft(opening.attributes.at(-1)?.end ?? opening.name.end, ' ' + prop + '=' + token)
@@ -197,10 +210,14 @@ export function markMappedPlacements(file, sites, code, tree, out) {
   return changed
 }
 
-export function mappedHostGate(tree, site, owner, out) {
+export function mappedHostGate(tree, site, owner, out, registered) {
   if (!site.mapping?.invocation) return ''
   const parameter = renderOwnerFunction(tree,owner)?.params[0]
   if (parameter?.type !== 'ObjectPattern') return null
-  out.appendLeft(parameter.start + 1, prop + ',')
-  return prop + (site.mapping.record ? '?.site === ' : ' === ') + JSON.stringify(site.id)
+  if (!registered.has(parameter)) {
+    out.appendLeft(parameter.start + 1, prop + ',')
+    registered.add(parameter)
+  }
+  return site.mapping.record ? prop + '?.site === ' + JSON.stringify(site.mapping.record.namespace) :
+    prop + ' === ' + JSON.stringify(site.id)
 }

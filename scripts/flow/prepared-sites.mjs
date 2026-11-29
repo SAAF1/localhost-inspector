@@ -232,6 +232,7 @@ export function preparedSites(root, manifest, { authoredUseSchema = 0 } = {}) {
         const recordRoots = new Set()
         const reserved = new Set()
         const preparedAtOpening = new Map()
+        const mappedParameters = new Set()
         for (const [index, site] of recipes.entries()) {
           if (typeof site.id !== 'string' || !/^[a-z][a-z0-9-]{0,63}$/.test(site.id)) continue
           revisions[site.id] = null
@@ -288,7 +289,7 @@ export function preparedSites(root, manifest, { authoredUseSchema = 0 } = {}) {
           if (site.surface && (!surface || code.slice(surface.start,surface.end)!==site.surface.opening)) continue
           const revision = preparedRevision(root, namespace, site, code, tree, owner, dependencies)
           if (!revision) continue
-          const mappingGate = mappedHostGate(tree, site, owner, out)
+          const mappingGate = mappedHostGate(tree, site, owner, out, mappedParameters)
           if (mappingGate === null) continue
           revisions[site.id] = revision
           if (site.input || (!site.moduleClass && targets.some(({ style }) => !style.local && !style.forwarded &&

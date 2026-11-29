@@ -345,3 +345,22 @@ test('an evaluated project data import corroborates projected records across qua
   writeFileSync(join(dir,'stock.json'),JSON.stringify([{...data[0],name:'Willow'},data[1]]))
   assert.throws(()=>verifyRecordSource(dir,first,catalog))
 })
+
+test('reviewed record keys retain their type and authored namespace and refuse React collisions', async () => {
+  const previous = globalThis.document
+  globalThis.document = new EventTarget()
+  try {
+    const { mappedRecordKey } = await import('../integrations/prepared-registry.mjs')
+    const first = { id: 12 }
+    const second = { id: '13' }
+    const rows = [first, second]
+    assert.deepEqual(mappedRecordKey('collection-one', rows, first, 'id'), {site:'collection-one',key:'12'})
+    assert.deepEqual(mappedRecordKey('collection-one', [...rows].reverse(), second, 'id'),
+      {site:'collection-one',key:'"13"'})
+    assert.deepEqual(mappedRecordKey('collection-two', rows, first, 'id'), {site:'collection-two',key:'12'})
+    for (const invalid of [[first,first], [first,{id:12}], [first,{id:'12'}], [{id:12}], []])
+      assert.deepEqual(mappedRecordKey('collection-one',invalid,first,'id'),{site:'collection-one'})
+    const getter = { get id() { throw Error('Do not evaluate getters for identity') } }
+    assert.deepEqual(mappedRecordKey('collection-one',[getter],getter,'id'),{site:'collection-one'})
+  } finally { globalThis.document = previous }
+})

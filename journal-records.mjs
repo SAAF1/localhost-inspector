@@ -51,7 +51,7 @@ export function journalValidators(journalRoute) {
           throw Error('Invalid reviewed record identity')
       }
       if (prepared.authored !== undefined && (prepared.authored !== 'absent' || prepared.instance === undefined ||
-          record.property !== 'padding-top')) throw Error('Invalid reviewed property baseline')
+          !['padding-top','border-radius'].includes(record.property))) throw Error('Invalid reviewed property baseline')
       const part = prepared?.part
       const validPart = part === undefined || (!field && ['background-color','border-radius','font-size'].includes(record.property) &&
         /^[a-f0-9]{32}$/.test(part?.id) && /^[a-f0-9]{64}$/.test(part.revision) &&

@@ -281,11 +281,17 @@
             (c.record && instance === undefined) ||
             (c.mapping === 'selected' && membersOf(revision,undefined,instance)[0] !== node))) return
         if (c.record) c.instance = instance
-        if (c.absent) c.styles = c.styles.filter(property => !c.absent[property] ||
-          (!node.style.padding && !node.style.paddingTop && !node.style.paddingBlock && !node.style.paddingBlockStart &&
-           !c.absent[property].some(selector => {
-             try { return node.matches(selector) } catch { return false }
-           })))
+        if (c.absent) c.styles = c.styles.filter(property => {
+          if (!c.absent[property]) return true
+          const selectorMatches = selector => {
+            try { return node.matches(selector) } catch { return false }
+          }
+          if (node.style.getPropertyValue(property) || c.absent[property].some(selectorMatches)) return false
+          if (property !== 'border-radius') return true
+          const paint = getComputedStyle(node)
+          return ['hidden','clip'].includes(paint.overflowX) && ['hidden','clip'].includes(paint.overflowY) &&
+            (paint.backgroundColor !== 'rgba(0, 0, 0, 0)' || paint.backgroundImage !== 'none')
+        })
         if (c.surface) c.styles = c.styles.filter(property => surfacePart(node,c,property))
         if (node.matches('[data-li-local-ordinary~="align-items"]') &&
             !['flex', 'inline-flex'].includes(getComputedStyle(node).display))
