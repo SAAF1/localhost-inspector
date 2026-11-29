@@ -1,2 +1,2 @@
 arms final
-Time Sprint gestures after validating runner readiness
+Verify Sprint transfer using the reserved bundle checksum
