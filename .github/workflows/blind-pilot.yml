@@ -10,6 +10,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 env:
   INSPECTOR_FREEZE: 50bdabc519d12b46a4456e9b30f671c5a917fdf0
@@ -36,12 +37,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.select.outputs.matrix) }}
-    name: ${{ matrix.subject }} ${{ matrix.stage }}
+    name: ${{ matrix.label }}
     runs-on: ubuntu-22.04
     timeout-minutes: 20
     env:
       PILOT_SUBJECT: ${{ matrix.subject }}
       PILOT_STAGE: ${{ matrix.stage }}
+      PILOT_ARM: ${{ matrix.arm }}
     steps:
       - name: Initialize public evidence
         run: |
@@ -82,6 +84,23 @@ jobs:
           npm ci
           npx playwright install --with-deps chromium
           npm run build
+      - name: Recover the pinned ordinary capture
+        if: matrix.stage == 'evaluate'
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ matrix.subject == 'sprint' && '46273231054' || '46272844063' }}
+          name: ${{ matrix.subject }}-setup
+          path: ${{ runner.temp }}/frozen-setup
+      - name: Locate the original map
+        if: matrix.stage == 'evaluate'
+        run: |
+          case "$PILOT_SUBJECT" in
+            sprint) capture="$RUNNER_TEMP/frozen-setup/mapper" ;;
+            tasker) capture="$RUNNER_TEMP/frozen-setup/flow-capture" ;;
+          esac
+          test -s "$capture/map.json"
+          echo "PILOT_CAPTURE_DIR=$capture" >> "$GITHUB_ENV"
       - name: Run requested public driver
         working-directory: pilot-driver
         run: bash "tests/pilots/blind/$PILOT_SUBJECT/$PILOT_STAGE.sh"
@@ -96,7 +115,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.subject }}-${{ matrix.stage }}
+          name: ${{ matrix.label }}
           path: ${{ runner.temp }}/subject-evidence
           if-no-files-found: error
           retention-days: 7
