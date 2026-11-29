@@ -1,2 +1,2 @@
-arms D
-Observe the cumulative refresh with the verified ordinary view
+arms final
+Verify Tasker final values and accessible selection targets
