@@ -1,2 +1,2 @@
-arms final
-Verify the matched fixture against all seven ordinary records
+arms D
+Observe the cumulative refresh with the verified ordinary view
