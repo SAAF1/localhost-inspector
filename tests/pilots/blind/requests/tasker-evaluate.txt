@@ -1,2 +1,2 @@
-arms D A final
-Run Tasker requests after verifying ordinary fixture and Inspector selection
+arms D
+Keep saved Tasker edits open across the full refresh sequence
