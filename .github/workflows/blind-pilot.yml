@@ -39,7 +39,7 @@ jobs:
       matrix: ${{ fromJSON(needs.select.outputs.matrix) }}
     name: ${{ matrix.label }}
     runs-on: ubuntu-22.04
-    timeout-minutes: 20
+    timeout-minutes: 28
     env:
       PILOT_SUBJECT: ${{ matrix.subject }}
       PILOT_STAGE: ${{ matrix.stage }}
@@ -73,6 +73,16 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: inspector-frozen/package-lock.json
+      - name: Prepare single-job input recipient
+        if: matrix.stage == 'evaluate'
+        run: bash "$PILOT_DRIVER_CHECKOUT/tests/pilots/blind/receive-assessment.sh" prepare
+      - name: Share single-job public certificate
+        if: matrix.stage == 'evaluate'
+        uses: actions/upload-artifact@v4
+        with:
+          name: recipient-${{ matrix.label }}
+          path: ${{ runner.temp }}/subject-work/assessment-delivery/recipient.pem
+          retention-days: 1
       - name: Build frozen Inspector and install matching Chromium
         working-directory: inspector-frozen
         run: |
@@ -89,7 +99,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           github-token: ${{ github.token }}
-          run-id: ${{ matrix.subject == 'sprint' && '46273231054' || '46272844063' }}
+          run-id: ${{ matrix.subject == 'sprint' && '46273231054' || '46273580800' }}
           name: ${{ matrix.subject }}-setup
           path: ${{ runner.temp }}/frozen-setup
       - name: Locate the original map
@@ -101,6 +111,9 @@ jobs:
           esac
           test -s "$capture/map.json"
           echo "PILOT_CAPTURE_DIR=$capture" >> "$GITHUB_ENV"
+      - name: Receive the private assessment
+        if: matrix.stage == 'evaluate'
+        run: bash "$PILOT_DRIVER_CHECKOUT/tests/pilots/blind/receive-assessment.sh" receive
       - name: Run requested public driver
         working-directory: pilot-driver
         run: bash "tests/pilots/blind/$PILOT_SUBJECT/$PILOT_STAGE.sh"
