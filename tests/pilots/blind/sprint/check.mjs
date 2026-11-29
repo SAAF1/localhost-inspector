@@ -3,9 +3,11 @@ import { createHash } from 'node:crypto'
 import { execFile as callbackExec } from 'node:child_process'
 import { cp, mkdir, readFile, realpath, symlink, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { attachButtonBridge, bridgeEnv, buttonKey, buttonSource } from './attach-button-bridge.mjs'
+import { setupButtonView, verifyButtonSize } from './check-button.mjs'
 import { createFixture, dailyView, dailyTitle, goalTitles, planTitle, readFixture, rowFor, ordinaryArchive, snap, waitDashboard } from './fixture.mjs'
 
 const { INSPECTOR_CHECKOUT: inspector, PILOT_EVIDENCE_DIR: out, SPRINT_NPM_CLI: npm, SPRINT_SUBJECT_ROOT: root,
@@ -13,7 +15,7 @@ const { INSPECTOR_CHECKOUT: inspector, PILOT_EVIDENCE_DIR: out, SPRINT_NPM_CLI: 
 const importInspector = name => import(pathToFileURL(join(inspector, name)).href)
 const { availablePort, launchOrdinary, openInstalled, processOwner, waitFor } = await importInspector('tests/pilots/durable/native-queue-host.mjs')
 const { installedControls } = await importInspector('tests/pilots/durable/installed-controls.mjs')
-const { candidateHandoff } = await importInspector('scripts/proposal-journal.mjs')
+const { candidateHandoff, helperResult } = await importInspector('scripts/proposal-journal.mjs')
 const execFile = promisify(callbackExec)
 const sha = source => createHash('sha256').update(source).digest('hex')
 const monotonicStart = performance.now()
@@ -35,6 +37,7 @@ const shortError = error => error.message.split('\n').slice(0, 3).join(' ')
 const capture = join(out, 'mapper')
 await mkdir(capture)
 let baseline
+let buttonBaseline
 let fixture
 let capturePath
 let phase = 'ordinary environment'
@@ -67,7 +70,10 @@ async function ordinaryPreflight() {
       await page.setViewportSize({ width: 1560, height: 1000 })
       await waitDashboard(page)
       await snap(page, join(evidence, '01-dashboard.png'))
-      fixture = await createFixture(page)
+      fixture = await createFixture(page, async setup => {
+        buttonBaseline = await setupButtonView(setup)
+        await snap(page, join(evidence, '01-setup.png'))
+      })
       baseline = await dailyView(page)
       assert.equal(await page.locator('#localhost-inspector,[data-li-prepared-instance],[data-li-contract]').count(), 0)
       await snap(page, join(evidence, '02-daily.png'))
@@ -240,21 +246,24 @@ async function selectedGoalCheck({ arm, page, worker, dir, version }) {
   record(arm + ' selected goal Undo restored ordinary baseline', { storageUnchanged: true, journal: 0 })
 }
 
-async function runArm(arm, mapping, adapter) {
+async function runArm(arm, mapping, adapter, bridge) {
   const owner = processOwner()
   const dir = join(out, arm)
   const studioDir = join(root, 'studio-' + arm)
   await mkdir(dir)
   let app = ordinary
-  if (adapter) {
+  if (adapter || bridge) {
     app = join(root, 'candidate-' + arm)
     await cp(ordinary, app, { recursive: true, filter: path => !path.includes('/node_modules') })
     await symlink(await realpath(join(ordinary, 'node_modules')), join(app, 'node_modules'), 'dir')
-    await cp(adapter, join(app, 'src/inspector-goal-identity.mjs'))
+    if (adapter) await cp(adapter, join(app, 'src/inspector-goal-identity.mjs'))
+    if (bridge) await attachButtonBridge(app, bridge)
   }
   const env = { ...process.env, INSPECTOR_AUTHORED_USE: '1', INSPECTOR_SOURCE_BOUNDARY: 'src' }
   delete env.INSPECTOR_SHARED_BINDING_MAP
   if (mapping) env.INSPECTOR_SHARED_BINDING_MAP = mapping
+  delete env[bridgeEnv]
+  if (bridge) env[bridgeEnv] = '1'
   const args = [join(inspector, 'scripts/preview-studio.mjs'), studioDir, app, ...(capturePath ? [capturePath] : [])]
   const service = owner.start(arm + ' Studio', args, { cwd: inspector, env })
   let ports = []
@@ -276,9 +285,22 @@ async function runArm(arm, mapping, adapter) {
       candidateSites: inventory.sites.length, unresolvedSites: inventory.unresolved.length,
       acceptedMappings: inventory.sites.filter(site => site.mapping).map(site => site.id) })
     assert.equal(candidateHandoff(version.directory).operations.length, 0)
+    const route = bridge ? '/sprint/new' : '/daily'
+    if (bridge) {
+      const registration = helperResult(join(studioDir, 'helper'), 'register-button-size', String(version.port), buttonKey, buttonSource)
+      assert.deepEqual(registration, { key: buttonKey, source: buttonSource })
+      record('B-prop frozen helper registration accepted', registration)
+    }
     phase = arm + ' installed attachment and empty parity'
-    session = await openInstalled(inspector, studioDir, join(root, 'profile-' + arm), record, entryFor(version.origin, '/daily'))
+    session = await openInstalled(inspector, studioDir, join(root, 'profile-' + arm), record, entryFor(version.origin, route))
     await seedVersion(session)
+    if (bridge) {
+      phase = arm + ' actual MUI Button Size through installed editor'
+      const { panel } = installedControls(session.page, session.worker)
+      await verifyButtonSize({ page: session.page, panel, journal: () => candidateHandoff(version.directory).operations,
+        waitFor, dir, baseline: buttonBaseline, fixture, record })
+      return
+    }
     const frame = session.page.frameLocator('#app-preview')
     await waitFor(async () => JSON.stringify(await dailyView(frame)) === JSON.stringify(baseline), 'Installed empty journal did not match ordinary rendered state', 15000)
     assert.deepEqual(await readFixture(frame), fixture)
@@ -310,6 +332,9 @@ try {
   if (await available('B.json') && await available('inspector-goal-identity.mjs')) {
     await runArm('B', bindings('B.json'), bindings('inspector-goal-identity.mjs'))
   }
+  const buttonInputs = new URL('./inputs/B-prop/', import.meta.url)
+  if (await readFile(new URL('button-size-vite.mjs', buttonInputs)).then(() => true, () => false))
+    await runArm('B-prop', undefined, undefined, fileURLToPath(buttonInputs))
   const { stdout: status } = await execFile('git', ['-C', ordinary, 'status', '--porcelain=v1', '--untracked-files=normal'])
   assert.equal(status, '')
 } catch (error) {

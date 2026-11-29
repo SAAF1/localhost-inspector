@@ -18,10 +18,11 @@ export const readFixture = target => target.locator('body').evaluate((_, keys) =
 
 export const rowFor = (target, title) => target.getByText(title, { exact: true }).locator('../..')
 
-export async function createFixture(page) {
+export async function createFixture(page, onSetup = () => {}) {
   await waitDashboard(page)
   await page.getByRole('link', { name: 'New Sprint', exact: true }).click()
   await page.getByRole('heading', { name: 'New Sprint', exact: true }).waitFor()
+  await onSetup(page)
   await page.getByRole('textbox', { name: 'Sprint Name' }).fill(sprint)
   for (const [index, title] of goalTitles.entries()) {
     await page.getByRole('textbox', { name: 'Goal Description' }).fill(title)
