@@ -84,13 +84,13 @@ async function ordinaryCoverage(view) {
   await view.locator('.heatmap__month').first().waitFor()
   assert.equal(await view.getByText('Statistics unavailable', { exact: true }).count(), 0)
 
-  await view.getByRole('button', { name: 'Quick add', exact: true }).click()
+  await view.locator('body').press('Control+Shift+A')
   const quick = view.getByRole('dialog', { name: 'Quick add task' })
   await quick.getByLabel('Title', { exact: true }).waitFor()
   const quickBox = await css(quick, boxProperties)
   await closeDialog(quick)
 
-  await view.getByRole('button', { name: 'Search', exact: true }).click()
+  await view.locator('body').press('Control+k')
   const search = view.getByRole('dialog', { name: 'Search tasks and notes' })
   await search.getByRole('link', { name: new RegExp(fixtures.unscheduled[0]) }).waitFor()
   const searchBox = await css(search, boxProperties)
@@ -321,7 +321,7 @@ async function checkArm(label, captureDir, ordinary, rows) {
     const observed = await ordinaryCoverage(session.frame)
     assert.deepEqual(observed, ordinary, 'Installed empty-journal app differs from ordinary computed and rendered checks')
     assert.equal(candidateHandoff(design.directory).operations.length, 0)
-    record('empty-journal parity', { arm: label, viewport: sameViewport, observed })
+    record('empty-journal parity', { arm: label, viewport: sameViewport, overlayOpen: 'ordinary keyboard shortcuts', observed })
     await capture(session.page, folder, 'empty-journal-baseline')
 
     let reopenCount = 0

@@ -1,1 +1,1 @@
-Run 1. Public setup checks on the pinned Tasker.
+Run 2. Use the ordinary documented keyboard shortcuts in both views.
