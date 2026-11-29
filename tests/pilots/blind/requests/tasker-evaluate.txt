@@ -1,2 +1,2 @@
-arms D A final
-Check Tasker after correcting the preflight assertion
+arms final A
+Observe Tasker main refresh and runtime identity
