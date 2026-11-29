@@ -1,2 +1,2 @@
 arms final
-Verify settled Tasker state and the normal mobile frame control
+Replay all sixteen tasks on the maintained evolved Tasker source
