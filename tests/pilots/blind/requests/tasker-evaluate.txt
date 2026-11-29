@@ -1,2 +1,2 @@
 arms D A final
-initial 3
+Check Tasker after correcting the preflight assertion
