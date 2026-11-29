@@ -1,5 +1,7 @@
+import { createHash } from 'node:crypto'
 import { readFileSync, realpathSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join, relative, sep } from 'node:path'
+import { parse } from '@babel/parser'
 import { localBindingNames } from './authored-use.mjs'
 import { parseAuthoredJsx } from './authored-forwarding.mjs'
 import { componentFingerprint } from './component-proof.mjs'
@@ -104,16 +106,56 @@ function mappedInvocation(root, placement, host, resolved, record) {
 function keyedCollection(fn, element, record) {
   const key = recordKeyInput(element.openingElement)
   const prop = element.openingElement.attributes.find(attr => attr.name?.name === record.prop)
-  if (!key || key.field !== record.field || !identifier(prop?.value?.expression,key.variable)) return
+  if (!key || key.field !== record.field || (record.adapter
+    ? key.variable === record.collection
+    : !identifier(prop?.value?.expression,key.variable))) return
+  const render = record.adapter ? returnedValue(fn) : fn.body
   const calls = []
-  walk(fn.body, node => {
+  walk(render, node => {
     if (node.type !== 'CallExpression' || !member(node.callee,'map') ||
         !identifier(node.callee.object,record.collection) || node.arguments.length !== 1) return
     const [callback] = node.arguments
     if (callback.type === 'ArrowFunctionExpression' && identifier(callback.params[0],key.variable) &&
-        returnedValue(callback) === element && directRender(fn,node,false)) calls.push(node)
+        (record.adapter ? !callback.async && callback.body === element : returnedValue(callback) === element) &&
+        directRender(fn,node,false)) calls.push(node)
   })
   return calls.length === 1 && key
+}
+
+function nativeAdapter(root, boundary, record, source) {
+  const { adapter } = record
+  if (adapter?.version !== 1 || typeof adapter.file !== 'string' || !adapter.file.startsWith(boundary + '/') ||
+      /\b__liNativeRecord\w*\b/.test(source.code) || !keyedCollection(source.fn,source.element,record))
+    throw Error('A native record adapter needs a local module and a directly keyed native map child.')
+  const code = read(root, adapter.file, /\.mjs$/)
+  const tree = parse(code,{sourceType:'module'})
+  walk(tree.program,node => {
+    if (['ImportDeclaration','Import','ImportExpression','ExportAllDeclaration'].includes(node.type) ||
+        (node.type === 'ExportNamedDeclaration' && node.source))
+      throw Error('A native record adapter must be a standalone module.')
+  })
+  const digest = createHash('sha256').update(code).digest('hex')
+  return { version:1, file:adapter.file, digest }
+}
+
+export async function mappedNativeRecord({root,file,tree,site,owner,element,code,index,resolveImport}) {
+  const record = site.mapping?.record
+  if (!record?.adapter) return
+  const fn = renderOwnerFunction(tree,owner)
+  if (!fn || /\b__liNativeRecord\w*\b/.test(code)) return
+  const key = keyedCollection(fn,element,record)
+  if (!key) return
+  const path = relative(dirname(file),record.adapter.file).split(sep).join('/')
+  const specifier = path.startsWith('../') ? path : './' + path
+  if (await resolveImport(specifier) !== join(root,record.adapter.file)) return
+  const loader = '__liNativeRecordLoader' + index
+  const reader = '__liNativeRecordReader' + index
+  return { fn,
+    load:'const ' + loader + ' = () => import(' + JSON.stringify(specifier) + ');',
+    subscribe:'\nconst ' + reader + ' = __liNativeRecordUse(' + loader + ');\n',
+    instance:'__liNativeRecordKey(' + JSON.stringify(record.namespace) + ',' + record.collection + ',' +
+      key.variable + ',' + JSON.stringify(key.field) + ',' + reader + ')',
+  }
 }
 
 function absentStyle(root, graph, host, property) {
@@ -148,13 +190,15 @@ export function mappedPreviewSites(root, map, graph, resolved, boundary) {
   const ids = new Set(), owners = new Set(), placements = new Map()
   return map.bindings.map(spec => {
     const { id, scope, host, invocation, css, properties, record, absent } = spec
+    const native = record && Object.hasOwn(record, 'adapter')
     const key = JSON.stringify(host)
     if (!slug.test(id ?? '') || ids.has(id) || owners.has(key) || !['selected','shared'].includes(scope) ||
         !Array.isArray(properties) || !properties.length || new Set(properties).size !== properties.length ||
         properties.some(p => !knownProperties.has(p)) || !host?.file?.startsWith(boundary + '/') ||
         (invocation && (scope !== 'selected' || !invocation.file?.startsWith(boundary + '/'))))
       throw Error('Invalid shared preview binding.')
-    if (record && (!invocation || scope !== 'selected' || ![record.collection,record.field,record.prop]
+    if (record && (scope !== 'selected' || (native ? invocation || record.prop !== undefined : !invocation) ||
+        !(native ? [record.collection,record.field] : [record.collection,record.field,record.prop])
         .every(value => typeof value === 'string' && /^[a-zA-Z_$][\w$]*$/.test(value)) ||
         !Array.isArray(record.dependencies) || record.dependencies.length === 0 || record.dependencies.length > 8))
       throw Error('A record binding requires the collection, forwarded record and source dependencies.')
@@ -164,10 +208,12 @@ export function mappedPreviewSites(root, map, graph, resolved, boundary) {
     owners.add(key)
     const source = anchor(root, host)
     if (!/^[a-z][\w-]*$/.test(source.node.name.name) ||
-        !directRender(source.fn, source.element, scope === 'shared'))
+        (!native && !directRender(source.fn, source.element, scope === 'shared')))
       throw Error('The mapped part must be an authored native render opening.')
+    const adapter = native && nativeAdapter(root,boundary,record,source)
     const placement = invocation && mappedInvocation(root, invocation, {...source,spec:host}, resolved, record)
-    const namespace = placement && sourceUseId(placement.file,placement.owner,placement.opening)
+    const use = placement ?? host
+    const namespace = (placement || record) && sourceUseId(use.file,use.owner,use.opening)
     if (placement) {
       const owner = JSON.stringify([placement.component,record ?? null])
       if (placements.has(namespace) && (!record || placements.get(namespace) !== owner))
@@ -180,11 +226,13 @@ export function mappedPreviewSites(root, map, graph, resolved, boundary) {
         [{property:'padding-top', tag:source.node.name.name, inlinePadding:true, base:padding.base}]
     if (!styles) throw Error('The mapped inline padding has no unambiguous static shorthand.')
     const relevantCSS = [...new Set(graph.sheets.map(sheet => sheet.file))]
-    const proofs = Object.fromEntries([...(placement ? [placement.file] : []), ...(record?.dependencies ?? [])]
+    const proofs = Object.fromEntries([...(placement ? [placement.file] : []), ...(!native ? record?.dependencies ?? [] : [])]
       .map(file => [file,componentFingerprint(read(root,file,/\.[jt]sx?$/))]))
-    const dependencies = [...new Set([...relevantCSS,...Object.keys(proofs)])]
+    const nativeDependencies = adapter ? [adapter.file,...record.dependencies] : []
+    if (adapter) for (const file of record.dependencies) read(root,file,/\.(?:mjs|[jt]sx?|json)$/)
+    const dependencies = [...new Set([...relevantCSS,...Object.keys(proofs),...nativeDependencies])]
     return { ...host, id:'mapped-' + id, styles, dependencies, mapping:{scope, properties,
-      ...(placement ? {invocation:placement} : {}), ...(record ? {record:{...record,namespace}} : {})},
+      ...(placement ? {invocation:placement} : {}), ...(record ? {record:{...record,namespace,...(adapter ? {adapter} : {})}} : {})},
       ...(placement ? {componentProof:proofs} : {}) }
   })
 }

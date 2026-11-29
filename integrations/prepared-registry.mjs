@@ -144,3 +144,11 @@ export function mappedRecordKey(site, records, record, field) {
   }
   return matches === 1 ? {site,key:JSON.stringify(value)} : unavailable
 }
+
+export function mappedNativeRecordKey(site, records, record, field, readKey) {
+  if (typeof readKey !== 'function') return
+  try {
+    const { key } = mappedRecordKey(site, records, record, field)
+    if (key !== undefined && readKey(record) === JSON.parse(key)) return key
+  } catch { /* A project reader can decline an occurrence. */ }
+}

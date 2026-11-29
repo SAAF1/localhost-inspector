@@ -2,7 +2,7 @@ import { componentFingerprint } from './component-proof.mjs'
 import { literalStyleInput } from './component-parts.mjs'
 import { classMemberExpression } from './class-composition.mjs'
 import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { readFileSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { preparedStyleProperties as styleProperties } from '../../journal-values.mjs'
@@ -159,14 +159,21 @@ export function preparedRevision(root, namespace, site, code, tree, owner, depen
     if (statement.type === 'ImportDeclaration' || site.symbols?.includes(name))
       hash.update(code.slice(statement.start, statement.end))
   }
+  const adapter = site.mapping?.record?.adapter
   for (const path of site.dependencies ?? []) {
     if (!dependencies.has(path)) {
-      try { dependencies.set(path, readFileSync(join(root, path))) }
+      try {
+        const absolute = join(root,path)
+        if (adapter?.file === path && realpathSync(absolute) !== absolute) return null
+        dependencies.set(path, readFileSync(absolute))
+      }
       catch (error) {
-        if (error.code !== 'ENOENT') throw error
+        if (error.code !== 'ENOENT' && adapter?.file !== path) throw error
         return null
       }
     }
+    if (adapter?.file === path && createHash('sha256').update(dependencies.get(path).toString()).digest('hex') !== adapter.digest)
+      return null
     const proof = site.componentProof?.[path]
     if (proof) {
       const key = 'component:' + path

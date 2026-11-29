@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import { flushSync } from 'react-dom'
 
 // DOM events work between the isolated extension and the app's React runtime.
@@ -47,4 +47,17 @@ export function usePreparedInput(site, field) {
     },
     () => values.get(revision) ?? null,
   )
+}
+
+export function usePreparedRecordAdapter(load) {
+  const [readKey, setReadKey] = useState(null)
+  useEffect(() => {
+    let mounted = true
+    // A failed project module must leave the ordinary app render available.
+    load().then(module => {
+      if (mounted && typeof module.readKey === 'function') setReadKey(() => module.readKey)
+    }).catch(() => {})
+    return () => { mounted = false }
+  }, [load])
+  return readKey
 }

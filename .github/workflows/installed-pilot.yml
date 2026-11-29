@@ -10,7 +10,7 @@ jobs:
   installed-pilot:
     # Keep Chromium's sandbox on without changing the runner's security policy.
     runs-on: ubuntu-22.04
-    timeout-minutes: 10
+    timeout-minutes: 12
     steps:
       - name: Record runner prerequisites
         run: |
@@ -44,6 +44,13 @@ jobs:
           set -o pipefail
           node tests/support/cloud-installed-lifecycle.mjs . "$RUNNER_TEMP/inspector-installed-evidence" 2>&1 |
             tee "$RUNNER_TEMP/inspector-installed-evidence/pilot.log"
+      - name: Exercise prepared native-record adapter
+        run: |
+          set -o pipefail
+          evidence="$RUNNER_TEMP/inspector-installed-evidence/native-queue"
+          mkdir -p "$evidence"
+          npm ci --prefix tests/pilots/durable/native-queue 2>&1 | tee "$evidence/setup.log"
+          node tests/pilots/durable/native-queue-installed.mjs "$evidence" 2>&1 | tee "$evidence/pilot.log"
       - name: Retain pilot evidence
         if: always()
         uses: actions/upload-artifact@v4

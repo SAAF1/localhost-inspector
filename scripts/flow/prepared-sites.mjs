@@ -1,4 +1,4 @@
-import { markMappedPlacements, mappedHostGate } from './shared-preview-bindings.mjs'
+import { markMappedPlacements, mappedHostGate, mappedNativeRecord } from './shared-preview-bindings.mjs'
 import { registerCatalogImport } from './record-catalog.mjs'
 import { renderOwnerFunction } from './record-render-path.mjs'
 import { markRecordCallers, markRecordHost } from './record-scope.mjs'
@@ -106,6 +106,7 @@ export function preparedSites(root, manifest, { authoredUseSchema = 0 } = {}) {
             (!config &&
               path !== (manifestData.stylesheetGraph?.entry ?? 'index.html') &&
               !manifestData.stylesheetGraph?.sheets.some((s) => s.file === path) &&
+              !manifestData.sites.some(site => site.dependencies?.includes(path)) &&
               !(path.startsWith(manifestData.boundary + '/') && /\.(?:[cm]?[jt]sx?|css)$/.test(path)))
           )
             return
@@ -194,11 +195,12 @@ export function preparedSites(root, manifest, { authoredUseSchema = 0 } = {}) {
     },
     transform: {
       order: 'pre',
-      async handler(code, id) {
+      async handler(code, id, options) {
         const file = relative(root, id)
         if (!/\.[jt]sx$/.test(file) || file.startsWith('../') || file.includes('node_modules')) return
         const { namespace, sites } = manifestData
-        const recipes = sites.filter((site) => site.file === file)
+        const nativeEnabled = authoredUseSchema && manifestData.panelBindings && manifestData.bindingMap && !options?.ssr
+        const recipes = sites.filter((site) => site.file === file && (nativeEnabled || !site.mapping?.record?.adapter))
         if (!recipes.length && !authoredUseSchema) return
         let tree
         try {
@@ -233,6 +235,7 @@ export function preparedSites(root, manifest, { authoredUseSchema = 0 } = {}) {
         const reserved = new Set()
         const preparedAtOpening = new Map()
         const mappedParameters = new Set()
+        const nativeLoaders = []
         for (const [index, site] of recipes.entries()) {
           if (typeof site.id !== 'string' || !/^[a-z][a-z0-9-]{0,63}$/.test(site.id)) continue
           revisions[site.id] = null
@@ -291,6 +294,16 @@ export function preparedSites(root, manifest, { authoredUseSchema = 0 } = {}) {
           if (!revision) continue
           const mappingGate = mappedHostGate(tree, site, owner, out, mappedParameters)
           if (mappingGate === null) continue
+          const record = site.mapping?.record
+          let nativeInstance
+          if (record?.adapter) {
+            const native = await mappedNativeRecord({root,file,tree,site,owner,element:matches[0].element,code,index,
+              resolveImport:async specifier => (await this.resolve(specifier,id))?.id})
+            if (!native) continue
+            nativeLoaders.push(native.load)
+            subscriptions.set(native.fn, (subscriptions.get(native.fn) ?? '') + native.subscribe)
+            nativeInstance = native.instance
+          }
           revisions[site.id] = revision
           if (site.input || (!site.moduleClass && targets.some(({ style }) => !style.local && !style.forwarded &&
               !style.css?.selector && !['border-radius', 'font-size'].includes(style.property)))) reserved.add(node.start)
@@ -436,7 +449,7 @@ export function preparedSites(root, manifest, { authoredUseSchema = 0 } = {}) {
             out.appendLeft(node.attributes.at(-1)?.end ?? node.name.end,
               markers + ' data-li-revision={' + when(JSON.stringify(revision)) + '}' +
               ' data-li-mapped-scope={' + when(JSON.stringify(site.mapping.scope)) + '}' +
-              (site.mapping.record ? ' data-li-prepared-instance={' + when('__liPreviewPlacement.key') + '}' : '') +
+              (record ? ' data-li-prepared-instance={' + when(nativeInstance ?? '__liPreviewPlacement.key') + '}' : '') +
               ' data-li-contract={' + when(JSON.stringify(JSON.stringify(contract))) + '}')
           } else out.appendLeft(
             node.attributes.at(-1)?.end ?? node.name.end,
@@ -479,8 +492,14 @@ export function preparedSites(root, manifest, { authoredUseSchema = 0 } = {}) {
           styles.set(moduleId, css)
           out.prepend('import ' + JSON.stringify(moduleId) + ';\n')
         }
+        if (nativeLoaders.length) out.prepend(
+          'import { mappedNativeRecordKey as __liNativeRecordKey } from "virtual:inspector-prepared-registry";\n' +
+          'import { usePreparedRecordAdapter as __liNativeRecordUse } from "' + runtime + '";\n' +
+          nativeLoaders.join('\n') + '\n',
+        )
         for (const [fn, declarations] of subscriptions) insertInputSubscriptions(out, fn, declarations)
-        if (subscriptions.size) out.prepend('import { usePreparedInput as __liUse } from "' + runtime + '";\n')
+        if (subscriptions.size && recipes.some(site => site.input))
+          out.prepend('import { usePreparedInput as __liUse } from "' + runtime + '";\n')
         return { code: out.toString(), map: out.generateMap({ hires: true, source: id }) }
       },
     },
