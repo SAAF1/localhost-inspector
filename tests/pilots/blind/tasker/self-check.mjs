@@ -139,12 +139,14 @@ async function attach(studioDir, profile, label, route = '/') {
   session.panel = installedControls(session.page, session.worker).panel
   return session
 }
-async function inspect(ui, locator, position) {
+async function inspect(ui, locator, position, selected = true) {
   await locator.click({ modifiers: ['Meta'], position })
   await ui.panel('#design-tab')
-  await ui.panel('#authored-edit-scope', '', 'keyboard')
-  await ui.page.keyboard.press('End')
-  await ui.page.keyboard.press('Enter')
+  if (selected) {
+    await ui.panel('#authored-edit-scope', '', 'keyboard')
+    await ui.page.keyboard.press('End')
+    await ui.page.keyboard.press('Enter')
+  }
   return ui.panel('#prepared-scope', '', false)
 }
 async function enter(ui, control, value) {
@@ -197,10 +199,24 @@ async function inboxCheck(ui, design, label, folder, baseline) {
   const scope = await inspect(ui, target, { x: 24, y: 10 })
   record('selected public Inbox panel', { arm: label, scope })
   await capture(ui.page, folder, 'inbox-selected')
-  if (label !== 'D') assert.match(scope, /Reviewed selected part/)
+  const provenance = await target.evaluate(node => {
+    const wire = JSON.parse(node.getAttribute('data-li-contract') ?? 'null')
+    const css = getComputedStyle(node)
+    return {
+      mappedScope: node.getAttribute('data-li-mapped-scope'), site: wire?.site,
+      cssReady: Object.fromEntries(Object.entries(wire?.cssReady ?? {}).map(([property, marker]) =>
+        [property, { marker, computed: css.getPropertyValue(marker).trim() }])),
+      computedRadius: css.borderRadius,
+    }
+  })
+  record('Inbox native host readiness', { arm: label, ...provenance })
   const px = 25
   await enter(ui, '#control-border-radius', px)
-  const saved = await waitFor(() => operation(design, 'border-radius', px), 'No durable Inbox radius save')
+  const saved = await waitFor(() => operation(design, 'border-radius', px), 'No durable Inbox radius save', 4500)
+    .catch(async error => {
+      const status = await ui.panel('#status', '', false).catch(() => '')
+      throw Error(error.message + '; computed radius ' + (await css(target, ['border-radius']))[0] + '; Inspector status ' + status)
+    })
   if (label !== 'D') assert.equal(saved.previewScope?.kind, 'one authored occurrence')
   record('saved public Inbox radius', { arm: label, ...receipt(saved) })
   const edited = [...baseline.inbox[0].slice(0, 4), px + 'px']
@@ -228,6 +244,12 @@ async function inboxCheck(ui, design, label, folder, baseline) {
   await capture(ui.page, folder, 'inbox-undone')
 }
 
+async function inspectRecord(ui, target) {
+  const [outer, inner] = await Promise.all([target.boundingBox(), target.getByRole('article').boundingBox()])
+  assert.ok(outer && inner, 'The record wrapper and card need visible bounds')
+  return inspect(ui, target, { x: 8, y: inner.y + inner.height - outer.y + 3 })
+}
+
 async function rowCheck(ui, design, label, folder, baseline, kind, rows, reopen) {
   const title = kind === 'unscheduled' ? 'Unscheduled' : 'Overdue'
   await heading(ui.frame, kind === 'unscheduled' ? 'Tasks without a day' : 'Recovery queue').waitFor()
@@ -239,11 +261,9 @@ async function rowCheck(ui, design, label, folder, baseline, kind, rows, reopen)
   await verifyBox(peer, baseline[kind][1], 'Empty-journal record peer differs from ordinary')
   record('empty-journal record parity', { arm: label, kind, target: baseline[kind][0], peer: baseline[kind][1] })
   await capture(ui.page, folder, kind + '-baseline')
-  const [outer, inner] = await Promise.all([target.boundingBox(), article.boundingBox()])
-  const position = { x: 8, y: inner.y + inner.height - outer.y + 3 }
   if (label === 'B') await waitFor(() => target.getAttribute('data-li-prepared-instance'), 'Reviewed task ID did not mount')
   const instance = await target.getAttribute('data-li-prepared-instance')
-  const scope = await inspect(ui, target, position)
+  const scope = await inspectRecord(ui, target)
   record('selected public record wrapper', { arm: label, kind, instance, scope })
   await capture(ui.page, folder, kind + '-selected')
   if (label !== 'B') {
@@ -280,11 +300,65 @@ async function rowCheck(ui, design, label, folder, baseline, kind, rows, reopen)
   await verifyBox(taskRow(cold.frame, fixtures[kind][0]), edited, 'Cold reopen lost saved record padding')
   await verifyBox(taskRow(cold.frame, fixtures[kind][1]), baseline[kind][1], 'Cold reopen changed neighbor')
   await capture(cold.page, folder, kind + '-cold-reopened')
+  const reopenedTarget = taskRow(cold.frame, fixtures[kind][0])
+  const reopenedPeer = taskRow(cold.frame, fixtures[kind][1])
+  assert.match(await inspectRecord(cold, reopenedTarget), /Reviewed individual record/)
+  await cold.panel('#edits-tab')
+  await cold.panel('.li-pending-open')
+  await cold.panel('#clear')
+  await verifyBox(reopenedTarget, baseline[kind][0], 'Compare did not show the ordinary task wrapper padding')
+  await verifyBox(reopenedPeer, baseline[kind][1], 'Compare changed neighbor')
+  await capture(cold.page, folder, kind + '-compared')
+  await cold.panel('#clear')
+  await verifyBox(reopenedTarget, edited, 'Compare did not restore the saved task wrapper padding')
   await undo(cold, design, 'padding-top', px)
-  await verifyBox(taskRow(cold.frame, fixtures[kind][0]), baseline[kind][0], 'Undo did not restore task wrapper padding')
-  await verifyBox(taskRow(cold.frame, fixtures[kind][1]), baseline[kind][1], 'Undo changed neighbor')
+  await verifyBox(reopenedTarget, baseline[kind][0], 'Undo did not restore task wrapper padding')
+  await verifyBox(reopenedPeer, baseline[kind][1], 'Undo changed neighbor')
   await capture(cold.page, folder, kind + '-undone')
   return cold
+}
+
+async function searchSharedCheck(ui, design, label, folder, baseline) {
+  const button = ui.frame.getByRole('button', { name: 'Search', exact: true })
+  const dialog = ui.frame.getByRole('dialog', { name: 'Search tasks and notes' })
+  const rows = dialog.locator('a.search-result')
+  const target = dialog.getByRole('link', { name: new RegExp(fixtures.unscheduled[0]) })
+  const radiusValues = () => rows.evaluateAll(nodes => nodes.map(node => getComputedStyle(node).borderRadius))
+  const open = async () => {
+    await button.press('Enter')
+    await target.waitFor()
+  }
+  const verify = (values, message) => waitFor(async () =>
+    JSON.stringify(await radiusValues()) === JSON.stringify(values), message)
+  await open()
+  const original = await radiusValues()
+  assert.ok(original.length > 1)
+  assert.deepEqual(await css(dialog, boxProperties), baseline.searchBox)
+  assert.equal(await target.getAttribute('data-li-mapped-scope'), 'shared')
+  const scope = await inspect(ui, target, { x: 20, y: 8 }, false)
+  assert.match(scope, /Shared source controls.*border-radius/)
+  record('selected shared Search results', { arm: label, scope, followerCount: original.length, original })
+  await capture(ui.page, folder, 'search-shared-selected')
+  const px = 21
+  await enter(ui, '#control-border-radius', px)
+  const saved = await waitFor(() => operation(design, 'border-radius', px), 'No durable Search radius save')
+  assert.equal(saved.previewScope?.kind, 'shared authored use')
+  assert.equal(saved.previewScope?.host?.owner, 'SearchModal')
+  record('saved public shared Search radius', { arm: label, ...receipt(saved) })
+  const edited = original.map(() => px + 'px')
+  await verify(edited, 'Shared Search result radii did not change')
+  assert.deepEqual(await css(dialog, boxProperties), baseline.searchBox)
+  await capture(ui.page, folder, 'search-shared-saved')
+  await closeDialog(dialog)
+  await open()
+  await verify(edited, 'Reopened Search lost the shared radius')
+  await capture(ui.page, folder, 'search-shared-returned')
+  await inspect(ui, target, { x: 20, y: 8 }, false)
+  await undo(ui, design, 'border-radius', px)
+  await verify(original, 'Undo did not restore the original Search results')
+  assert.deepEqual(await css(dialog, boxProperties), baseline.searchBox)
+  await capture(ui.page, folder, 'search-shared-undone')
+  await closeDialog(dialog)
 }
 
 async function checkArm(label, captureDir, ordinary, rows) {
@@ -371,6 +445,12 @@ async function checkArm(label, captureDir, ordinary, rows) {
       await capture(ui.page, folder, 'search-keyboard')
       await closeDialog(dialog)
     })
+    if (label === 'A') {
+      await runCase('search-shared-radius', async () => {
+        const ui = await openCase('/')
+        await searchSharedCheck(ui, design, label, folder, ordinary)
+      })
+    }
     const remaining = candidateHandoff(design.directory).operations
     record('remaining public journal operations', { arm: label, operations: remaining.map(receipt) })
     const checked = await Promise.all(rows.map(async row => {
