@@ -1,1 +1,1 @@
-Run 3. Exercise the registered public MUI Button Size bridge.
+Run 4. Select the MUI component before opening its Inspector panel.

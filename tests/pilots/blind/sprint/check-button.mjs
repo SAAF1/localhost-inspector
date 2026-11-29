@@ -29,9 +29,15 @@ export async function verifyButtonSize({ page, panel, journal, waitFor, dir, bas
   await snap(page, join(dir, '01-button-parity.png'))
   record('B-prop empty parity with genuine MUI Button and unaffected Add control', { ...baseline, storageUnchanged: true })
 
+  let acknowledged = false
   async function choose(label) {
-    await panel('#design-tab')
     await target.click({ modifiers: ['Meta'] })
+    await panel('#design-tab')
+    const shown = await panel('#control-button-size', '', false)
+    if (!acknowledged) {
+      record('B-prop installed Button Size control shown', { initialControlValue: shown })
+      acknowledged = true
+    }
     await panel('#control-button-size')
     await panel('[role="menuitemradio"]', label)
   }
