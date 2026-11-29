@@ -1,2 +1,2 @@
-arms D A final
-Check Sprint sessions using the available readiness command
+arms final
+Measure repeated gestures on verified installed controls
