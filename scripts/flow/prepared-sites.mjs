@@ -408,7 +408,10 @@ export function preparedSites(root, manifest, { authoredUseSchema = 0 } = {}) {
             fields.mapping = site.mapping.scope
             if (site.mapping.record) fields.record = true
             const absent = targets.filter(({style})=>style.absent)
-            if (absent.length) fields.absent = Object.fromEntries(absent.map(({style})=>[style.property,style.guards]))
+            if (absent.length) {
+              fields.absent = Object.fromEntries(absent.map(({style})=>[style.property,style.guards]))
+              fields.absentInputs = Object.fromEntries(absent.map(({style})=>[style.property,style.absentInputs]))
+            }
           }
           const contract = { site: site.id, revision, file, ...fields }
           // A render/asChild element can own its own native styling while the

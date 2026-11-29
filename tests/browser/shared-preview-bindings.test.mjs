@@ -84,7 +84,7 @@ test('a duplicate mounted keyed occurrence suspends only its own prepared addres
         node.dataset.liMappedScope = 'selected';
         node.dataset.liPreparedInstance = JSON.stringify(key);
         node.dataset.liContract = JSON.stringify({...owner,mapping:'selected',record:true,styles:['padding-top'],
-          absent:{'padding-top':[]}});
+          absent:{'padding-top':[]},absentInputs:{'padding-top':['padding','padding-top','padding-block-start']}});
         node.dataset.liLocalOrdinary = 'padding-top';
         document.body.append(node);
       }
@@ -106,5 +106,67 @@ test('a duplicate mounted keyed occurrence suspends only its own prepared addres
     assert.equal(await h.css('padding-top','#separate-context'),'0px')
     await h.app.locator('#duplicate-record').evaluate(node=>node.remove())
     await h.app.waitForFunction(() => getComputedStyle(document.getElementById('first-record')).paddingTop === '24px')
+
+    await h.app.locator('#first-record').evaluate(node=>node.style.setProperty('padding-block-start','17px'))
+    await h.app.waitForFunction(() => {
+      const first = document.getElementById('first-record')
+      return getComputedStyle(first).paddingTop === '17px' && !first.hasAttribute('data-li-active-binding')
+    })
+    assert.equal(await h.css('padding-top','#second-record'),'32px')
+    await h.app.locator('#first-record').evaluate(node=>node.style.removeProperty('padding-block-start'))
+    await h.app.waitForFunction(() => getComputedStyle(document.getElementById('first-record')).paddingTop === '24px')
+  } finally { await h.close() }
+})
+
+test('reviewed absence refuses logical padding, variable shorthand and individually authored corners', async () => {
+  const contract = {site:'mapped-catalog',revision:'a'.repeat(64),file:'src/Card.jsx',mapping:'selected',record:true,
+    styles:['padding-top','border-radius'],absent:{'padding-top':[],'border-radius':[]},
+    absentInputs:{'padding-top':['padding','padding-top','padding-block-start'],
+      'border-radius':['border-radius','border-top-left-radius','border-start-start-radius']}}
+  const cases = [
+    ['logical','padding-block-start:17px','padding-top','Top padding',29,'17px'],
+    ['variable','--p:17px;padding:var(--p)','padding-top','Top padding',29,'17px'],
+    ['zero','padding-block-start:0px','padding-top','Top padding',29,'0px'],
+    ['corner','border-top-left-radius:11px','border-radius','Corner radius',21,'11px 0px 0px'],
+    ['logical-corner','border-start-start-radius:11px','border-radius','Corner radius',21,'11px 0px 0px'],
+  ]
+  const h = await createHarness({
+    authoredUse:true,
+    preparedPreviews:true,
+    flowPages:{'/':{body:`<script>
+      const contract = ${JSON.stringify(contract)};
+      document.addEventListener('li-read-prepared-revisions',() =>
+        document.dispatchEvent(new CustomEvent('li-prepared-revisions',{detail:JSON.stringify({[contract.site]:contract.revision})})));
+      for(const [id,style] of ${JSON.stringify(cases)}){
+        const node = document.createElement('article');
+        node.id = id; node.textContent = id;
+        node.style.cssText = 'width:220px;height:68px;background:#ddd;overflow:hidden;' + style;
+        node.dataset.liRevision = contract.revision;
+        node.dataset.liMappedScope = 'selected';
+        node.dataset.liPreparedInstance = JSON.stringify(id);
+        node.dataset.liContract = JSON.stringify(contract);
+        node.dataset.liLocalOrdinary = 'padding-top border-radius';
+        document.body.append(node);
+      }
+    </script>`}},
+  })
+  try {
+    await h.open()
+    const outcomes = []
+    for (const [id,,property,field,value,before] of cases) {
+      assert.equal(await h.css(property,'#'+id), before)
+      await h.select('#'+id)
+      await h.host.locator('#authored-edit-scope').selectOption('selected')
+      if (property === 'padding-top') {
+        const toggle = h.host.locator('#control-padding-toggle')
+        if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click()
+      }
+      const count = (await h.journal()).length
+      await h.enter(field,value)
+      await h.settled()
+      outcomes.push({id,observed:await h.css(property,'#'+id), newRows:(await h.journal()).length-count,
+        refused:/reviewed part or property is unavailable/i.test(await h.host.locator('#status').innerText())})
+    }
+    assert.deepEqual(outcomes,cases.map(([id,,,,,observed])=>({id,observed,newRows:0,refused:true})))
   } finally { await h.close() }
 })

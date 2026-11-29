@@ -121,17 +121,24 @@ function absentStyle(root, graph, host, property) {
   const classes = host.attributes.find(attr => attr.name?.name === 'className')?.value
   if (classes?.type !== 'StringLiteral' || host.attributes.some(attr => attr.name?.name === 'style'))
     throw Error('An absent property needs a literal native class and no inline styles.')
-  const competitors = property === 'padding-top' ? /^(?:all|padding|padding-top|padding-block(?:-start|-end)?)$/ :
-    /^(?:all|border-radius|border-(?:top|bottom)-(?:left|right)-radius|border-(?:start|end)-(?:start|end)-radius)$/
+  // Logical sides can map to the selected physical side in another writing
+  // mode. An authored corner also owns part of the Radius shorthand.
+  const declarations = property === 'padding-top'
+    ? ['all','padding','padding-top','padding-block','padding-block-start','padding-block-end',
+        'padding-inline','padding-inline-start','padding-inline-end']
+    : ['all','border-radius',
+        ...['top-left','top-right','bottom-left','bottom-right','start-start','start-end','end-start','end-end']
+          .map(corner=>'border-'+corner+'-radius')]
+  const competitors = new Set(declarations)
   const guards = new Set()
   for (const sheet of graph.sheets) {
     parser.parse(read(root,sheet.file,/\.css$/)).walkRules(rule => {
       if (rule.nodes.some(declaration => declaration.type === 'decl' &&
-          competitors.test(declaration.prop)))
+          competitors.has(declaration.prop.toLowerCase())))
         guards.add(rule.selector)
     })
   }
-  return [{property, absent:true, guards:[...guards], local:'ordinary'}]
+  return [{property, absent:true, absentInputs:declarations, guards:[...guards], local:'ordinary'}]
 }
 
 export function mappedPreviewSites(root, map, graph, resolved, boundary) {

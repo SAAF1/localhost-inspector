@@ -83,18 +83,22 @@
   const activePlacements = new Map()
   let placementObserver
   function attachPlacements(edits) {
+    const matches = (node, target) => node?.getAttribute('data-li-mapped-scope') === 'selected' &&
+      (!target.absent || contract(node)?.styles?.includes(target.absent))
     for (const [address,node] of activePlacements) {
       const target = edits.get(address)
-      if (!target || !node.isConnected || membersOf(target.revision,undefined,target.instance)[0] !== node) {
+      if (!target || !node.isConnected || membersOf(target.revision,undefined,target.instance)[0] !== node ||
+          !matches(node,target)) {
         node.removeAttribute('data-li-active-binding')
         activePlacements.delete(address)
       }
     }
-    for (const [address,{revision,instance}] of edits) {
+    for (const [address,target] of edits) {
+      const {revision,instance} = target
       const [node] = membersOf(revision,undefined,instance)
       for (const active of document.querySelectorAll('[data-li-active-binding="' + CSS.escape(address) + '"]'))
         if (active !== node) active.removeAttribute('data-li-active-binding')
-      if (node?.getAttribute('data-li-mapped-scope') === 'selected' && !activePlacements.has(address)) {
+      if (matches(node,target) && !activePlacements.has(address)) {
         node.setAttribute('data-li-active-binding',address)
         activePlacements.set(address,node)
       }
@@ -286,7 +290,9 @@
           const selectorMatches = selector => {
             try { return node.matches(selector) } catch { return false }
           }
-          if (node.style.getPropertyValue(property) || c.absent[property].some(selectorMatches)) return false
+          const inputs = c.absentInputs?.[property]
+          if (!Array.isArray(inputs) || inputs.some(name=>node.style.getPropertyValue(name)) ||
+              c.absent[property].some(selectorMatches)) return false
           if (property !== 'border-radius') return true
           const paint = getComputedStyle(node)
           return ['hidden','clip'].includes(paint.overflowX) && ['hidden','clip'].includes(paint.overflowY) &&
@@ -354,7 +360,8 @@
         if (edit.prepared.mapping === 'selected') {
           const address = placementAddress(revision,instance)
           selector += '[data-li-active-binding="' + CSS.escape(address) + '"]'
-          placements.set(address,{revision,instance})
+          placements.set(address,{revision,instance,
+            absent:edit.prepared.authored === 'absent' ? edit.property : undefined})
         }
         const part = edit.prepared.part
         if (part) {
@@ -392,8 +399,9 @@
     attachPlacements(placements)
     if (placements.size) {
       placementObserver = new MutationObserver(() => attachPlacements(placements))
-      placementObserver.observe(document.documentElement, {childList:true,subtree:true,attributes:true,
-        attributeFilter:['data-li-revision','data-li-mapped-scope','data-li-prepared-instance']})
+      const attributeFilter = ['data-li-revision','data-li-mapped-scope','data-li-prepared-instance']
+      if ([...placements.values()].some(target=>target.absent)) attributeFilter.push('style','class')
+      placementObserver.observe(document.documentElement, {childList:true,subtree:true,attributes:true,attributeFilter})
     }
     if (sheet || rules.length) {
       if (!sheet) {
