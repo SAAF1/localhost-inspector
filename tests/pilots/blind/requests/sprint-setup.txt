@@ -1,1 +1,1 @@
-Run 1. Public setup self-check on the pinned Sprint Planner.
+Run 2. Public deterministic, declarative and adapter checks with the corrected journal tab.

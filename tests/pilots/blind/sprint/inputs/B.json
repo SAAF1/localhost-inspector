@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "bindings": [
+    {
+      "id": "daily-check-in-goal",
+      "scope": "selected",
+      "host": {
+        "file": "src/pages/DailyUpdate/index.jsx",
+        "owner": "DailyUpdate",
+        "opening": "<S.GoalItem key={g.id}>"
+      },
+      "properties": ["border-radius"],
+      "record": {
+        "collection": "goals",
+        "field": "id",
+        "dependencies": ["src/pages/DailyUpdate/style.js", "src/pages/SprintSetup/index.jsx"],
+        "adapter": {
+          "version": 1,
+          "file": "src/inspector-goal-identity.mjs"
+        }
+      }
+    }
+  ]
+}

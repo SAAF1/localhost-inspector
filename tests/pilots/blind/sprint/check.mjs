@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { execFile as callbackExec } from 'node:child_process'
-import { cp, mkdir, readFile, writeFile } from 'node:fs/promises'
+import { cp, mkdir, readFile, realpath, symlink, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { createFixture, dailyView, dailyTitle, planTitle, readFixture, ordinaryArchive, snap, waitDashboard } from './fixture.mjs'
+import { createFixture, dailyView, dailyTitle, goalTitles, planTitle, readFixture, rowFor, ordinaryArchive, snap, waitDashboard } from './fixture.mjs'
 
 const { INSPECTOR_CHECKOUT: inspector, PILOT_EVIDENCE_DIR: out, SPRINT_NPM_CLI: npm, SPRINT_SUBJECT_ROOT: root,
   SPRINT_SUBJECT_ORDINARY: ordinary, SPRINT_SUBJECT_SHA: subject, SPRINT_LOCK_SHA: subjectLock } = process.env
@@ -32,7 +32,8 @@ const record = (stage, details = {}) => {
 const write = (path, value) => writeFile(path, JSON.stringify(value, null, 2) + '\n')
 const document = (dir, name) => readFile(join(dir, name), 'utf8').then(JSON.parse)
 const shortError = error => error.message.split('\n').slice(0, 3).join(' ')
-const capture = await mkdir(join(out, 'mapper'), { recursive: true }) ?? join(out, 'mapper')
+const capture = join(out, 'mapper')
+await mkdir(capture)
 let baseline
 let fixture
 let capturePath
@@ -174,12 +175,69 @@ async function selectedTextCheck({ arm, page, worker, dir, version }) {
   assert.equal(await fontSize(sibling), unaffected)
   assert.deepEqual(await readFixture(frame), fixture)
   await snap(page, join(dir, '06-returned.png'))
-  await panel('button[aria-label="Undo last preview"]')
+  record(arm + ' selected occurrence returned', { fontSize: request, storageUnchanged: true, protectedPlanHeading: unaffected })
+  await panel('#edits-tab')
+  await panel('#undo')
   await waitFor(async () => (await fontSize(heading)) === before && journal().length === 0, 'Undo did not restore the style and journal', 12000)
   assert.deepEqual(await dailyView(frame), baseline)
   assert.deepEqual(await readFixture(frame), fixture)
   await snap(page, join(dir, '07-undone.png'))
   record(arm + ' preview returned and Undo restored ordinary baseline', { storageUnchanged: true, journal: 0 })
+}
+
+async function selectedGoalCheck({ arm, page, worker, dir, version }) {
+  phase = arm + ' selected goal control'
+  const frame = page.frameLocator('#app-preview')
+  const goal = rowFor(frame, goalTitles[0])
+  const peer = rowFor(frame, goalTitles[1])
+  const { panel } = installedControls(page, worker)
+  const radius = loc => loc.evaluate(node => getComputedStyle(node).borderRadius)
+  const before = await radius(goal)
+  const unaffected = await radius(peer)
+  const amount = Number.parseFloat(before) + 4
+  const request = amount + 'px'
+  const operations = () => candidateHandoff(version.directory).operations
+  assert.equal(operations().length, 0)
+  await panel('#design-tab')
+  await goal.click({ modifiers: ['Meta'], position: { x: 6, y: 6 } })
+  await panel('#authored-edit-scope', '', 'keyboard')
+  await page.keyboard.press('End')
+  await page.keyboard.press('Enter')
+  const scope = await panel('#prepared-scope', '', false)
+  await snap(page, join(dir, '08-goal-selected.png'))
+  let op
+  try {
+    await panel('#control-border-radius')
+    await page.keyboard.press('Control+a')
+    await page.keyboard.type(String(amount))
+    await page.keyboard.press('Enter')
+    await waitFor(async () => (await radius(goal)) === request, 'Selected goal radius did not apply', 4500)
+    op = await waitFor(() => operations().find(operation => operation.changes.some(change =>
+      change.property === 'border-radius' && change.requested === request)), 'Selected goal radius was not journaled', 4500)
+  } catch (error) {
+    const feedback = await panel('#status', '', false).catch(() => '')
+    assert.equal(await radius(goal), before)
+    assert.equal(await radius(peer), unaffected)
+    assert.equal(operations().length, 0)
+    assert.deepEqual(await readFixture(frame), fixture)
+    record(arm + ' selected goal operation refused', { scope, feedback, error: shortError(error), before, protectedGoal: unaffected })
+    await snap(page, join(dir, '09-goal-refused.png'))
+    return
+  }
+  assert.equal(await radius(peer), unaffected)
+  assert.deepEqual(await readFixture(frame), fixture)
+  const change = op.changes.find(change => change.property === 'border-radius')
+  const recordProof = op.previewScope?.record ?? change.recordScope
+  record(arm + ' selected goal occurrence saved', { scope, journalScope: op.scope, before, request, protectedGoal: unaffected,
+    approvedRecordHandoff: Boolean(recordProof), recordKind: recordProof?.kind })
+  await snap(page, join(dir, '09-goal-saved.png'))
+  await panel('#edits-tab')
+  await panel('#undo')
+  await waitFor(async () => (await radius(goal)) === before && operations().length === 0, 'Goal Undo did not restore the style and journal', 10000)
+  assert.deepEqual(await dailyView(frame), baseline)
+  assert.deepEqual(await readFixture(frame), fixture)
+  await snap(page, join(dir, '10-goal-undone.png'))
+  record(arm + ' selected goal Undo restored ordinary baseline', { storageUnchanged: true, journal: 0 })
 }
 
 async function runArm(arm, mapping, adapter) {
@@ -191,7 +249,7 @@ async function runArm(arm, mapping, adapter) {
   if (adapter) {
     app = join(root, 'candidate-' + arm)
     await cp(ordinary, app, { recursive: true, filter: path => !path.includes('/node_modules') })
-    await cp(join(ordinary, 'node_modules'), join(app, 'node_modules'), { recursive: true })
+    await symlink(await realpath(join(ordinary, 'node_modules')), join(app, 'node_modules'), 'dir')
     await cp(adapter, join(app, 'src/inspector-goal-identity.mjs'))
   }
   const env = { ...process.env, INSPECTOR_AUTHORED_USE: '1', INSPECTOR_SOURCE_BOUNDARY: 'src' }
@@ -227,7 +285,9 @@ async function runArm(arm, mapping, adapter) {
     assert.equal(candidateHandoff(version.directory).operations.length, 0)
     await snap(session.page, join(dir, '01-installed-empty.png'))
     record(arm + ' empty journal parity', { route: '/daily', baseline, storageUnchanged: true })
-    await selectedTextCheck({ arm, page: session.page, worker: session.worker, dir, version })
+    const check = { arm, page: session.page, worker: session.worker, dir, version }
+    await selectedTextCheck(check)
+    await selectedGoalCheck(check)
   } catch (error) {
     result = 'partial'
     record(phase + ' incomplete', { error: shortError(error) })
