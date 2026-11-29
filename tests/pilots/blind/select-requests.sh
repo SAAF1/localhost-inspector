@@ -16,7 +16,9 @@ while IFS= read -r path; do
     stage=${BASH_REMATCH[2]}
     arms=(setup)
     if [[ "$stage" == evaluate ]]; then
-      read -r keyword -a arms < "$path"
+      read -r -a requested < "$path"
+      keyword=${requested[0]:-}
+      arms=("${requested[@]:1}")
       [[ "$keyword" == arms && ${#arms[@]} -gt 0 ]] || { echo "Missing evaluation arms" >&2; exit 1; }
     fi
     for arm in "${arms[@]}"; do
