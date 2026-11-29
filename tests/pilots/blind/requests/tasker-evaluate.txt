@@ -1,2 +1,2 @@
-arms final
-Measure repeated gestures on verified installed controls
+arms D A final
+Run Tasker requests after verifying ordinary fixture and Inspector selection
