@@ -47,6 +47,8 @@ This development branch includes registered CSS colors, spacing, and project-bac
 
 The initial 0.1.0 candidate and later development slices were exercised in Shadcn Admin and MUI fixtures. A later installed-extension trial verified a spacing and text-style source handoff in a small keyed fixture. Independent installation and representative project qualification remain open. To try the build, use macOS, Node.js, desktop Chrome with unpacked extensions enabled, and an app serving HTTP on `127.0.0.1`. The helper currently verifies a direct local server by its listening process and working directory. Port `5188` must be free for the helper.
 
+On Linux, the command-line helper uses `/usr/bin/lsof` to verify the server's listening process and working directory.
+
 From the repository root, with the app already running, substitute your app's port and working-copy path:
 
 ```sh

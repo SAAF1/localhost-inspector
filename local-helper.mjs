@@ -17,6 +17,7 @@ import { assertAuthoredReady, authoredResult, authoredTransactions, guardAuthore
 import { addVisualEvidence, maxEvidenceLength, removeVisualEvidence, saveVisualEvidence } from './visual-evidence.mjs'
 
 const exec = promisify(execFile)
+const lsofPath = process.platform === 'linux' ? '/usr/bin/lsof' : '/usr/sbin/lsof'
 const stateArgument = process.argv[2]
 const root = stateArgument && resolve(stateArgument)
 const [mode, ...args] = process.argv.slice(3)
@@ -54,11 +55,11 @@ function originFor(port) {
 }
 async function verify(binding) {
   const port = new URL(binding.origin).port
-  const listener = await exec('/usr/sbin/lsof', ['-nP', '-iTCP:' + port, '-sTCP:LISTEN', '-t'], { timeout: 1500 })
+  const listener = await exec(lsofPath, ['-nP', '-iTCP:' + port, '-sTCP:LISTEN', '-t'], { timeout: 1500 })
     .catch(() => { throw Error('No verified development server on this port') })
   const pids = [...new Set(listener.stdout.trim().split(/\s+/))]
   if (pids.length !== 1 || !/^\d+$/.test(pids[0])) throw Error('Multiple or unknown listeners')
-  const proc = await exec('/usr/sbin/lsof', ['-a', '-p', pids[0], '-d', 'cwd', '-Fn'], { timeout: 1500 })
+  const proc = await exec(lsofPath, ['-a', '-p', pids[0], '-d', 'cwd', '-Fn'], { timeout: 1500 })
   const path = proc.stdout.split('\n').find(line => line.startsWith('n'))?.slice(1)
   if (!path || await realpath(path) !== binding.source) throw Error('This port is serving a different working copy')
 }
