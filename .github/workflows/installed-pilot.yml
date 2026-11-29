@@ -2,6 +2,9 @@ name: Installed extension pilot
 on:
   push:
     branches: [experiment/ai-onboarding-cloud-2026-11-29]
+    paths-ignore:
+      - 'tests/pilots/blind/**'
+      - '.github/workflows/blind-pilot.yml'
 
 permissions:
   contents: read
