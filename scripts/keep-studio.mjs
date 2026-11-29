@@ -40,6 +40,7 @@ export function keepStudio(dir) {
   for (const op of handoff.operations) {
     if (op.status !== 'pending') throw Error('Review blocked operations before retaining this design.')
     for (const change of op.changes) {
+      if (change.prepared?.mapping) throw Error('Retain the reviewed binding through the coding-agent source handoff.')
       if (op.scope === 'selected-record') {
         const siteKey = change.recordScope?.id
         const changes = recordSites.get(siteKey) ?? []
@@ -48,7 +49,6 @@ export function keepStudio(dir) {
         continue
       }
       const prepared = change.prepared
-      if (prepared?.mapping) throw Error('Retain the reviewed binding through the coding-agent source handoff.')
       const matches = prepared && sites.filter(site => site.id === prepared.site)
       if (matches?.length !== 1 || matches[0].file !== prepared.file || !/^src\/[\w/.$()-]+\.[jt]sx$/.test(prepared.file))
         throw Error('This operation needs an individual source handoff.')

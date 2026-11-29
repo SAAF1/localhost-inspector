@@ -42,6 +42,9 @@ export function preparedSites(root, manifest, { authoredUseSchema = 0 } = {}) {
     enforce: 'pre',
     apply: 'serve',
     transformIndexHtml() {
+      if (manifestData.bindingError && manifestData.bindingMap?.bindings?.some(spec=>spec.record)) {
+        return [{tag:'meta',attrs:{name:'inspector-record-bindings',content:'unavailable'},injectTo:'head'}]
+      }
       if (manifestData.preparation?.preparedStyles === 'unavailable') {
         return [{ tag: 'meta', attrs: { name: 'inspector-prepared-styles', content: 'unavailable' }, injectTo: 'head' }]
       }
@@ -402,6 +405,9 @@ export function preparedSites(root, manifest, { authoredUseSchema = 0 } = {}) {
           if (site.mapping) {
             fields.styles = fields.styles.filter(property => site.mapping.properties.includes(property))
             fields.mapping = site.mapping.scope
+            if (site.mapping.record) fields.record = true
+            const absent = targets.filter(({style})=>style.absent)
+            if (absent.length) fields.absent = Object.fromEntries(absent.map(({style})=>[style.property,style.guards]))
           }
           const contract = { site: site.id, revision, file, ...fields }
           // A render/asChild element can own its own native styling while the
@@ -424,8 +430,9 @@ export function preparedSites(root, manifest, { authoredUseSchema = 0 } = {}) {
           if (site.mapping) {
             const when = value => mappingGate ? '(' + mappingGate + ' ? ' + value + ' : undefined)' : value
             out.appendLeft(node.attributes.at(-1)?.end ?? node.name.end,
-              ' data-li-revision={' + when(JSON.stringify(revision)) + '}' +
+              markers + ' data-li-revision={' + when(JSON.stringify(revision)) + '}' +
               ' data-li-mapped-scope={' + when(JSON.stringify(site.mapping.scope)) + '}' +
+              (site.mapping.record ? ' data-li-prepared-instance={' + when('__liPreviewPlacement.key') + '}' : '') +
               ' data-li-contract={' + when(JSON.stringify(JSON.stringify(contract))) + '}')
           } else out.appendLeft(
             node.attributes.at(-1)?.end ?? node.name.end,

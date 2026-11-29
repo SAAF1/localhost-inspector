@@ -5,7 +5,8 @@ import { parseAuthoredJsx } from './authored-forwarding.mjs'
 import { componentFingerprint } from './component-proof.mjs'
 import { baseRule, cssFields, cssParser } from './prepared-css.mjs'
 import { inlinePadding, preparedOpenings } from './prepared-site-qualification.mjs'
-import { renderOwnerFunction } from './record-render-path.mjs'
+import { recordKeyInput } from './runtime-record-contract.mjs'
+import { identifier, member, returnedValue, renderOwnerFunction, walk } from './record-render-path.mjs'
 
 const prop = '__liPreviewPlacement'
 const slug = /^[a-z][a-z0-9-]{0,45}$/
@@ -79,18 +80,55 @@ function stylesheetStyles(root, graph, spec, host, properties) {
   return styles
 }
 
-function staticInvocation(root, placement, host, resolved) {
+function mappedInvocation(root, placement, host, resolved, record) {
   const { node, tree, fn, element, code } = anchor(root, placement)
   const imported = tree.program.body.find(statement => statement.type === 'ImportDeclaration' &&
     statement.specifiers.some(spec => spec.local.name === node.name.name && spec.type === 'ImportDefaultSpecifier'))
   if (!imported || !/^[A-Z]/.test(node.name.name) || localBindingNames(tree).has(node.name.name) ||
       resolved.get(JSON.stringify([placement.file, imported.source.value])) !== host.spec.file ||
-      !directRender(fn, element, false) || node.attributes.some(attr => attr.name?.name === 'key') ||
       !host.tree.program.body.some(item => item.type === 'ExportDefaultDeclaration' &&
         (item.declaration.name ?? item.declaration.id?.name) === host.spec.owner) ||
       host.fn.params[0]?.type !== 'ObjectPattern' || /\b__liPreviewPlacement\b/.test(code + host.code))
     throw Error('The invocation does not prove a direct imported placement and native part.')
+  if (record) {
+    if (!keyedCollection(fn, element, record) || !host.fn.params[0].properties.some(property =>
+      property.type === 'ObjectProperty' && !property.computed && property.key.name === record.prop))
+      throw Error('The mapped call does not pass one keyed record from the declared collection to this component.')
+  } else if (!directRender(fn, element, false) || node.attributes.some(attr => attr.name?.name === 'key')) {
+    throw Error('A static placement must occur outside loops and keyed calls.')
+  }
   return { ...placement, component: host.spec.file }
+}
+
+function keyedCollection(fn, element, record) {
+  const key = recordKeyInput(element.openingElement)
+  const prop = element.openingElement.attributes.find(attr => attr.name?.name === record.prop)
+  if (!key || key.field !== record.field || !identifier(prop?.value?.expression,key.variable)) return
+  const calls = []
+  walk(fn.body, node => {
+    if (node.type !== 'CallExpression' || !member(node.callee,'map') ||
+        !identifier(node.callee.object,record.collection) || node.arguments.length !== 1) return
+    const [callback] = node.arguments
+    if (callback.type === 'ArrowFunctionExpression' && identifier(callback.params[0],key.variable) &&
+        returnedValue(callback) === element && directRender(fn,node,false)) calls.push(node)
+  })
+  return calls.length === 1 && key
+}
+
+function absentTopPadding(root, graph, host) {
+  const parser = cssParser(root)
+  const classes = host.attributes.find(attr => attr.name?.name === 'className')?.value
+  if (classes?.type !== 'StringLiteral' || host.attributes.some(attr => attr.name?.name === 'style'))
+    throw Error('Absent top padding requires a literal native class and no inline styles.')
+  const guards = new Set()
+  for (const sheet of graph.sheets) {
+    parser.parse(read(root,sheet.file,/\.css$/)).walkRules(rule => {
+      if (rule.nodes.some(declaration => declaration.type === 'decl' &&
+          /^(?:all|padding|padding-top|padding-block(?:-start|-end)?)$/.test(declaration.prop)))
+        guards.add(rule.selector)
+    })
+  }
+  return [{property:'padding-top', absent:true, guards:[...guards], local:'ordinary'}]
 }
 
 export function mappedPreviewSites(root, map, graph, resolved, boundary) {
@@ -99,43 +137,63 @@ export function mappedPreviewSites(root, map, graph, resolved, boundary) {
     throw Error('Invalid shared preview binding map.')
   const ids = new Set(), owners = new Set()
   return map.bindings.map(spec => {
-    const { id, scope, host, invocation, css, properties } = spec
+    const { id, scope, host, invocation, css, properties, record, absent } = spec
     const key = JSON.stringify(host)
     if (!slug.test(id ?? '') || ids.has(id) || owners.has(key) || !['selected','shared'].includes(scope) ||
         !Array.isArray(properties) || !properties.length || new Set(properties).size !== properties.length ||
         properties.some(p => !knownProperties.has(p)) || !host?.file?.startsWith(boundary + '/') ||
         (invocation && (scope !== 'selected' || !invocation.file?.startsWith(boundary + '/'))))
       throw Error('Invalid shared preview binding.')
+    if (record && (!invocation || scope !== 'selected' || ![record.collection,record.field,record.prop]
+        .every(value => typeof value === 'string' && /^[a-zA-Z_$][\w$]*$/.test(value)) ||
+        !Array.isArray(record.dependencies) || record.dependencies.length === 0 || record.dependencies.length > 8))
+      throw Error('A record binding requires the collection, forwarded record and source dependencies.')
+    if (absent && (!record || css || absent !== 'padding-top' || properties.length !== 1 || properties[0] !== absent))
+      throw Error('The reviewed absent-property adapter supports keyed physical top padding.')
     ids.add(id)
     owners.add(key)
     const source = anchor(root, host)
     if (!/^[a-z][\w-]*$/.test(source.node.name.name) ||
         !directRender(source.fn, source.element, scope === 'shared'))
       throw Error('The mapped part must be an authored native render opening.')
-    const placement = invocation && staticInvocation(root, invocation, {...source,spec:host}, resolved)
+    const placement = invocation && mappedInvocation(root, invocation, {...source,spec:host}, resolved, record)
     const padding = !css && inlinePadding(source.node)
-    const styles = css ? stylesheetStyles(root, graph, css, source.node, properties) :
+    const styles = absent ? absentTopPadding(root,graph,source.node) : css ? stylesheetStyles(root, graph, css, source.node, properties) :
       padding && properties.length === 1 && properties[0] === 'padding-top' &&
         [{property:'padding-top', tag:source.node.name.name, inlinePadding:true, base:padding.base}]
     if (!styles) throw Error('The mapped inline padding has no unambiguous static shorthand.')
     const relevantCSS = [...new Set(graph.sheets.map(sheet => sheet.file))]
-    const dependencies = [...relevantCSS, ...(placement ? [placement.file] : [])]
-    return { ...host, id:'mapped-' + id, styles, dependencies, mapping:{scope, properties, ...(placement ? {invocation:placement} : {})},
-      ...(placement ? {componentProof:{[placement.file]:componentFingerprint(read(root, placement.file,/\.[jt]sx$/))}} : {}) }
+    const proofs = Object.fromEntries([...(placement ? [placement.file] : []), ...(record?.dependencies ?? [])]
+      .map(file => [file,componentFingerprint(read(root,file,/\.[jt]sx?$/))]))
+    const dependencies = [...new Set([...relevantCSS,...Object.keys(proofs)])]
+    return { ...host, id:'mapped-' + id, styles, dependencies, mapping:{scope, properties,
+      ...(placement ? {invocation:placement} : {}), ...(record ? {record} : {})},
+      ...(placement ? {componentProof:proofs} : {}) }
   })
 }
 
 export function markMappedPlacements(file, sites, code, tree, out) {
   let changed = false
+  let records = false
   for (const site of sites) {
     const placement = site.mapping?.invocation
     if (placement?.file !== file || componentFingerprint(code) !== site.componentProof[file]) continue
     const opening = preparedOpenings(tree).find(({node,owner}) => owner.id.name === placement.owner &&
       code.slice(node.start,node.end) === placement.opening)?.node
     if (!opening) continue
-    out.appendLeft(opening.attributes.at(-1)?.end ?? opening.name.end, ' ' + prop + '=' + JSON.stringify(site.id))
+    const record = site.mapping.record
+    let token = JSON.stringify(site.id)
+    if (record) {
+      const key = recordKeyInput(opening)
+      if (key?.field !== record.field) continue
+      token = '{__liMappedRecord(' + JSON.stringify(site.id) + ',' + record.collection + ',' + key.variable + ',' +
+        JSON.stringify(key.field) + ')}'
+      records = true
+    }
+    out.appendLeft(opening.attributes.at(-1)?.end ?? opening.name.end, ' ' + prop + '=' + token)
     changed = true
   }
+  if (records) out.prepend('import { mappedRecordKey as __liMappedRecord } from "virtual:inspector-prepared-registry";\n')
   return changed
 }
 
@@ -144,5 +202,5 @@ export function mappedHostGate(tree, site, owner, out) {
   const parameter = renderOwnerFunction(tree,owner)?.params[0]
   if (parameter?.type !== 'ObjectPattern') return null
   out.appendLeft(parameter.start + 1, prop + ',')
-  return prop + ' === ' + JSON.stringify(site.id)
+  return prop + (site.mapping.record ? '?.site === ' : ' === ') + JSON.stringify(site.id)
 }

@@ -72,26 +72,31 @@
     if (field) return ':is([data-li-input-revision="'+value+'"],'+revisionSelector(revision)+':not([data-li-input-revision]))'
     return ':is([data-li-revision="' + value + '"],[data-li-render-revision="' + value + '"]:not([data-li-revision]))'
   }
-  function membersOf(revision, field) {
+  const instanceOf = node => node.getAttribute('data-li-prepared-instance') ?? undefined
+  const placementAddress = (revision, instance) => instance === undefined ? revision : revision + ':' + instance
+  const declarationAddress = (revision, instance, property) => JSON.stringify([revision,instance,property])
+  function membersOf(revision, field, instance) {
     const nodes = [...document.querySelectorAll(revisionSelector(revision, field))]
+      .filter(node => instanceOf(node) === instance)
     return nodes.length > 1 && nodes.some(node => node.getAttribute('data-li-mapped-scope') === 'selected') ? [] : nodes
   }
   const activePlacements = new Map()
   let placementObserver
   function attachPlacements(edits) {
-    for (const [revision,node] of activePlacements) {
-      if (!edits.has(revision) || !node.isConnected || membersOf(revision)[0] !== node) {
+    for (const [address,node] of activePlacements) {
+      const target = edits.get(address)
+      if (!target || !node.isConnected || membersOf(target.revision,undefined,target.instance)[0] !== node) {
         node.removeAttribute('data-li-active-binding')
-        activePlacements.delete(revision)
+        activePlacements.delete(address)
       }
     }
-    for (const revision of edits) {
-      const [node] = membersOf(revision)
-      for (const active of document.querySelectorAll('[data-li-active-binding="' + revision + '"]'))
+    for (const [address,{revision,instance}] of edits) {
+      const [node] = membersOf(revision,undefined,instance)
+      for (const active of document.querySelectorAll('[data-li-active-binding="' + CSS.escape(address) + '"]'))
         if (active !== node) active.removeAttribute('data-li-active-binding')
-      if (node?.getAttribute('data-li-mapped-scope') === 'selected' && !activePlacements.has(revision)) {
-        node.setAttribute('data-li-active-binding',revision)
-        activePlacements.set(revision,node)
+      if (node?.getAttribute('data-li-mapped-scope') === 'selected' && !activePlacements.has(address)) {
+        node.setAttribute('data-li-active-binding',address)
+        activePlacements.set(address,node)
       }
     }
   }
@@ -271,8 +276,16 @@
         revisions[c.site] === c.revision &&
         revision === c.revision
       ) {
+        const instance = instanceOf(node)
         if (c.mapping && (node.getAttribute('data-li-mapped-scope') !== c.mapping ||
-            (c.mapping === 'selected' && membersOf(revision)[0] !== node))) return
+            (c.record && instance === undefined) ||
+            (c.mapping === 'selected' && membersOf(revision,undefined,instance)[0] !== node))) return
+        if (c.record) c.instance = instance
+        if (c.absent) c.styles = c.styles.filter(property => !c.absent[property] ||
+          (!node.style.padding && !node.style.paddingTop && !node.style.paddingBlock && !node.style.paddingBlockStart &&
+           !c.absent[property].some(selector => {
+             try { return node.matches(selector) } catch { return false }
+           })))
         if (c.surface) c.styles = c.styles.filter(property => surfacePart(node,c,property))
         if (node.matches('[data-li-local-ordinary~="align-items"]') &&
             !['flex', 'inline-flex'].includes(getComputedStyle(node).display))
@@ -322,19 +335,20 @@
   function project(records) {
     const next = new Map()
     const rules = []
-    const placements = new Set()
+    const placements = new Map()
     declarations = new Map()
     for (const edit of records) {
       if (!edit.prepared || edit.previewHidden) continue
-      const { revision, field } = edit.prepared
+      const { revision, field, instance } = edit.prepared
       if (!/^[a-f0-9]{64}$/.test(revision)) continue
       if (field) next.set(revision + ':' + field, edit)
       else if (supportedDeclaration(edit)) {
-        declarations.set(revision + ':' + edit.property, edit)
+        declarations.set(declarationAddress(revision,instance,edit.property), edit)
         let selector = '[data-li-revision="' + revision + '"]'
         if (edit.prepared.mapping === 'selected') {
-          selector += '[data-li-active-binding="' + revision + '"]'
-          placements.add(revision)
+          const address = placementAddress(revision,instance)
+          selector += '[data-li-active-binding="' + CSS.escape(address) + '"]'
+          placements.set(address,{revision,instance})
         }
         const part = edit.prepared.part
         if (part) {
@@ -373,7 +387,7 @@
     if (placements.size) {
       placementObserver = new MutationObserver(() => attachPlacements(placements))
       placementObserver.observe(document.documentElement, {childList:true,subtree:true,attributes:true,
-        attributeFilter:['data-li-revision','data-li-mapped-scope']})
+        attributeFilter:['data-li-revision','data-li-mapped-scope','data-li-prepared-instance']})
     }
     if (sheet || rules.length) {
       if (!sheet) {
@@ -391,7 +405,7 @@
     inputs = next
   }
   function locate(edit) {
-    return membersOf(edit.prepared.revision, edit.prepared.field)[0]
+    return membersOf(edit.prepared.revision, edit.prepared.field, edit.prepared.instance)[0]
   }
   // A saved destination may mount its members after the application fetches
   // its data. Observe this revision only while the requested page is open.
@@ -409,13 +423,13 @@
       })
       const timer = setTimeout(finish, 4500)
       observer.observe(document.body, {childList: true, subtree: true, attributes: true,
-        attributeFilter: ['data-li-revision', 'data-li-render-revision', 'data-li-input-revision']})
+        attributeFilter: ['data-li-revision', 'data-li-render-revision', 'data-li-input-revision', 'data-li-prepared-instance']})
     })
   }
   function observe(edit, visible, hidden) {
     if (!hidden && stale(edit)) return { state: 'stale' }
-    const { revision, site, field } = edit.prepared
-    const members = [...membersOf(revision, field)]
+    const { revision, site, field, instance } = edit.prepared
+    const members = membersOf(revision, field, instance)
       .filter(visible)
     if (!members.length) return { state: hidden ? 'hidden' : 'unobservable' }
     const [node] = members
@@ -427,7 +441,7 @@
     const contracts = members.map(member=>contract(member, Boolean(field)))
     if (contracts.some(c => !c || c.site !== site)) return { state: 'stale' }
     if (!field && !supportedDeclaration(edit)) return { state: 'failed', node }
-    const current = field ? inputs.get(revision + ':' + field) : declarations.get(revision + ':' + edit.property)
+    const current = field ? inputs.get(revision + ':' + field) : declarations.get(declarationAddress(revision,instance,edit.property))
     const effective = current && members.every((member, index) => {
       const c = contracts[index]
       return (field || c.style === edit.property || c.styles?.includes(edit.property)) &&
@@ -437,7 +451,7 @@
   }
   function authored(node, property) {
     const revision = revisionOf(node)
-    const edit = revision && declarations.get(revision + ':' + property)
+    const edit = revision && declarations.get(declarationAddress(revision,instanceOf(node),property))
     return edit?.property === property ? edit.requested : undefined
   }
   ui.preparedPreview = { cascadeReceipt, cohortReceipt, choiceBackgroundToken, withdrawnBackground, receivesChoice, choiceFields, choiceValues, membersOf, samePart, contract, project, locate, waitForMember, authored, shows, read, showsEffect, observe }

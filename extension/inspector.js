@@ -548,11 +548,11 @@
       authoredUse && !shared.length && origin?.file && 'Selected source · ' + origin.file + ' · ' + origin.owner,
       shared.length && contract.surface && 'Selected envelope and its direct painted surface',
       shared.length && Object.values(contract.parts ?? {}).some(part => part.depth) && 'Selected envelope and its verified painted descendant',
-      shared.length && (contract.mapping === 'selected' ? 'Reviewed selected part · ' : 'Shared source controls · ') + shared.join(', '),
+      shared.length && (contract.record ? 'Reviewed individual record · ' : contract.mapping === 'selected' ? 'Reviewed selected part · ' : 'Shared source controls · ') + shared.join(', '),
       contract?.mapping === 'selected' && editScope.value !== 'selected' && 'Choose Selected element only to edit this reviewed placement.',
       authoredUse && hasSelection && !contract?.mapping && (editScope.value === 'selected'
         ? (node.hasAttribute('data-li-record-scope') && node.getAttribute('data-inspector-target') ? 'One record · source handoff available for corner radius' : ui.recordContracts.available(node) ? 'One record · source handoff for corner radius and solid Fill' : selectedHeight ? 'Selected action · fixed Height handoff at ' + selectedHeight.owner : 'Selected occurrence preview · separate from source handoff')
-        : contract && contract.file + ' · ' + ui.preparedPreview.membersOf(contract.revision).length + ' mounted'),
+        : contract && contract.file + ' · ' + ui.preparedPreview.membersOf(contract.revision,undefined,contract.instance).length + ' mounted'),
       hasSelection && preparedStylesUnavailable && 'Shared stylesheet controls are unavailable in this preview.',
     ].filter(Boolean).join(' · ')
     const canvasPaint = isCanvasExpanded?.() && ui.syncCanvasBackground(host, colorCatalog)
@@ -880,11 +880,11 @@
     const version = activeRouteVersion
     if (!preparedPreviews) throw Error('Restart the local helper with prepared preview support.')
     const properties = Array.isArray(property) ? property : [property]
-    const current = () =>
-      node.isConnected &&
-      selection.current === node &&
-      isCurrentRoute(path, version) &&
-      ui.preparedPreview.contract(node, Boolean(field))?.revision === contract.revision
+    const current = () => {
+      if (!node.isConnected || selection.current !== node || !isCurrentRoute(path, version)) return false
+      const active = ui.preparedPreview.contract(node,Boolean(field))
+      return active?.revision === contract.revision && active.instance === contract.instance
+    }
     const read = (key) => ui.preparedPreview.read(node, { property: key, prepared: { field, part:contract.parts?.[key] } })
     if (!current() || (field && !ui.preparedPreview.receivesChoice(node, contract.input, read(property))))
       throw Error('The prepared part changed. Select it again before editing.')
@@ -903,6 +903,8 @@
         file: contract.file,
         revision: contract.revision,
         ...(contract.mapping ? {mapping:contract.mapping} : {}),
+        ...(contract.instance !== undefined ? {instance:contract.instance} : {}),
+        ...(contract.absent?.[key] ? {authored:'absent'} : {}),
         ...(contract.styleInputs?.[key] && !contract.mapping ? {styleInput:true} : {}),
         ...(field ? { field } : {}),
         ...(sharedUse && key === 'gap' ? { effect: { property: 'gap', value: requested } } : {}),
@@ -911,7 +913,7 @@
       sourceContext: ui.describeSourceContext(node),
       viewport: { width: innerWidth, height: innerHeight },
     }))
-    const originalMembers = new Set(ui.preparedPreview.membersOf(contract.revision, field))
+    const originalMembers = new Set(ui.preparedPreview.membersOf(contract.revision, field, contract.instance))
     const previousChoice = field && contract.input?.component ? new Map(
       [...originalMembers].map(member=>[member,{
         ...ui.preparedPreview.choiceValues(member),
@@ -922,7 +924,7 @@
       throw Error('The component instances no longer share the original input.')
     const boundParts = records.filter(edit => edit.prepared.part)
     if (boundParts.length) {
-      const members = ui.preparedPreview.membersOf(contract.revision, field)
+      const members = ui.preparedPreview.membersOf(contract.revision, field, contract.instance)
       if (Array.from(members).some(member => {
         const active = ui.preparedPreview.contract(member, Boolean(field))
         return boundParts.some(edit => !ui.preparedPreview.samePart(active?.parts?.[edit.property],edit.prepared.part))
@@ -934,7 +936,7 @@
       : []
     function verified(edit) {
       edit.observed = ui.preparedPreview.read(node, edit)
-      const members = ui.preparedPreview.membersOf(contract.revision, field)
+      const members = ui.preparedPreview.membersOf(contract.revision, field, contract.instance)
       if (members.length !== originalMembers.size || [...members].some(member=>!originalMembers.has(member))) return false
       if (previousChoice) {
         const fields = ui.preparedPreview.choiceFields(node, contract.input, requested)
@@ -958,7 +960,7 @@
       }
       return members.length > 0 && Array.from(members).every(member => {
         const active = ui.preparedPreview.contract(member, Boolean(field))
-        return active?.revision === contract.revision &&
+        return active?.revision === contract.revision && active.instance === contract.instance &&
           (field || active.style === edit.property || active.styles?.includes(edit.property)) &&
           ui.preparedPreview.showsEffect(member, edit, active)
       })
@@ -1108,7 +1110,9 @@
       if (tokenOptions) throw Error('Reviewed bindings currently support explicit values.')
       return commitPrepared(node, prepared, property, requested)
     }
-    if (node.hasAttribute('data-li-mapped-scope') && ['padding-top','border-radius'].includes(property))
+    if ((node.hasAttribute('data-li-mapped-scope') ||
+        (selectionOnly && document.querySelector('meta[name="inspector-record-bindings"][content="unavailable"]'))) &&
+        ['padding-top','border-radius'].includes(property))
       throw Error('The reviewed part or property is unavailable. No change was saved.')
     const family = property === 'color' ? 'paint' : ['gap', 'justify-content'].includes(property) ? 'spacing' : null
     const panelProperty = ['background-color', 'border-radius', 'font-size', 'height'].includes(property)

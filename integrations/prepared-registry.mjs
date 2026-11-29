@@ -126,3 +126,21 @@ export function recordAttributes(wire, file, owner) {
     ? { 'data-inspector-target': proof.key, 'data-li-record-scope': JSON.stringify(proof) }
     : {}
 }
+
+// The immutable primitive is taken from the actual object supplied by the
+// mapped callback. React coerces keys to strings, so that collision also refuses.
+export function mappedRecordKey(site, records, record, field) {
+  const unavailable = {site}
+  if (!Array.isArray(records) || records.length > 1000 || !record || typeof record !== 'object') return unavailable
+  const value = Object.getOwnPropertyDescriptor(record,field)?.value
+  if (!(typeof value === 'string' && value.trim() && value.length <= 70 && !/[\x00-\x1f\x7f]/.test(value)) &&
+      !Number.isSafeInteger(value)) return unavailable
+  let matches = 0
+  for (const member of records) {
+    const other = member && typeof member === 'object' && Object.getOwnPropertyDescriptor(member,field)?.value
+    if ((typeof other === 'string' || Number.isSafeInteger(other)) && String(other) === String(value)) {
+      if (member !== record || ++matches > 1) return unavailable
+    }
+  }
+  return matches === 1 ? {site,key:JSON.stringify(value)} : unavailable
+}

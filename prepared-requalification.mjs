@@ -78,16 +78,22 @@ export async function recheckPreparedOwners(binding, operations, read) {
       if (!part && !prepared?.styleInput && !prepared?.mapping) continue
       if (prepared.mapping) {
         const site = sites.find(entry => entry.id === prepared.site && entry.file === prepared.file)
+        const style = site?.styles.find(style=>style.property===property)
         if (site?.mapping?.scope !== prepared.mapping || !site.mapping.properties.includes(property) ||
+            Boolean(site.mapping.record) !== (prepared.instance !== undefined) ||
+            Boolean(style?.absent) !== (prepared.authored === 'absent') ||
             !await matches(prepared.site,prepared.file,prepared.revision)) {
           op.status = 'blocked'
           op.reason = 'reviewed-binding-source-changed'
           break
         }
-        op.previewScope = {kind:prepared.mapping === 'selected' ? 'one authored occurrence' : 'shared authored use',
+        op.previewScope = {kind:site.mapping.record ? 'one authored record' :
+          prepared.mapping === 'selected' ? 'one authored occurrence' : 'shared authored use',
+          ...(site.mapping.record ? {record:{...site.mapping.record,key:JSON.parse(prepared.instance)}} : {}),
+          ...(style?.absent ? {authored:'absent'} : {}),
           host:{file:site.file,owner:site.owner,opening:site.opening},
           ...(site.mapping.invocation ? {invocation:site.mapping.invocation} : {}),
-          ...(site.styles.find(style => style.property === property)?.css ? {declaration:site.styles.find(style=>style.property===property).css} : {})}
+          ...(style?.css ? {declaration:style.css} : {})}
         continue
       }
       if (!await matches(prepared.site, prepared.file, prepared.revision) ||
@@ -105,7 +111,7 @@ export async function recheckPreparedOwners(binding, operations, read) {
   }
 }
 
-const operationKey = edit => JSON.stringify([edit.prepared.file, edit.prepared.site, edit.property])
+const operationKey = edit => JSON.stringify([edit.prepared.file, edit.prepared.site, edit.prepared.instance, edit.property])
 const intersects = (a, b) => a.start < b.end && b.start < a.end
 
 export async function preparedTransitions(binding, journal, plan, read) {

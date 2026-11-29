@@ -96,7 +96,7 @@ export function sourceWinners(journal) {
     if ((!record.prepared && !record.recordScope && !record.selectedUse) || record.undone || record.executor === 'authored-source') continue
     const edit = effectivePreparedEdit(record, journal)
     const key = edit.selectedUse ? JSON.stringify(['selected-use',edit.route,edit.selectedUse,edit.property]) : edit.recordScope ? JSON.stringify(['selected-record',edit.recordScope.requalifiedKey ?? edit.recordScope.key,edit.property]) :
-      JSON.stringify([edit.prepared.site, edit.prepared.revision, edit.prepared.field ?? edit.property])
+      JSON.stringify([edit.prepared.site, edit.prepared.revision, edit.prepared.instance, edit.prepared.field ?? edit.property])
     keys.set(edit.id, key)
     winners.set(key, { operation: edit.group ?? edit.id, member: edit.id })
   }
@@ -117,12 +117,13 @@ export function buildSourceHandoff(binding, journal) {
   const operations = Array.from(byOperation, ([id, edits]) => {
     const instanceProof = edits.some(edit => edit.property === 'button-size' || edit.target?.mount)
     const templateIntent = !instanceProof && edits.every(edit => edit.intent === featureTemplateScope)
-    const oneRecord = edits.length === 1 && edits[0].recordScope && edits[0].intent === 'selected occurrence only'
+    const oneRecord = edits.length === 1 && (edits[0].recordScope || edits[0].prepared?.instance !== undefined) &&
+      edits[0].intent === 'selected occurrence only'
     const selected = edits.length === 1 && (edits[0].selectedUse || edits[0].prepared?.mapping === 'selected') && edits[0].intent === 'selected occurrence only'
     return {
       id,
       status: templateIntent || oneRecord || selected ? 'pending' : 'blocked',
-      scope: selected ? 'selected-use' : oneRecord ? 'selected-record' : templateIntent ? featureTemplateScope : undefined,
+      scope: oneRecord ? 'selected-record' : selected ? 'selected-use' : templateIntent ? featureTemplateScope : undefined,
       reason: templateIntent || oneRecord || selected ? undefined : instanceProof ? 'instance-proof-outside-template-handoff' : 'legacy-scope-not-recorded',
       sourceOwner: 'unresolved',
       ...(edits[0].sharedPadding ? { previewScope: { mountedTargets: edits.length / 2 } } : {}),

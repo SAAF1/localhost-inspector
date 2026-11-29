@@ -42,6 +42,16 @@ export function journalValidators(journalRoute) {
           !['border-radius','padding-top'].includes(record.property) || record.requested !== record.observed ||
           (prepared.mapping === 'selected') !== (record.intent === 'selected occurrence only')))
         throw Error('Invalid reviewed binding request')
+      if (prepared.instance !== undefined) {
+        let key
+        try { key = JSON.parse(prepared.instance) } catch { /* Invalid typed key. */ }
+        const typedKey = Number.isSafeInteger(key) ||
+          (typeof key === 'string' && key.trim() && key.length <= 70 && !/[\x00-\x1f\x7f]/.test(key))
+        if (prepared.mapping !== 'selected' || !typedKey || JSON.stringify(key) !== prepared.instance)
+          throw Error('Invalid reviewed record identity')
+      }
+      if (prepared.authored !== undefined && (prepared.authored !== 'absent' || prepared.instance === undefined ||
+          record.property !== 'padding-top')) throw Error('Invalid reviewed property baseline')
       const part = prepared?.part
       const validPart = part === undefined || (!field && ['background-color','border-radius','font-size'].includes(record.property) &&
         /^[a-f0-9]{32}$/.test(part?.id) && /^[a-f0-9]{64}$/.test(part.revision) &&
@@ -123,7 +133,8 @@ export function journalValidators(journalRoute) {
     const textStyleToken = textStyle ? { source: textStyle.source, name: textStyle.name } : undefined
     return {
       id, route: journalRoute(route), property, requested, observed, before, restore,
-      ...(prepared ? { prepared: { ...(prepared.styleInput ? {styleInput:true} : {}), ...(prepared.mapping ? {mapping:prepared.mapping} : {}), site: prepared.site, revision: prepared.revision, file: prepared.file, ...(field ? { field } : {}),
+      ...(prepared ? { prepared: { ...(prepared.styleInput ? {styleInput:true} : {}), ...(prepared.mapping ? {mapping:prepared.mapping} : {}),
+        ...(prepared.instance !== undefined ? {instance:prepared.instance} : {}), ...(prepared.authored ? {authored:prepared.authored} : {}), site: prepared.site, revision: prepared.revision, file: prepared.file, ...(field ? { field } : {}),
         ...(prepared.effect ? {effect:{property:prepared.effect.property,value:prepared.effect.value,
           ...(prepared.effect.withdrawn ? {withdrawn:prepared.effect.withdrawn} : {})}} : {}),
         ...(prepared.part ? {part:{...Object.fromEntries(['id','revision','depth','file','selector'].map(k=>[k,prepared.part[k]])), ...(prepared.part.cohort ? {cohort:prepared.part.cohort} : {}), ...(prepared.part.cascade ? {cascade:prepared.part.cascade} : {}), ...(prepared.part.site ? {site:prepared.part.site} : {})}} : {}) } } : {}),

@@ -99,3 +99,21 @@ test('removing a baseline shared by two branches cannot strand a later preview',
   const returned = change('returned', '16px', '8px', target)
   assert.deepEqual(removePendingEdit([first, middle, returned, later], first.id).rebased, [{ id: 'middle', before: '0px' }])
 })
+
+test('prepared records from one source retain independent winners and removal chains', () => {
+  const record = (id, key, before, requested) => ({
+    ...change(id,before,requested,{tag:'article'}),
+    property:'padding-top',intent:'selected occurrence only',
+    prepared:{site:'mapped-cards',revision:'a'.repeat(64),file:'src/Card.jsx',mapping:'selected',
+      instance:JSON.stringify(key),authored:'absent'},
+  })
+  const first = record('first','chair','0px','24px')
+  const second = record('second','lamp','0px','32px')
+  const update = record('update','chair','24px','36px')
+  const edits = [first,second,update]
+  const plan = entries => buildSourceHandoff({}, {edits:entries}).operations
+  assert.deepEqual(plan(edits).map(op=>[op.id,op.scope]),[['second','selected-record'],['update','selected-record']])
+  assert.deepEqual(removePendingEdit(edits,'first').edits,[second,{...update,before:'0px'}])
+  assert.deepEqual(removePendingEdit(edits,'second').edits,[first,update])
+  assert.equal(plan(removePendingEdit(edits,'second').edits)[0].changes[0].prepared.instance,'"chair"')
+})
