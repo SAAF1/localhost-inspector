@@ -25,8 +25,8 @@ while IFS= read -r path; do
       [[ "$arm" =~ ^(setup|D|A|final)$ ]] || { echo "Unknown arm" >&2; exit 1; }
       label="$subject-$stage"
       if [[ "$stage" == evaluate ]]; then label+="-$arm"; fi
-      matrix=$(jq -c --arg subject "$subject" --arg stage "$stage" --arg arm "$arm" --arg label "$label" \
-        '. + [{subject:$subject, stage:$stage, arm:$arm, label:$label}]' <<< "$matrix")
+      matrix=$(jq -c --arg subject "$subject" --arg stage "$stage" --arg arm "$arm" --arg artifact_name "$label" \
+        '. + [{subject:$subject, stage:$stage, arm:$arm, label:$artifact_name}]' <<< "$matrix")
     done
   fi
 done <<< "$changed"

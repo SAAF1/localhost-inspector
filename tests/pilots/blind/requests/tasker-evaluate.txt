@@ -1,2 +1,2 @@
 arms D A final
-initial 2
+initial 3
