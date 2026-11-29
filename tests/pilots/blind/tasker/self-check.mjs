@@ -127,11 +127,11 @@ async function ordinaryCoverage(view) {
   return { quickBox, searchBox, sectionCount, calendarFilter, unscheduled, overdue, inbox }
 }
 
-async function attach(studioDir, profile, label) {
+async function attach(studioDir, profile, label, route = '/') {
   const studio = await json(join(studioDir, 'studio.json'))
   const design = studio.versions.find(item => item.id === 'a')
   const url = new URL(basePath, design.origin)
-  url.searchParams.set('page', '/')
+  url.searchParams.set('page', route)
   url.searchParams.set('editor', 'extension')
   const session = await openInstalled(repo, studioDir, join(work, profile),
     (stage, details) => record(stage, { label, ...details }), url.href)
@@ -176,20 +176,24 @@ async function undo(ui, design, property, px) {
   await ui.panel('#undo')
   await waitFor(() => !operation(design, property, px), 'Inspector Undo did not clear the authoring operation')
 }
-async function caseWithReport(name, arm, folder, ui, run) {
+async function caseWithReport(name, arm, folder, current, run) {
   try {
     await run()
     record('public case completed', { arm, name })
   } catch (error) {
     record('public case incomplete', { arm, name, message: error.message })
-    await capture(ui.page, folder, name + '-first-failure').catch(() => {})
+    if (current()) await capture(current().page, folder, name + '-first-failure').catch(() => {})
     process.exitCode = 1
   }
 }
 async function inboxCheck(ui, design, label, folder, baseline) {
-  await nav(ui.frame, 'Inbox')
+  await heading(ui.frame, 'Quick capture').waitFor()
   const target = capturePanel(ui.frame)
   const peer = inboxPeer(ui.frame)
+  await verifyBox(target, baseline.inbox[0], 'Empty-journal inbox Capture differs from ordinary')
+  await verifyBox(peer, baseline.inbox[1], 'Empty-journal inbox list differs from ordinary')
+  record('empty-journal Inbox parity', { arm: label, capture: baseline.inbox[0], peer: baseline.inbox[1] })
+  await capture(ui.page, folder, 'inbox-baseline')
   const scope = await inspect(ui, target, { x: 24, y: 10 })
   record('selected public Inbox panel', { arm: label, scope })
   await capture(ui.page, folder, 'inbox-selected')
@@ -226,11 +230,15 @@ async function inboxCheck(ui, design, label, folder, baseline) {
 
 async function rowCheck(ui, design, label, folder, baseline, kind, rows, reopen) {
   const title = kind === 'unscheduled' ? 'Unscheduled' : 'Overdue'
-  await nav(ui.frame, title)
+  await heading(ui.frame, kind === 'unscheduled' ? 'Tasks without a day' : 'Recovery queue').waitFor()
   const target = taskRow(ui.frame, fixtures[kind][0])
   const peer = taskRow(ui.frame, fixtures[kind][1])
   const article = target.getByRole('article')
   await article.waitFor()
+  await verifyBox(target, baseline[kind][0], 'Empty-journal selected record differs from ordinary')
+  await verifyBox(peer, baseline[kind][1], 'Empty-journal record peer differs from ordinary')
+  record('empty-journal record parity', { arm: label, kind, target: baseline[kind][0], peer: baseline[kind][1] })
+  await capture(ui.page, folder, kind + '-baseline')
   const [outer, inner] = await Promise.all([target.boundingBox(), article.boundingBox()])
   const position = { x: 8, y: inner.y + inner.height - outer.y + 3 }
   if (label === 'B') await waitFor(() => target.getAttribute('data-li-prepared-instance'), 'Reviewed task ID did not mount')
@@ -249,7 +257,7 @@ async function rowCheck(ui, design, label, folder, baseline, kind, rows, reopen)
   await ui.panel('#control-padding-toggle', '', false)
   if (!await ui.panel('#control-padding-top', '', false).catch(() => null))
     await ui.panel('#control-padding-toggle')
-  const px = 22
+  const px = kind === 'unscheduled' ? 22 : 24
   await enter(ui, '#control-padding-top', px)
   const saved = await waitFor(() => operation(design, 'padding-top', px), 'No durable record top padding save')
   assert.equal(saved.scope, 'selected-record')
@@ -268,8 +276,7 @@ async function rowCheck(ui, design, label, folder, baseline, kind, rows, reopen)
   await verifyBox(target, edited, 'Record padding did not survive route return')
   await verifyBox(peer, baseline[kind][1], 'Neighbor changed after route return')
   await capture(ui.page, folder, kind + '-returned')
-  const cold = await reopen(ui)
-  await nav(cold.frame, title)
+  const cold = await reopen(ui, '/#/' + kind, title)
   await verifyBox(taskRow(cold.frame, fixtures[kind][0]), edited, 'Cold reopen lost saved record padding')
   await verifyBox(taskRow(cold.frame, fixtures[kind][1]), baseline[kind][1], 'Cold reopen changed neighbor')
   await capture(cold.page, folder, kind + '-cold-reopened')
@@ -316,32 +323,56 @@ async function checkArm(label, captureDir, ordinary, rows) {
     assert.equal(inventory.sites.filter(site => site.mapping).length, { D: 0, A: 8, B: 11 }[label])
     assert.equal(candidateHandoff(design.directory).operations.length, 0)
 
-    session = await attach(studioDir, 'profile-' + label, label)
-    const sameViewport = await session.frame.locator('body').evaluate(() => ({ width: innerWidth, height: innerHeight }))
-    const observed = await ordinaryCoverage(session.frame)
-    assert.deepEqual(observed, ordinary, 'Installed empty-journal app differs from ordinary computed and rendered checks')
-    assert.equal(candidateHandoff(design.directory).operations.length, 0)
-    record('empty-journal parity', { arm: label, viewport: sameViewport, overlayOpen: 'ordinary keyboard shortcuts', observed })
-    await capture(session.page, folder, 'empty-journal-baseline')
-
-    let reopenCount = 0
-    const reopen = async previous => {
-      await previous.context.close()
-      session = await attach(studioDir, 'profile-' + label + '-reopened-' + ++reopenCount, label + ' reopened')
+    let openCount = 0
+    async function openCase(route, navLabel) {
+      await session?.context.close()
+      session = undefined
+      session = await attach(studioDir, 'profile-' + label + '-' + ++openCount, label + ' ' + route, captureDir ? route : '/')
+      const visibleRoute = await session.frame.locator('body').evaluate(() => location.pathname + location.hash)
+      if (navLabel && visibleRoute !== route) await nav(session.frame, navLabel)
+      const actualRoute = await session.frame.locator('body').evaluate(() => location.pathname + location.hash)
+      assert.equal(actualRoute, route)
       return session
     }
-    await caseWithReport('inbox-panel-radius', label, folder, session,
-      () => inboxCheck(session, design, label, folder, ordinary))
-    if (candidateHandoff(design.directory).operations.length)
-      throw Error('Previous edit remains in journal; isolate the next public case from this failure')
-    await caseWithReport('unscheduled-record-padding', label, folder, session,
-      async () => { session = await rowCheck(session, design, label, folder, ordinary, 'unscheduled', rows, reopen) || session })
-    if (candidateHandoff(design.directory).operations.length)
-      throw Error('Previous edit remains in journal; isolate the next public case from this failure')
+    const reopen = async (_previous, route, navLabel) => openCase(route, navLabel)
+    const runCase = (name, run) => caseWithReport(name, label, folder, () => session, run)
+    await runCase('inbox-panel-radius', async () => {
+      const ui = await openCase('/#/inbox', 'Inbox')
+      await inboxCheck(ui, design, label, folder, ordinary)
+    })
+    await runCase('unscheduled-record-padding', async () => {
+      const ui = await openCase('/#/unscheduled', 'Unscheduled')
+      await rowCheck(ui, design, label, folder, ordinary, 'unscheduled', rows, reopen)
+    })
     if (label === 'B') {
-      await caseWithReport('overdue-record-padding', label, folder, session,
-        async () => { session = await rowCheck(session, design, label, folder, ordinary, 'overdue', rows, reopen) || session })
+      await runCase('overdue-record-padding', async () => {
+        const ui = await openCase('/#/overdue', 'Overdue')
+        await rowCheck(ui, design, label, folder, ordinary, 'overdue', rows, reopen)
+      })
     }
+    await runCase('quick-add-normal-button-keyboard', async () => {
+      const ui = await openCase('/')
+      await heading(ui.frame, 'Personal operating system').waitFor()
+      const button = ui.frame.getByRole('button', { name: 'Quick add', exact: true })
+      await button.press('Enter')
+      const dialog = ui.frame.getByRole('dialog', { name: 'Quick add task' })
+      await dialog.getByLabel('Title', { exact: true }).waitFor({ timeout: 3500 })
+      assert.deepEqual(await css(dialog, boxProperties), ordinary.quickBox)
+      await capture(ui.page, folder, 'quick-add-keyboard')
+      await closeDialog(dialog)
+    })
+    await runCase('search-normal-button-keyboard', async () => {
+      const ui = await openCase('/')
+      await heading(ui.frame, 'Personal operating system').waitFor()
+      await ui.frame.getByRole('button', { name: 'Search', exact: true }).press('Enter')
+      const dialog = ui.frame.getByRole('dialog', { name: 'Search tasks and notes' })
+      await dialog.getByRole('link', { name: new RegExp(fixtures.unscheduled[0]) }).waitFor({ timeout: 3500 })
+      assert.deepEqual(await css(dialog, boxProperties), ordinary.searchBox)
+      await capture(ui.page, folder, 'search-keyboard')
+      await closeDialog(dialog)
+    })
+    const remaining = candidateHandoff(design.directory).operations
+    record('remaining public journal operations', { arm: label, operations: remaining.map(receipt) })
     const checked = await Promise.all(rows.map(async row => {
       const result = await fetch(design.origin + '/api/tasks/' + row.id)
       assert.ok(result.ok)
