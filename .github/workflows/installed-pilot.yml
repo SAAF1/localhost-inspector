@@ -1,0 +1,54 @@
+name: Installed extension pilot
+on:
+  push:
+    branches: [experiment/ai-onboarding-cloud-2026-11-29]
+
+permissions:
+  contents: read
+
+jobs:
+  installed-pilot:
+    # Keep Chromium's sandbox on without changing the runner's security policy.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - name: Record runner prerequisites
+        run: |
+          mkdir -p "$RUNNER_TEMP/inspector-installed-evidence"
+          {
+            uname -sr
+            unshare --user --map-root-user true && echo "Unprivileged user namespace available" || true
+          } 2>&1 | tee "$RUNNER_TEMP/inspector-installed-evidence/runner.log"
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install matching Chromium and helper dependencies
+        run: |
+          set -o pipefail
+          (
+            set -e
+            if ! test -x /usr/bin/lsof; then
+              sudo apt-get update
+              sudo apt-get install -y lsof
+            fi
+            npm ci
+            npx playwright install --with-deps chromium
+            npm run build
+          ) 2>&1 | tee "$RUNNER_TEMP/inspector-installed-evidence/setup.log"
+      - name: Exercise installed extension
+        run: |
+          set -o pipefail
+          node tests/support/cloud-installed-lifecycle.mjs . "$RUNNER_TEMP/inspector-installed-evidence" 2>&1 |
+            tee "$RUNNER_TEMP/inspector-installed-evidence/pilot.log"
+      - name: Retain pilot evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: inspector-installed-pilot
+          path: ${{ runner.temp }}/inspector-installed-evidence
+          if-no-files-found: error
+          retention-days: 7
