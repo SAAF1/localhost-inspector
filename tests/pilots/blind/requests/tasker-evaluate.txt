@@ -1,2 +1,2 @@
 arms final
-Replay all sixteen tasks on the maintained evolved Tasker source
+Check the M6 preparation and runtime retention on evolved source
