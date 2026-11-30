@@ -66,3 +66,5 @@ jobs:
           path: ${{ runner.temp }}/assessment/sealed/results.cms
           if-no-files-found: error
           retention-days: 7
+
+# Repeat the isolated observer with the original mechanism inputs.
