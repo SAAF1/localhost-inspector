@@ -1,0 +1,53 @@
+name: Hosted Studio confirmation
+
+on:
+  push:
+    branches:
+      - experiment/inspector-integration/20261130-i01/w5-confirm-hosted
+
+permissions:
+  contents: read
+
+jobs:
+  confirmation:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 18
+    env:
+      PRODUCT_REVISION: 02c61945bb1788259bd630a8352eca15fdedabbf
+      PRODUCT_TREE: f7b8211100eae3daf5ab1c917b60dcb9f9dc52aa
+      PRODUCT_EXTENSION_DIGEST: c1844c855ca27d26dc4ddd54dd6f373ae9c2ef60c6dc8445365cf6fda56fc486
+      SUBJECT_REVISION: fb5ceb09a6130db7510f9fff4a7d943f3b2d80b4
+      SUBJECT_TREE: 1817ace7605869226036865f284be6866f6a5222
+      SUBJECT_LOCK_DIGEST: 6984b2a607cc793bfda577ccba5da06231636bc9973c0f396e55f946ca801bb3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          path: observer
+      - uses: actions/checkout@v4
+        with:
+          ref: 02c61945bb1788259bd630a8352eca15fdedabbf
+          persist-credentials: false
+          path: product-checkout
+      - uses: actions/checkout@v4
+        with:
+          repository: S-Nadeem-shariff/notes-app
+          ref: fb5ceb09a6130db7510f9fff4a7d943f3b2d80b4
+          persist-credentials: false
+          path: subject-checkout
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Build frozen product and install Chromium
+        working-directory: product-checkout
+        run: |
+          npm ci
+          npm run build
+          npx playwright install --with-deps chromium
+      - name: Build clean subject with its tracked lock
+        working-directory: subject-checkout
+        run: |
+          npm ci --legacy-peer-deps
+          npm run build
+      - name: Observe normal browser workflows
+        run: node observer/.github/qa/studio-confirmation.mjs
