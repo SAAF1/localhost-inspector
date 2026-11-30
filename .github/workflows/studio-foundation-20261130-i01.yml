@@ -1,0 +1,66 @@
+name: Installed Studio foundation (20261130-i01)
+
+on:
+  push:
+    branches: [experiment/inspector-integration/20261130-i01/w0]
+    paths:
+      - .github/workflows/studio-foundation-20261130-i01.yml
+      - tests/pilots/studio-foundation/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  installed-studio:
+    # The predecessor verified Chromium's sandbox on this hosted image.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    env:
+      INSPECTOR_FOUNDATION_EVIDENCE: ${{ runner.temp }}/inspector-foundation-evidence
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: designs/shadcn-admin/package.json
+      - name: Provision locked dependencies and real system prerequisites
+        run: |
+          set -o pipefail
+          mkdir -p "$INSPECTOR_FOUNDATION_EVIDENCE"
+          (
+            set -e
+            uname -sr
+            node --version
+            npm --version
+            pnpm --version
+            command -v lsof || sudo apt-get install -y lsof
+            if ! test -x /usr/sbin/lsof; then
+              sudo ln -s "$(command -v lsof)" /usr/sbin/lsof
+            fi
+            readlink -f /usr/sbin/lsof
+            unshare --user --map-root-user true
+            npm ci
+            npx playwright install --with-deps chromium
+            npm run build
+            pnpm --dir designs/shadcn-admin install --frozen-lockfile
+            pnpm --dir designs/shadcn-admin run build
+          ) 2>&1 | tee "$INSPECTOR_FOUNDATION_EVIDENCE/setup.log"
+      - name: Observe real installed source-mode Studio edit and Undo
+        run: |
+          set -o pipefail
+          node tests/pilots/studio-foundation/installed.mjs "$INSPECTOR_FOUNDATION_EVIDENCE" \
+            2>&1 | tee "$INSPECTOR_FOUNDATION_EVIDENCE/installed.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: studio-foundation-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ env.INSPECTOR_FOUNDATION_EVIDENCE }}
+          if-no-files-found: error
+          retention-days: 14
