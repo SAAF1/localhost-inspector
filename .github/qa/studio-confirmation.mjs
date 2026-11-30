@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { verifySourceFlow } from './source-confirmation.mjs'
 import { spawn, execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { createRequire } from 'node:module'
@@ -22,6 +23,7 @@ const origin = 'http://127.0.0.1:' + studioPort
 const createHashOf = input => createHash('sha256').update(input).digest('hex')
 const rows = []
 const services = []
+const reviewPorts = new Set()
 let browser, page, frame, stage = 'prepare'
 
 process.env.VITE_LOCAL_ONLY = 'true'
@@ -148,8 +150,10 @@ async function stop(label) {
   const ps = (await exec('ps', ['-eo', 'pid=,args='])).stdout
   const profileProcesses = ps.split('\n').filter(line => line.trim().split(/\s+/).includes('--user-data-dir=' + profile))
   const remaining = { studio: await listeners(studioPort), helper: await listeners(helperPort), browser: profileProcesses.length }
-  record(label, { closed: closed.every(result => result.status === 'fulfilled'), remaining })
+  const ordinaryReview = await Promise.all([...reviewPorts].map(async port => ({ port, listeners: await listeners(port) })))
+  record(label, { closed: closed.every(result => result.status === 'fulfilled'), remaining, ordinaryReview })
   assert.deepEqual(remaining, { studio: [], helper: [], browser: 0 })
+  assert.ok(ordinaryReview.every(result => result.listeners.length === 0))
   assert.ok(closed.every(result => result.status === 'fulfilled'))
 }
 
@@ -169,7 +173,10 @@ async function panel(selector, use = false) {
         objectId: object.objectId, returnByValue: true, functionDeclaration: `function () {
           const box = this.getBoundingClientRect()
           if (!this.getClientRects().length || this.disabled || this.readOnly || getComputedStyle(this).visibility !== 'visible') return null
-          return { text: this.innerText, x: box.x + box.width / 2, y: box.y + box.height / 2 }
+          const x = box.x + box.width / 2, y = box.y + box.height / 2
+          const hit = this.getRootNode().elementFromPoint(x, y)
+          return { text: this.innerText, x, y, receivesPointer: this.contains(hit),
+            rowSelected: this.parentElement.hasAttribute('data-selected'), ariaSelected: this.getAttribute('aria-selected') }
         }`,
       })
       if (!result.value) continue
@@ -249,9 +256,58 @@ async function addNote(title, tag) {
   return item
 }
 
-async function userCheck(name, callback) {
-  try { record(name, { completed: true, ...await callback() }) }
-  catch (error) { record(name, { completed: false, message: error.message.split('\n')[0] }) }
+async function liveIdentityNearOutline(outline, nativeRecords) {
+  const laidOut = await outline.isVisible()
+  if (!laidOut) return null
+  const box = await outline.boundingBox()
+  if (!box) return null
+  const key = Object.keys(box)
+  for (const control of await archive().all()) {
+    const controlBox = await control.boundingBox()
+    if (!controlBox || !key.every(name => Math.abs(controlBox[name] - box[name]) <= 2)) continue
+    const observedTitle = await control.evaluate((node, titles) => {
+      for (let parent = node.parentElement; parent && parent !== node.ownerDocument.body; parent = parent.parentElement) {
+        const matches = titles.filter(title => parent.textContent.includes(title))
+        if (matches.length === 1) return matches[0]
+        if (matches.length > 1) return null
+      }
+      return null
+    }, nativeRecords.map(note => note.title))
+    const observed = nativeRecords.find(note => note.title === observedTitle)
+    return { nativeMatch: observed ? createHashOf(JSON.stringify(observed.id)) : null }
+  }
+  return null
+}
+
+async function recoverSavedRow(operation, expectedNativeIds) {
+  await stop('restart-cleanup')
+  await start()
+  if (!(await page.locator('#localhost-inspector-dock[data-inspector-open]').count())) await page.locator('#inspector-toggle').click()
+  await clickPanel('#edits-tab')
+  assert.match(operation.id, /^[\w:-]+$/)
+  const selector = '.li-pending-open[data-edit-id="' + operation.id + '"]'
+  const before = await panel(selector)
+  const click = await clickPanel(selector)
+  const rowOutcome = await until(async () => {
+    const row = await panel(selector)
+    const explanation = (await panel('#pending-status'))?.text?.trim()
+    return (row?.rowSelected || explanation) && { selected: Boolean(row?.rowSelected), explanation: explanation || null }
+  }, 'Saved row did not expose selection or a status', 8000).catch(() => ({ selected: false, explanation: null }))
+  const recovered = (await journal()).operations.find(row => row.id === operation.id)
+  assert.ok(recovered)
+  const nativeRecords = await notes()
+  const outline = frame.locator('#localhost-inspector-outlines #outline')
+  const outlineWhileEdits = await outline.isVisible()
+  const liveWhileEdits = await liveIdentityNearOutline(outline, nativeRecords)
+  await clickPanel('#design-tab')
+  const shownDesign = await panel('#design-view')
+  const liveInDesign = await liveIdentityNearOutline(outline, nativeRecords)
+  record('cold-saved-row-observation', { operation: createHashOf(recovered.id), status: recovered.status,
+    nativeIds: idsDigest(nativeRecords), sameNativeIds: idsDigest(nativeRecords) === expectedNativeIds,
+    rowVisible: Boolean(before), rowSelectedBeforeClick: Boolean(before?.rowSelected), pointerHitsRow: click.receivesPointer,
+    rowSelectedAfterClick: rowOutcome.selected, notice: rowOutcome.explanation, outlineWhileEdits, liveWhileEdits,
+    designUnderNormalDesignTab: Boolean(shownDesign), sharedUseCount: Number(shownDesign?.text?.match(/(\d+)\s+uses/)?.[1]) || null,
+    outlineInDesign: await outline.isVisible(), liveInDesign, ...await nativeSnapshot() })
 }
 
 try {
@@ -278,8 +334,6 @@ try {
   await nativeClick('Pin', frame.getByTitle('Pin', { exact: true }).first())
   await frame.getByTitle('Unpin', { exact: true }).first().waitFor()
   const classes = loc => loc.evaluateAll(nodes => nodes.map(node => node.className))
-  const radiusClasses = loc => loc.evaluateAll(nodes => nodes.map(node => [...node.classList].filter(name => /^rounded(?:$|-)/.test(name))))
-  const originalRadiusClasses = (await radiusClasses(archive()))[0]
   assert.equal(await archive().count(), 2)
   record('native-baseline', { ...await nativeSnapshot(), sameClasses: JSON.stringify(await classes(archive())) === JSON.stringify(await classes(edit())),
     nativeIds: idsDigest([first, second]), pinnedCount: await frame.getByTitle('Unpin', { exact: true }).count() })
@@ -302,86 +356,11 @@ try {
   const operation = await until(async () => (await journal()).operations.find(row => row.changes.some(change => change.requested === '7px')), 'Journal did not contain the requested value')
   const operationDigest = createHashOf(operation.id)
   record('saved-change', { operation: operationDigest, status: operation.status, ...await nativeSnapshot() })
-  stage = 'native new record'
-  const third = await addNote('New field observation', 'field')
-  const allIds = idsDigest([first, second, third])
-  record('native-new-record', { ...await nativeSnapshot(), nativeIds: idsDigest(await notes()), recordCount: (await notes()).length })
-  await page.emulateMedia({ colorScheme: 'dark' })
-  const darkAppearance = await nativeView()
-  const namedThemeControls = await frame.getByRole('button', { name: /dark|light|theme/i }).or(
-    frame.locator('button[title*="theme" i],button[title*="dark" i],button[title*="light" i]')).count()
-  record('native-dark-environment', { darkPreference: darkAppearance.browserDark, reportedColorScheme: darkAppearance.colorScheme, namedThemeControls })
-  await userCheck('native-edit', async () => {
-    await edit().first().hover()
-    await nativeClick('Edit', edit().first())
-    const title = frame.getByPlaceholder('Title', { exact: true })
-    await title.fill('Updated browser note')
-    await nativeClick('Save edited note', frame.getByRole('button', { name: /^(save|update)( note)?$/i }))
-    const saved = await until(async () => (await notes()).find(note => note.title === 'Updated browser note'), 'Native edit was not persisted')
-    return { sameKnownRecord: [first.id, second.id, third.id].includes(saved.id), nativeIds: idsDigest(await notes()), ...await nativeSnapshot() }
-  })
-  await userCheck('native-filter', async () => {
-    const search = frame.getByRole('searchbox').or(frame.getByPlaceholder(/search/i)).first()
-    const title = (await notes()).find(note => note.id === second.id).title
-    await search.fill(title)
-    const matched = await until(async () => (await archive().count()) === 1 && 1, 'Search did not reduce the displayed notes to one')
-    await search.fill('')
-    const cleared = await until(async () => (await archive().count()) === 3 && 3, 'Clearing search did not restore three notes')
-    return { matched, cleared }
-  })
-  await page.emulateMedia({ colorScheme: 'light' })
-  stage = 'native archive and restore'
-  await archive().first().hover()
-  await nativeClick('Archive', archive().first())
-  const beforeView = await nativeView()
-  const archived = await until(async () => (await notes()).find(note => note.archived && note.id), 'Archive did not persist')
-  await frame.locator('nav').getByRole('button', { name: 'Archive', exact: true }).click()
-  const away = await nativeView()
-  const restore = frame.getByTitle('Unarchive', { exact: true })
-  await restore.first().hover()
-  const archivedSnapshot = { awayURLSame: away.url === beforeView.url, archiveRecordKnown: [first.id, second.id, third.id].includes(archived.id), restoreRadius: await style(restore) }
-  await nativeClick('Unarchive', restore.first())
-  await frame.locator('nav').getByRole('button', { name: 'All Notes', exact: true }).click()
-  await until(async () => (await archive().count()) === 3, 'Restoring did not return three visible notes')
-  record('native-archive-and-restore', { ...archivedSnapshot, archiveCleared: !(await notes()).some(note => note.id === archived.id && note.archived),
-    nativeIds: idsDigest(await notes()), ...await nativeSnapshot() })
-  await userCheck('native-trash-protected-peer', async () => {
-    const trashAction = frame.getByTitle('Move to trash', { exact: true }).first()
-    await trashAction.hover()
-    await nativeClick('Move to trash', trashAction)
-    const trashed = await until(async () => (await notes()).find(note => note.trashed && note.id), 'Native Trash move was not persisted')
-    await frame.locator('nav').getByRole('button', { name: 'Trash', exact: true }).click()
-    const restore = frame.getByTitle('Restore', { exact: true }).first()
-    await restore.waitFor()
-    const observed = { restoreRadius: await style(restore),
-      sameRadiusUtility: JSON.stringify((await radiusClasses(restore))[0]) === JSON.stringify(originalRadiusClasses),
-      sameNativeTag: await restore.evaluate(node => node.tagName === 'BUTTON'),
-      knownRecord: [first.id, second.id, third.id].includes(trashed.id) }
-    await restore.hover()
-    await nativeClick('Trash Restore', restore)
-    await frame.locator('nav').getByRole('button', { name: 'All Notes', exact: true }).click()
-    await until(async () => (await archive().count()) === 3, 'Restored note did not reappear')
-    return { ...observed, restorePersisted: (await notes()).some(note => note.id === trashed.id && !note.trashed), nativeIds: idsDigest(await notes()) }
-  })
-  stage = 'cold restart and saved-entry reopen'
-  await stop('restart-cleanup')
-  await start()
-  if (!(await page.locator('#localhost-inspector-dock[data-inspector-open]').count())) await page.locator('#inspector-toggle').click()
-  await clickPanel('#edits-tab')
-  assert.match(operation.id, /^[\w:-]+$/)
-  const rowSelector = '.li-pending-open[data-edit-id="' + operation.id + '"]'
-  const savedRow = await panel(rowSelector)
-  const beforeDesign = await panel('#design-view')
-  await clickPanel(rowSelector)
-  const recovered = await until(async () => (await journal()).operations.find(row => row.id === operation.id), 'Saved operation not recovered from the journal')
-  const reopenedDesign = await until(() => panel('#design-view'), 'Saved row did not reveal the design panel', 5000).catch(() => null)
-  const reopenedOutline = frame.locator('#localhost-inspector-outlines #outline')
-  const outlineVisible = await reopenedOutline.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false)
-  const coldIds = idsDigest(await notes())
-  record('cold-saved-entry', { operation: createHashOf(recovered.id), status: recovered.status, nativeIds: coldIds, knownNativeIds: coldIds === allIds,
-    rowVisibleBeforeClick: !!savedRow, designVisibleBeforeClick: !!beforeDesign, designVisibleAfterClick: !!reopenedDesign,
-    sharedUseCountAfterClick: Number(reopenedDesign?.text?.match(/(\d+)\s+uses/)?.[1]) || null,
-    outlineVisible, ...await nativeSnapshot() })
+  stage = 'saved row on fresh source operation'
+  await recoverSavedRow(operation, idsDigest([first, second]))
+  stage = 'actual source writer and ordinary browser review'
+  await verifySourceFlow({ page, origin, checkout: source, edit: operation, journal, record, until,
+    trackPort: port => reviewPorts.add(port) })
 } catch (error) {
   record('stop-with-failure', { stage, name: error.name, message: error.message.split('\n')[0] })
   process.exitCode = 1

@@ -13,9 +13,9 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 18
     env:
-      PRODUCT_REVISION: 8b7ccc9f99e7dcd2959f610ca71c347576bd6638
-      PRODUCT_TREE: 6ef8748beede5ded83433efddad66ee3b6c7e6e6
-      PRODUCT_EXTENSION_DIGEST: f23ff8e9d44f2d22632f33c10b696f53c05dcbbc83677ccf52e98849be8526d3
+      PRODUCT_REVISION: cb7fcccbadd4708b052b52c9a73d7d5467f44c58
+      PRODUCT_TREE: 99a78a378bf3ecaca22858c2f775348f5d1cb048
+      PRODUCT_EXTENSION_DIGEST: 0d6ef76c45903e951d2653ef1df880d38728c76b5d2f6cccdd3244c88dbd8f24
       SUBJECT_REVISION: fb5ceb09a6130db7510f9fff4a7d943f3b2d80b4
       SUBJECT_TREE: 1817ace7605869226036865f284be6866f6a5222
       SUBJECT_LOCK_DIGEST: 6984b2a607cc793bfda577ccba5da06231636bc9973c0f396e55f946ca801bb3
@@ -26,7 +26,7 @@ jobs:
           path: observer
       - uses: actions/checkout@v4
         with:
-          ref: 8b7ccc9f99e7dcd2959f610ca71c347576bd6638
+          ref: cb7fcccbadd4708b052b52c9a73d7d5467f44c58
           persist-credentials: false
           path: product-checkout
       - uses: actions/checkout@v4
@@ -49,5 +49,5 @@ jobs:
         run: |
           npm ci --legacy-peer-deps
           npm run build
-      - name: Observe normal browser workflows
+      - name: Observe saved edit and ordinary source verification
         run: node observer/.github/qa/studio-confirmation.mjs
