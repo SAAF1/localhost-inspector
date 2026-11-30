@@ -14,6 +14,8 @@ import { journalValidators } from './journal-records.mjs'
 import { applyJournalOperation, journalSnapshot, requireRevision } from './journal-operations.mjs'
 import { recheckPreparedOwners } from './prepared-requalification.mjs'
 import { buildSourceHandoff } from './source-handoff.mjs'
+import { onlookSite } from './integrations/onlook-v1/index.mjs'
+import { qualifyOnlookEdit, stageOnlookSource } from './integrations/onlook-v1/source-write.mjs'
 import { assertAuthoredReady, authoredResult, authoredTransactions, guardAuthoredJournalOperation, requireAuthoredCandidate } from './authored-transactions.mjs'
 import { addVisualEvidence, maxEvidenceLength, removeVisualEvidence, saveVisualEvidence } from './visual-evidence.mjs'
 
@@ -28,10 +30,10 @@ const catalogKinds = new Map([
   ['register-font-families', 'font-families'],
   ['register-text-styles', 'text-styles'],
 ])
-if (!root || (!['bind', 'status', 'handoff', 'proposal-readiness', 'verification-basis', 'complete', 'serve', 'register-button-size', 'copy-registrations', 'visual-evidence', 'authorize-authored-use'].includes(mode) && !catalogKinds.has(mode))) {
-  throw Error('Usage: local-helper.mjs <state-dir> bind <port> <repo-dir> | register-colors/register-spacing/register-font-families/register-text-styles <port> <relative.css> <name>... | register-button-size <port> <target-key> <relative-source> | copy-registrations <original-port> <proposal-port> | status | handoff <port> | verification-basis <port> [relative artifact ...] | complete <port> <report.json> | visual-evidence <port> on|off | serve')
+if (!root || (!['bind', 'status', 'handoff', 'proposal-readiness', 'verification-basis', 'complete', 'write-onlook-source', 'serve', 'register-button-size', 'copy-registrations', 'visual-evidence', 'authorize-authored-use'].includes(mode) && !catalogKinds.has(mode))) {
+  throw Error('Usage: local-helper.mjs <state-dir> bind <port> <repo-dir> | register-colors/register-spacing/register-font-families/register-text-styles <port> <relative.css> <name>... | register-button-size <port> <target-key> <relative-source> | copy-registrations <original-port> <proposal-port> | status | handoff <port> | verification-basis <port> [relative artifact ...] | complete <port> <report.json> | write-onlook-source <port> <journal-revision> <operation-id> | visual-evidence <port> on|off | serve')
 }
-if (!['handoff', 'proposal-readiness', 'verification-basis', 'complete'].includes(mode)) await mkdir(root, { recursive: true, mode: 0o700 })
+if (!['handoff', 'proposal-readiness', 'verification-basis', 'complete', 'write-onlook-source'].includes(mode)) await mkdir(root, { recursive: true, mode: 0o700 })
 const configPath = join(root, 'bindings.json')
 const keyPath = join(root, 'pairing-key')
 const read = async (file, fallback) => readFile(file, 'utf8').then(JSON.parse).catch(error => {
@@ -320,6 +322,24 @@ if (mode === 'verification-basis') {
   process.exit(0)
 }
 
+if (mode === 'write-onlook-source') {
+  const [port, expectedRevision, id] = args
+  if (args.length !== 3 || !/^\d+$/.test(expectedRevision))
+    throw Error('Expected a port, handoff revision and pending operation ID')
+  const origin = originFor(port)
+  const pairingKey = (await readFile(keyPath, 'utf8')).trim()
+  const response = await fetch('http://' + helperHost + '/inspector', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: 'Bearer ' + pairingKey },
+    body: JSON.stringify({ type: 'writeOnlookSource', origin, expectedRevision: Number(expectedRevision), id }),
+    signal: AbortSignal.timeout(10_000),
+  })
+  const result = await response.json()
+  if (!response.ok) throw Object.assign(Error(result.error), { code: result.code })
+  await printJson(result.value)
+  process.exit(0)
+}
+
 if (mode === 'complete') {
   const [port, reportPath] = args
   if (args.length !== 2) throw Error('Expected a port and a completion report path')
@@ -456,6 +476,10 @@ async function handle(message) {
     return authoredResult(journal)
   }
   requireRevision(message, journal)
+  if (message.type === 'writeOnlookSource') {
+    const operation = buildSourceHandoff(binding, journal).operations.find(op => op.id === message.id)
+    return stageOnlookSource(binding, operation)
+  }
   if (message.type === 'requalifyRenderedPart') {
     const edit = journal.edits.find(row=>row.id === message.id)
     const part = edit?.prepared?.part
@@ -489,6 +513,8 @@ async function handle(message) {
     const imageCleanupFailed = await removeVisualEvidence(root, binding, retired)
     return { revision: journal.revision, completed, imageCleanupFailed, reloadInspector: true }
   }
+  if (message.type === 'save' && onlookSite(message.record?.prepared?.site))
+    await qualifyOnlookEdit(binding, message.record)
   if (message.type === 'save' && message.record?.prepared?.site?.startsWith?.('mapped-')) {
     if (!binding.authoredUse || !message.record.prepared.mapping) throw Error('Reviewed bindings require a verified preview.')
     const operation = {status:'pending',changes:[message.record]}

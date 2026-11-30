@@ -146,7 +146,7 @@ async function handle(message, sender) {
   if (shell || (sender.frameId !== 0 && !authorizedChild)) {
     throw Error('Document is not attached')
   }
-  if (message.type === 'complete') throw Error('Completion requires the local helper command')
+  if (['complete', 'writeOnlookSource'].includes(message.type)) throw Error('Source settlement requires the local helper command')
   if (message.type === 'saveEvidence') throw Error('Evidence must come from the browser capture')
   if (message.type === 'captureEditEvidence') {
     const { id, route } = message

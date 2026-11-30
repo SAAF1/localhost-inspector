@@ -2,6 +2,7 @@
   "files": {
     "includes": [
       "extension/**",
+      "!extension/onlook-csstree.js",
       "integrations/**",
       "*.mjs",
       "tests/**",

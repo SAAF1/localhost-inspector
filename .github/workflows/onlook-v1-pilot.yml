@@ -1,0 +1,52 @@
+name: Onlook v1 installed pilot
+on:
+  push:
+    branches: [experiment/preview-frameworks-20261130-r01/a2-onlook-v1]
+    paths:
+      - 'extension/**'
+      - 'integrations/onlook-v1/**'
+      - 'tests/pilots/onlook-v1/**'
+      - 'scripts/*onlook*'
+      - 'package*.json'
+      - 'local-helper.mjs'
+      - '.github/workflows/onlook-v1-pilot.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  shadcn-installed:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Build Inspector and install sandboxed Chromium
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npm run build
+      - name: Install the pinned ordinary shadcn-admin subject
+        run: |
+          git clone --filter=blob:none --no-checkout https://github.com/satnaing/shadcn-admin "$RUNNER_TEMP/shadcn-admin"
+          git -C "$RUNNER_TEMP/shadcn-admin" checkout --detach 0b401cae16ef309cf79a1fe1638f46c4778f06fa
+          cd "$RUNNER_TEMP/shadcn-admin"
+          corepack pnpm install --frozen-lockfile
+      - name: Run installed lifecycle and separate Undo and writer-fault trials
+        run: |
+          set -o pipefail
+          evidence="$RUNNER_TEMP/onlook-v1-evidence"
+          mkdir -p "$evidence"
+          node tests/pilots/onlook-v1/run.mjs "$RUNNER_TEMP/shadcn-admin" "$evidence" 2>&1 | tee "$evidence/pilot.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: onlook-v1-installed-evidence
+          path: ${{ runner.temp }}/onlook-v1-evidence
+          if-no-files-found: warn
+          retention-days: 14

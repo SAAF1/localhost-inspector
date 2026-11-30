@@ -268,6 +268,7 @@
   let declarations = new Map()
   let inputs = new Map()
   function contract(node, forInput = false) {
+    if (!forInput && ui.onlookPreview?.marked(node)) return ui.onlookPreview.contract(node)
     try {
       const separate = forInput && node.hasAttribute('data-li-input-revision')
       const raw = separate ? node.getAttribute('data-li-input-contract') :
@@ -348,6 +349,7 @@
     const next = new Map()
     const rules = []
     const placements = new Map()
+    const onlook = []
     declarations = new Map()
     for (const edit of records) {
       if (!edit.prepared || edit.previewHidden) continue
@@ -356,6 +358,10 @@
       if (field) next.set(revision + ':' + field, edit)
       else if (supportedDeclaration(edit)) {
         declarations.set(declarationAddress(revision,instance,edit.property), edit)
+        if (ui.onlookPreview?.isSite(edit.prepared.site)) {
+          onlook.push(edit)
+          continue
+        }
         let selector = '[data-li-revision="' + revision + '"]'
         if (edit.prepared.mapping === 'selected') {
           const address = placementAddress(revision,instance)
@@ -395,6 +401,7 @@
         )
       }
     }
+    ui.onlookPreview?.project(onlook, membersOf)
     placementObserver?.disconnect()
     attachPlacements(placements)
     if (placements.size) {

@@ -1104,6 +1104,11 @@
     const prepared = ui.preparedPreview.contract(node)
     if (authoredUse && get('authored-edit-scope').value === 'selected') selectionOnly = true
     const qualifiedPrepared = (prepared?.style === property || prepared?.styles?.includes(property)) && !tokenOptions?.pendingColor
+    if (property === 'border-radius' && !selectionOnly && ui.onlookPreview.marked(node)) {
+      if (!qualifiedPrepared) throw Error('This radius needs one literal class on the rendered JSX element.')
+      if (tokenOptions || !ui.onlookPreview.supportsValue(requested))
+        throw Error('The shared class radius needs an explicit pixel value.')
+    }
     if (prepared?.mapping && qualifiedPrepared) {
       if ((prepared.mapping === 'selected') !== selectionOnly)
         throw Error('Choose the reviewed scope for this property before editing.')
