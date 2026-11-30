@@ -83,3 +83,5 @@ jobs:
           path: ${{ runner.temp }}/assessment/sealed/results.cms
           if-no-files-found: error
           retention-days: 14
+
+# Reexecute the sealed staged verification as a fresh installed trial.
