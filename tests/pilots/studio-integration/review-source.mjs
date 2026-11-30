@@ -34,27 +34,31 @@ async function withDeniedStage(path, action) {
   }
 }
 
-export async function settlePublicShared({ app, ownerFile, settlementBaseline, dirtyNote, originalFont, ids, q, pending, page, frame,
-  context, reviewDialog, handoff, journal, sameOperations, font, git, json, screenshot, evidence, record, reviewPorts, markStage }) {
-  markStage('rejected real source staging and ordinary retry')
+export async function settlePublicShared({ app, ownerFile, settlementBaseline, dirtyNote, originalQ, ids, q, pending, page, frame,
+  context, reviewDialog, handoff, journal, sameOperations, qValue, git, json, screenshot, evidence, record, reviewPorts, fault, markStage }) {
+  markStage('open normal shared source review')
   let dialog = await reviewDialog()
   const ownerPath = join(app, ownerFile)
-  const failureReceipt = await withDeniedStage(ownerPath, async () => {
-    const denied = page.waitForResponse(response => response.url().endsWith('/shared-source') && response.request().postDataJSON().type === 'prepare')
-    await prepare(dialog).click()
-    const failure = await denied
-    const receipt = await failure.json()
-    assert.equal(failure.status(), 409)
-    assert.match(receipt.error, /(EACCES|EROFS).+open/i)
-    return receipt
-  })
-  assert.equal(await readFile(ownerPath, 'utf8'), settlementBaseline)
-  sameOperations(await handoff(), pending)
-  await expectCards(frame, 6, '14px')
-  record('physical write refused before source mutation', { failureReceipt, ids: pending, sha: sha(settlementBaseline) })
-  await screenshot('04-refused-write')
-  await close(dialog)
-  dialog = await reviewDialog()
+  if (fault) {
+    markStage('independent refusal and retry at actual source staging')
+    const failureReceipt = await withDeniedStage(ownerPath, async () => {
+      const denied = page.waitForResponse(response => response.url().endsWith('/shared-source') && response.request().postDataJSON().type === 'prepare')
+      await prepare(dialog).click()
+      const failure = await denied
+      const receipt = await failure.json()
+      assert.equal(failure.status(), 409)
+      assert.match(receipt.error, /(EACCES|EROFS).+open/i)
+      return receipt
+    })
+    assert.equal(await readFile(ownerPath, 'utf8'), settlementBaseline)
+    sameOperations(await handoff(), pending)
+    await expectCards(frame, 6, '14px')
+    record('physical write refused before source mutation', { failureReceipt, ids: pending, sha: sha(settlementBaseline) })
+    await screenshot('04-refused-write')
+    await close(dialog)
+    dialog = await reviewDialog()
+  }
+  markStage('ordinary build from the accepted source application')
   await prepare(dialog).click()
   const ordinaryLink = dialog.getByRole('link', { name: 'Open ordinary app' })
   await ordinaryLink.waitFor({ timeout: 170_000 })
@@ -68,7 +72,7 @@ export async function settlePublicShared({ app, ownerFile, settlementBaseline, d
   const realCards = await expectCards(realApp, 6, '14px')
   assert.ok(realCards.every(card => card.owner === null), 'Ordinary app was instrumented')
   assert.equal(await realApp.locator('style[data-li-onlook-runtime], #localhost-inspector').count(), 0)
-  assert.equal(await font(realApp), originalFont)
+  assert.equal(await qValue(realApp), originalQ)
   const realFork = await nativeFork(realApp, realApp, { saveAsTemplate: true })
   await customTemplates(realApp).click()
   const realProtected = (await expectCards(realApp, 1, '6px'))[0]
@@ -95,6 +99,6 @@ export async function settlePublicShared({ app, ownerFile, settlementBaseline, d
   await close(dialog)
   await page.reload()
   await expectCards(frame, 6, '14px')
-  await until(async () => (await font(frame)) === '29px', 'Q no longer usable after source confirmation')
+  await until(async () => (await qValue(frame)) === '29px', 'Q no longer usable after source confirmation')
   record('public integrated flow complete', { v1: ids[0], v2: ids[1], independent: q, revision: settled.revision })
 }

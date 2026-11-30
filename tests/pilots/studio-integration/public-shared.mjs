@@ -30,7 +30,7 @@ const initialSource = await readFile(ownerPath, 'utf8')
 const trial = process.env.INSPECTOR_W6_TRIAL ?? 'primary'
 const barrier = process.env.INSPECTOR_W6_SEED_BARRIER
 const updatesPath = process.env.INSPECTOR_W6_UPDATES
-assert.ok(['primary', 'undo'].includes(trial) && (!updatesPath || barrier) && (trial === 'primary' || updatesPath))
+assert.ok(['primary', 'undo', 'fault'].includes(trial) && (!updatesPath || barrier) && (trial !== 'undo' || updatesPath))
 const root = await mkdtemp(join(tmpdir(), 'inspector-i01-w6-public-'))
 const capture = join(root, 'capture'), canvas = join(root, 'canvas'), state = join(root, 'helper'), profile = join(root, 'chromium')
 const host = join(engine, 'scripts/flow/serve.mjs')
@@ -56,7 +56,7 @@ const journal = async () => JSON.parse(await readFile(journalFile, 'utf8'))
 const program = (label, args, cwd, port) => startService(label, args, cwd, port, evidence, active)
 const frameGeneration = () => templateTitle(frame).evaluate(() => ({ route: location.pathname, generation: performance.timeOrigin,
   viewport: [innerWidth, innerHeight], outer: [top.innerWidth, top.innerHeight], theme: document.body.getAttribute('theme-mode') }))
-const font = target => defaultTemplates(target).evaluate(node => getComputedStyle(node).fontSize)
+const qValue = target => defaultTemplates(target).evaluate(node => getComputedStyle(node).paddingLeft)
 
 async function settledRoute() {
   return page.locator('#app-preview').evaluate(async node => {
@@ -127,9 +127,10 @@ async function saveIndependent() {
   const nativeId = await target.getAttribute('id')
   assert.ok(nativeId, 'The independent control must have its naturally authored runtime identity')
   await target.click({ modifiers: ['Meta'], position: { x: 3, y: 12 } })
-  await panel.set('#control-font-size', 29)
-  await until(async () => (await font(frame)) === '29px', 'Independent font edit did not render')
-  const operation = await until(async () => (await handoff()).operations.find(operation => operation.changes[0].property === 'font-size'), 'Independent edit did not save')
+  await panel.click('#control-padding-toggle')
+  await panel.set('#control-padding-left', 29)
+  await until(async () => (await qValue(frame)) === '29px', 'Independent padding edit did not render')
+  const operation = await until(async () => (await handoff()).operations.find(operation => operation.changes[0].property === 'padding-left'), 'Independent edit did not save')
   assert.equal(operation.changes[0].target.id, nativeId)
   assert.equal(operation.changes[0].previewRestore, 'unique')
   return operation
@@ -172,7 +173,7 @@ async function observe() {
   const recordId = (await databaseIdentity(frame)).templates.find(item => item.custom === 1 && item.title === protectedCard.title)
   assert.ok(recordId?.id && recordId.templateId, 'Protected custom card did not match its native saved record')
   await defaultTemplates(frame).click()
-  const originalFont = await font(frame)
+  const originalQ = await qValue(frame)
   let q = trial === 'undo' ? await saveIndependent() : undefined
   const selection = await selectCard(frame, panel, page)
   initialGeneration = await frameGeneration()
@@ -197,8 +198,18 @@ async function observe() {
   const pending = [...ids, q.id]
   sameOperations(await handoff(), pending)
   await json('journal-initial-pending', await journal())
-  record('independent Q pending', { id: q.id, originalFont, operation: q })
+  record('independent Q pending', { id: q.id, originalQ, operation: q })
   await screenshot('02-pending-14-and-q')
+
+  async function settle(settlementBaseline, dirtyNote) {
+    await settlePublicShared({ app, ownerFile, settlementBaseline, dirtyNote, originalQ, ids, q: q.id, pending,
+      page, frame, context, reviewDialog, handoff, journal, sameOperations, qValue, git, json, screenshot, evidence,
+      record, reviewPorts, fault: trial === 'fault', markStage: next => { stage = next } })
+  }
+  if (trial === 'fault') {
+    await settle(initialSource)
+    return
+  }
 
   stage = 'navigate away and return through saved edit'
   await frame.getByRole('link').filter({ has: frame.getByAltText('logo') }).click()
@@ -220,7 +231,7 @@ async function observe() {
     await homeLink.click()
   }
   await expectCards(frame, 6, '14px')
-  await until(async () => (await font(frame)) === '29px', 'Q was unavailable after saved entry return')
+  await until(async () => (await qValue(frame)) === '29px', 'Q was unavailable after saved entry return')
   sameOperations(await handoff(), pending)
   record('original operations usable after returning to Templates', { savedReturn, generation: await frameGeneration(), ids: pending })
 
@@ -228,7 +239,7 @@ async function observe() {
   await panel.click('#edits-tab')
   await panel.click('#clear')
   await expectCards(frame, 6, '6px')
-  await until(async () => (await font(frame)) === originalFont, 'Original comparison kept Q applied')
+  await until(async () => (await qValue(frame)) === originalQ, 'Original comparison kept Q applied')
   await panel.click('#design-tab')
   const compareField = await panel.read('#control-border-radius')
   assert.ok(!compareField || compareField.disabled, 'Comparison still permits editing')
@@ -243,7 +254,7 @@ async function observe() {
   await services(2)
   await browser(2)
   await expectCards(frame, 6, '14px')
-  await until(async () => (await font(frame)) === '29px', 'Q was unavailable after cold restart')
+  await until(async () => (await qValue(frame)) === '29px', 'Q was unavailable after cold restart')
   await customTemplates(frame).click()
   assert.deepEqual((await expectCards(frame, 1, '6px'))[0], protectedCard)
   assert.deepEqual((await databaseIdentity(frame)).templates.find(item => item.id === recordId.id), recordId)
@@ -261,12 +272,12 @@ async function observe() {
     stage = 'actual incoming Git updates and explicit normal revalidation'
     const updates = JSON.parse(await readFile(updatesPath, 'utf8'))
     const result = await revalidateIncoming({ updates, app, ownerFile, git, page, frame, panel, handoff,
-      ids, q: q.id, expectPending: sameOperations, reviewDialog, font, record, screenshot })
+      ids, q: q.id, expectPending: sameOperations, reviewDialog, qValue, record, screenshot })
     settlementBaseline = result.newSource
     dirtyNote = result.dirtyNote
     if (trial === 'undo') {
       stage = 'independent two-gesture undo companion'
-      await undoRevalidated({ page, frame, panel, handoff, ids, q: q.id, expectPending: sameOperations, font, record, screenshot })
+      await undoRevalidated({ page, frame, panel, handoff, ids, q: q.id, expectPending: sameOperations, qValue, record, screenshot })
       await json('journal-after-undo-companion', await journal())
       assert.equal(await readFile(ownerPath, 'utf8'), settlementBaseline)
       assert.equal(await readFile(join(app, updateFile), 'utf8'), dirtyNote)
@@ -274,9 +285,7 @@ async function observe() {
       return
     }
   }
-  await settlePublicShared({ app, ownerFile, settlementBaseline, dirtyNote, originalFont, ids, q: q.id, pending,
-    page, frame, context, reviewDialog, handoff, journal, sameOperations, font, git, json, screenshot, evidence,
-    record, reviewPorts, markStage: next => { stage = next } })
+  await settle(settlementBaseline, dirtyNote)
   assert.equal(savedReturn, true, 'The saved-entry return required normal app navigation recovery')
 
 }

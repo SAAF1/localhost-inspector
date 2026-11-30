@@ -38,6 +38,7 @@ jobs:
           cache: npm
           cache-dependency-path: driver/package-lock.json
       - name: Provision locked browser, product and public app
+        id: provision
         run: |
           set -o pipefail
           (
@@ -64,6 +65,16 @@ jobs:
           set -o pipefail
           bash driver/tests/pilots/studio-integration/run-maintenance.sh \
             product "$RUNNER_TEMP/drawdb" "$PUBLIC_STUDIO_EVIDENCE" 2>&1 | tee "$PUBLIC_STUDIO_EVIDENCE/observer.log"
+      - name: Exercise independent source staging refusal and retry
+        if: ${{ !cancelled() && steps.provision.outcome == 'success' }}
+        env:
+          INSPECTOR_W6_TRIAL: fault
+        run: |
+          set -o pipefail
+          evidence="$PUBLIC_STUDIO_EVIDENCE/fault"
+          mkdir -p "$evidence"
+          node driver/tests/pilots/studio-integration/public-shared.mjs \
+            product "$RUNNER_TEMP/drawdb" "$evidence" 2>&1 | tee "$evidence/observer.log"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
