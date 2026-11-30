@@ -1,0 +1,103 @@
+name: Isolated A5 evaluation
+on:
+  push:
+    branches: [experiment/preview-frameworks-20261130-r01/qa-a5-u1]
+    paths: ['.github/workflows/qa-a5-u1.yml']
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  installed:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Create ephemeral assessment recipient
+        run: |
+          umask 077
+          mkdir -p "$RUNNER_TEMP/a5-assessment"
+          openssl req -newkey rsa:3072 -nodes -x509 -days 1 -subj /CN=isolated-a5-assessment \
+            -keyout "$RUNNER_TEMP/a5-assessment/input.key" -out "$RUNNER_TEMP/a5-assessment/input.pem"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: a5-ephemeral-recipient-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/a5-assessment/input.pem
+          retention-days: 1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.22.3
+      - name: Install frozen product and ordinary app
+        run: |
+          git diff --exit-code e284e5bcde40c8a8b656e879425e7d3f949d4aec -- . ':(exclude).github/workflows/qa-a5-u1.yml'
+          npm ci --no-audit --no-fund
+          npm run build
+          npx playwright install --with-deps chromium
+          git init -q "$RUNNER_TEMP/drawdb"
+          git -C "$RUNNER_TEMP/drawdb" fetch --depth=1 https://github.com/drawdb-io/drawdb.git 0d963ec24f550eb86d0947f8d4a6f1443267b057
+          git -C "$RUNNER_TEMP/drawdb" checkout --detach 0d963ec24f550eb86d0947f8d4a6f1443267b057
+          HUSKY=0 npm ci --prefix "$RUNNER_TEMP/drawdb" --no-audit --no-fund
+          npm run build --prefix "$RUNNER_TEMP/drawdb"
+      - name: Start sealed browser trial and publish generation request
+        run: |
+          umask 077
+          work="$RUNNER_TEMP/a5-assessment"
+          delivery="refs/heads/experiment/preview-frameworks-20261130-r01/qa-a5-u1-delivery-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          mkdir "$work/packet" "$work/results" "$work/sealed" "$work/responses"
+          for i in {1..84}; do
+            if git fetch --quiet --depth=1 origin "$delivery" 2>/dev/null && git show FETCH_HEAD:delivery.b64 2>/dev/null | base64 -d > "$work/input.cms" && test -s "$work/input.cms"; then break; fi
+            sleep 5
+          done
+          openssl cms -decrypt -binary -inform DER -in "$work/input.cms" -recip "$work/input.pem" -inkey "$work/input.key" -out "$work/input.tgz"
+          tar -xzf "$work/input.tgz" -C "$work/packet"
+          cp "$work/packet/runner.mjs" tests/pilots/gui-drawdb/qa-installed.mjs
+          export A5_SOURCE_RESPONSES="$work/responses" A5_QA_WORK="$work"
+          nohup bash "$work/packet/relay.sh" > "$work/results/relay.log" 2>&1 </dev/null &
+          echo "$!" > "$work/relay.pid"
+          nohup bash -c 'set +e; node tests/pilots/gui-drawdb/qa-installed.mjs "$RUNNER_TEMP/drawdb" "$A5_QA_WORK/results" "$A5_QA_WORK/packet"; result=$?; printf "%s\n" "$result" > "$A5_QA_WORK/done.tmp"; mv "$A5_QA_WORK/done.tmp" "$A5_QA_WORK/done"' > "$work/results/runner.log" 2>&1 </dev/null &
+          echo "$!" > "$work/driver.pid"
+          bash "$work/packet/seal-request.sh" generate
+      - uses: actions/upload-artifact@v4
+        with:
+          name: a5-generation-request-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/a5-assessment/sealed/generate.cms
+          if-no-files-found: ignore
+          retention-days: 1
+      - name: Publish Keep request for the original live set
+        run: |
+          export A5_QA_WORK="$RUNNER_TEMP/a5-assessment"
+          bash "$A5_QA_WORK/packet/seal-request.sh" keep
+      - uses: actions/upload-artifact@v4
+        with:
+          name: a5-keep-request-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/a5-assessment/sealed/keep.cms
+          if-no-files-found: ignore
+          retention-days: 1
+      - name: Seal results and shut down relay
+        if: always()
+        run: |
+          work="$RUNNER_TEMP/a5-assessment"
+          test -d "$work/results" || exit 0
+          for i in {1..140}; do
+            test ! -s "$work/done" || break
+            sleep 5
+          done
+          if test -s "$work/relay.pid"; then kill -TERM "$(cat "$work/relay.pid")" 2>/dev/null || true; fi
+          cp "$work/done" "$work/results/runner-exit.txt"
+          tar -czf "$work/results.tgz" -C "$work/results" .
+          openssl cms -encrypt -binary -aes-256-gcm -in "$work/results.tgz" -outform DER -out "$work/sealed/results.cms" "$work/packet/result.pem"
+          rm -rf "$work/packet" "$work/results" "$work/input.tgz" "$work/results.tgz" "$work/input.key" "$work/responses"
+          rm -f tests/pilots/gui-drawdb/qa-installed.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: a5-sealed-assessment-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/a5-assessment/sealed/results.cms
+          if-no-files-found: error
+          retention-days: 7
+      - name: Enforce observer exit status
+        run: test "$(cat "$RUNNER_TEMP/a5-assessment/done")" = 0
