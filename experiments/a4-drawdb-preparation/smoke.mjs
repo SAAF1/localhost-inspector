@@ -53,7 +53,9 @@ async function ordinaryDrawDb(browser) {
     const [fork] = await Promise.all([page.waitForEvent("popup"), bank.click()]);
     const objects = fork.locator("#diagram foreignObject.group");
     await count(objects, 7);
-    const add = fork.locator("button").filter({ has: fork.locator('svg[height="26"][width="26"] path[d^="M4 2 L20 2"]') });
+    const add = fork.locator("button").filter({ has: fork.locator('svg[height="26"][width="26"] path[d$="M22 17 L22 25 M18 21 L26 21 M1 8 L22 8"]') });
+    await add.hover();
+    await fork.getByText("Add table", { exact: true }).waitFor();
     await add.click();
     await count(objects, 8);
     await fork.keyboard.press("Control+s");
