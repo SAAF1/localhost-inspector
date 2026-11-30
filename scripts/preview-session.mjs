@@ -91,18 +91,23 @@ async function start(directory, mapDirectory, stateDirectory, port, activeUrl) {
     }, error => {
       if (current === candidate && !stopping) { outcome = error; stop() }
     }).finally(() => owned.delete(candidate))
+    function requireRunning() {
+      if (stopping || candidate.child.exitCode !== null || candidate.child.signalCode) {
+        throw Error('The proposal preview stopped before it was connected. Refresh again to reopen it.')
+      }
+    }
     try {
       await candidate.ready
-      if (stopping) throw Error('The proposal launcher stopped during startup.')
+      requireRunning()
       const binding = helperResult(state, 'bind', port, source)
       if (stored && binding.id !== stored.binding) throw Error('The original proposal journal is unavailable.')
       const { skipped } = stored ? { skipped: stored.skippedRegistrations } :
         helperResult(state, 'copy-registrations', from && !from.child.killed ? new URL(from.origin).port : original.port, port)
       const record = { state, port, binding: binding.id, context: context.frame ? context : undefined, skippedRegistrations: skipped }
       if (!stored || JSON.stringify(record) !== JSON.stringify(stored)) await writeSession(directory, record, !stored)
-      if (stopping) throw Error('The proposal launcher stopped before linking the refreshed workspace.')
+      requireRunning()
       linkData = await publishProposalLink(linkPath, { originalOrigin: original.origin, proposalOrigin: origin, context }, linkOrigins(prior))
-      if (stopping) throw Error('The proposal launcher stopped while linking the refreshed workspace.')
+      requireRunning()
       candidate.record = record
       candidate.context = context
       current = candidate
