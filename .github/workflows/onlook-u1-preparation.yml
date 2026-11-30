@@ -1,0 +1,48 @@
+name: A2 public DrawDB preparation
+on:
+  push:
+    branches: [experiment/preview-frameworks-20261130-r01/a2-preparation]
+    paths:
+      - 'tests/pilots/onlook-u1/**'
+      - '.github/workflows/onlook-u1-preparation.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  installed:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install frozen candidate and sandboxed Chromium
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+          npx playwright install --with-deps chromium
+      - name: Install and build the pinned ordinary app
+        run: |
+          git clone --filter=blob:none --no-checkout https://github.com/drawdb-io/drawdb.git "$RUNNER_TEMP/drawdb"
+          git -C "$RUNNER_TEMP/drawdb" checkout --detach 0d963ec24f550eb86d0947f8d4a6f1443267b057
+          cd "$RUNNER_TEMP/drawdb"
+          HUSKY=0 npm ci --no-audit --no-fund
+          npm run build
+      - name: Prepare and exercise the installed candidate with the public smoke
+        run: |
+          set -o pipefail
+          evidence="$RUNNER_TEMP/a2-u1-evidence"
+          mkdir -p "$evidence"
+          node tests/pilots/onlook-u1/smoke.mjs "$RUNNER_TEMP/drawdb" "$evidence" 2>&1 | tee "$evidence/smoke.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: a2-u1-public-preparation-evidence
+          path: ${{ runner.temp }}/a2-u1-evidence
+          if-no-files-found: warn
+          retention-days: 14
