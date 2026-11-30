@@ -52,7 +52,7 @@ export async function bankSmoke(context, page, origin) {
   const blank = await checkpoint(page, 0)
   await page.goto(origin + '/templates')
   const bank = page.getByText('Bank schema', { exact: true })
-  const fork = bank.locator('../..').getByRole('button')
+  const fork = bank.locator('xpath=..').getByRole('button')
   const [diagram] = await Promise.all([context.waitForEvent('page'), fork.click()])
   await diagram.waitForURL('**/editor/templates/*')
   await diagram.locator('#canvas').waitFor()

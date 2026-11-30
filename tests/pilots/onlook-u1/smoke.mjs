@@ -127,6 +127,18 @@ try {
   assert.equal(ordinaryVisual.css, null)
   record('ordinary baseline', { data: ordinarySeed, visual: ordinaryVisual })
   await closeBrowser()
+  const bankPage = await openBrowser('bank', false)
+  const bank = await bankSmoke(context, bankPage, ordinaryURL)
+  assert.equal(bank.blank.digest, ordinarySeed.digest)
+  record('Bank template fork, native table creation, save and reopen', bank)
+  await closeBrowser()
+  const fresh = await openBrowser('ordinary-reset', false)
+  await fresh.goto(ordinaryURL + '/editor')
+  await fresh.getByText('Choose a database', { exact: true }).waitFor()
+  const freshSeed = await checkpoint(fresh, 0)
+  assert.equal(freshSeed.digest, ordinarySeed.digest)
+  record('ordinary fresh profile on the same origin stayed at the native baseline', { data: freshSeed })
+  await closeBrowser()
   await ordinary.close()
 
   stage = 'generic A2 preparation and bound editable app'
@@ -164,7 +176,26 @@ try {
   assert.ok(baseline.cards.every(card => card.oid && card.oid === baseline.cards[0].oid))
   const ui = await installed(context, page, state, helperPort)
   record('paired and attached through browser action', { url: page.url(), chrome: ui.version, baseline })
-  await cards(page).first().click({ modifiers: ['Meta'], position: { x: 8, y: 8 } })
+  const first = cards(page).first()
+  await first.scrollIntoViewIfNeeded()
+  const hit = await first.evaluate(node => {
+    const { left, right, top, bottom } = node.getBoundingClientRect()
+    const y = (top + bottom) / 2
+    const x = [left + 0.5, right - 0.5].find(edge => document.elementFromPoint(edge, y) === node)
+    if (x === undefined) throw Error('Could not find an actual hit point on the card border')
+    document.addEventListener('click', event => {
+      window.__a2SmokeClick = { tag: event.target.localName, className: event.target.getAttribute('class'),
+        revision: event.target.getAttribute('data-li-revision'), oid: event.target.getAttribute('data-oid'), meta: event.metaKey }
+    }, { capture: true, once: true })
+    return { x, y }
+  })
+  await page.keyboard.down('Meta')
+  try { await page.mouse.click(hit.x, hit.y) }
+  finally { await page.keyboard.up('Meta') }
+  const selected = await page.evaluate(() => window.__a2SmokeClick)
+  assert.equal(selected.oid, baseline.cards[0].oid)
+  assert.ok(selected.meta && selected.revision)
+  record('normal occurrence selection hit the annotated outer card', { selected, hit })
   const field = '#control-border-radius'
   await ui.click(field)
   await page.keyboard.press('Control+a')
@@ -173,10 +204,26 @@ try {
   const start = performance.now()
   await page.keyboard.press('Enter')
   let updated
-  await waitFor(async () => {
-    updated = await visual(page)
-    return updated.cards.every(card => card.radius === '37px') && updated.css?.includes('border-radius:37px')
-  }, 'Installed A2 donor preview did not reach the repeated public cards')
+  try {
+    await waitFor(async () => {
+      updated = await visual(page)
+      return updated.cards.every(card => card.radius === '37px') && updated.css?.includes('border-radius:37px')
+    }, 'Installed A2 donor preview did not reach the repeated public cards')
+  } finally {
+    const rules = await page.evaluate(() => {
+      const walk = (rules, layer) => Array.from(rules).flatMap(rule => {
+        if (rule.cssRules) return walk(rule.cssRules, rule.name ?? layer)
+        if (!rule.selectorText?.includes('rounded-xl') || !rule.style?.borderRadius) return []
+        const matches = document.querySelectorAll(rule.selectorText)
+        return [{ layer, selector: rule.selectorText, radius: rule.style.borderRadius, matches: matches.length }]
+      })
+      return Array.from(document.styleSheets).flatMap(sheet => {
+        try { return walk(sheet.cssRules) } catch { return [] }
+      })
+    })
+    record('installed owner, observed computed radii, matching CSS and journal', {
+      selected, updated, rules, status: await ui.panel('#pending-status'), handoff: await handoff() })
+  }
   const previewMs = performance.now() - start
   let pending
   await waitFor(async () => (pending = await handoff()).operations.length === 1, 'Pending radius operation did not reach the helper')
@@ -231,18 +278,7 @@ try {
     designBuild: await buildDigest('design', join(app, 'dist')), sourceBasis })
   await closeBrowser()
 
-  stage = 'app-native Bank smoke and isolated reset'
-  const bankPage = await openBrowser('bank', false)
-  const bank = await bankSmoke(context, bankPage, origin)
-  assert.equal(bank.blank.digest, ordinarySeed.digest)
-  record('Bank template fork, native table creation, save and reopen', bank)
-  await closeBrowser()
-  const fresh = await openBrowser('reset', false)
-  await fresh.goto(origin + '/editor')
-  await fresh.getByText('Choose a database', { exact: true }).waitFor()
-  const freshSeed = await checkpoint(fresh, 0)
-  assert.equal(freshSeed.digest, ordinarySeed.digest)
-  await closeBrowser()
+  stage = 'isolated reset'
   await production.close()
   await git(app, 'restore', '--source=HEAD', '--', publicFile)
   assert.equal(await git(app, 'status', '--porcelain', '--untracked-files=all'), '')
