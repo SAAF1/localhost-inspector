@@ -1,2 +1,0 @@
-arms final
-Verify Sprint transfer using the reserved bundle checksum
