@@ -4,13 +4,13 @@ import { resolve, join } from 'node:path'
 import { attach, browserIdentity, clickPanel, launch, pair, readAttachment } from './browser.mjs'
 import { bundle, closeService, exec, listeners, profileProcesses, sha, startService, until } from './host.mjs'
 
-const [product, source, runtime, evidence] = process.argv.slice(2).map(resolve)
-const expected = { product: '2807e47aea422aa83697a3aeda6c2f3042a3fe36', tree: 'ac0c54e0d47a477576df1277cb3f61563719f095',
+const [product, source, runtime, evidence] = process.argv.slice(2).map(path => resolve(path))
+const expected = { product: 'ec50b894948c5c7fd823432dd231d6e58d009a02', tree: '31b4427020b4464878461854dfaff664b041a539',
   subject: '01352d61776c29101463b5501aec1a8f198df6d6', subjectTree: '82a8ab97aa361db70332ebddcd4e5139fc39dfe9',
   subjectLock: '096c2398d5cb8c9c3e15524d0f6eb56496c2b173fb22c597584fbe6e7e14f64f' }
 const port = 5257
 const origin = `http://127.0.0.1:${port}`
-const route = '/startup-page'
+const route = '/startup-page/'
 const state = join(runtime, 'helper')
 const map = join(runtime, 'capture')
 const profile = join(runtime, 'chrome')
