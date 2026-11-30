@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { chromium } from 'playwright'
 import { installedControls } from '../durable/installed-controls.mjs'
-import { availablePort, openInstalled, processOwner, waitFor } from '../durable/native-queue-host.mjs'
+import { availablePort, processOwner, waitFor } from '../durable/native-queue-host.mjs'
 import { createLocalDiagram, drawdb, editorReady, observeDrawdb } from './app-state.mjs'
 
 const b1 = '24cd8ffa3434f2733db1629f1fa6ac0d8ea9770c'
@@ -230,12 +230,53 @@ try {
   const design = config.versions.find(item => item.id === 'a')
   const studioUrl = route => new URL('/__inspector-flow/?page=' + encodeURIComponent(route) + '&editor=extension', design.origin).href
   const installedProfile = join(root, 'installed')
-  const session = await openInstalled(repo, studio, installedProfile, record, studioUrl(drawdb.route))
-  const { page, worker } = session
-  context = session.context
+  const extensionDir = join(repo, 'dist/extension')
+  context = await chromium.launchPersistentContext(installedProfile, {
+    ...browserOptions, viewport: { width: 1560, height: 1000 },
+    args: ['--disable-extensions-except=' + extensionDir, '--load-extension=' + extensionDir,
+      '--enable-unsafe-extension-debugging'],
+  })
+  const worker = context.serviceWorkers()[0] ?? await context.waitForEvent('serviceworker', { timeout: 12000 })
+  const extensionId = new URL(worker.url()).host
+  const settings = await context.newPage()
+  await settings.goto('chrome-extension://' + extensionId + '/settings.html')
+  await settings.locator('#port').fill(String(config.helperPort))
+  const key = (await readFile(join(state, 'pairing-key'), 'utf8')).trim()
+  try {
+    await settings.locator('#key').fill(key)
+    await settings.locator('#connect').click()
+    await settings.locator('#result').filter({ hasText: 'Connected' }).waitFor({ timeout: 7000 })
+  } catch (error) {
+    throw Error((error.stack ?? error.message).replaceAll(key, '[redacted]'))
+  }
+  await settings.close()
+
+  const page = context.pages()[0] ?? await context.newPage()
   activePage = page
+  page.on('pageerror', error => record('browser exception', { message: error.message }))
+  page.on('response', response => {
+    const url = response.url()
+    if (response.status() >= 400 && url.startsWith(design.origin + '/') && !/previews\.json|favicon\.ico/.test(url)) {
+      record('DrawDB or Studio HTTP error', { url, status: response.status() })
+    }
+  })
+  page.on('framenavigated', frame => record('browser frame navigation', { url: frame.url() }))
+  await page.goto(studioUrl(drawdb.route), { waitUntil: 'domcontentloaded' })
   const frame = page.frameLocator('#app-preview')
   await editorReady(frame)
+  record('Studio rendered the ordinary app before extension attachment', {
+    shell: page.url(), frame: await frame.locator('html').evaluate(() => location.href),
+  })
+  const action = await context.browser().newBrowserCDPSession()
+  try {
+    const { targetInfos } = await action.send('Target.getTargets', { filter: [{ type: 'tab' }] })
+    const tab = targetInfos.find(item => item.url === page.url())
+    assert.ok(tab, 'Real Studio tab must receive the installed extension action')
+    await action.send('Extensions.triggerAction', { id: extensionId, targetId: tab.targetId })
+  } finally {
+    await action.detach()
+  }
+  await page.waitForFunction(() => document.querySelector('#app-preview')?.dataset.inspectorDocument, null, { timeout: 15000 })
   const editor = await dataReceipt(frame, 0)
   assert.equal(editor.state.hash, ordinaryBaseline.state.hash)
   assert.equal(editor.url, design.origin + drawdb.route)
