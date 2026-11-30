@@ -1,0 +1,81 @@
+name: Isolated A5 secondary installed evaluation
+on:
+  push:
+    branches: [experiment/preview-frameworks-20261130-r01/qa-a5-secondary]
+    paths: ['.github/workflows/qa-a5-secondary.yml']
+permissions:
+  contents: read
+jobs:
+  installed:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 17
+    env:
+      TZ: UTC
+      LANG: C.UTF-8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Create ephemeral assessment recipient
+        run: |
+          umask 077
+          mkdir -p "$RUNNER_TEMP/assessment"
+          openssl req -newkey rsa:3072 -nodes -x509 -days 1 -subj /CN=isolated-a5-secondary \
+            -keyout "$RUNNER_TEMP/assessment/input.key" -out "$RUNNER_TEMP/assessment/input.pem"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: a5-secondary-ephemeral-recipient-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/assessment/input.pem
+          retention-days: 1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.22.3
+      - name: Build the frozen extension and install pinned DrawDB
+        run: |
+          set -eo pipefail
+          mkdir -p "$RUNNER_TEMP/assessment/results"
+          (
+            set -e
+            uname -a
+            node --version
+            npm --version
+            git diff --exit-code 4248e76e7e77257257555045ea9f89501d4b3b15 -- . ':(exclude).github/workflows/check.yml' ':(exclude).github/workflows/qa-a5-secondary.yml'
+            git init -q "$RUNNER_TEMP/drawdb"
+            git -C "$RUNNER_TEMP/drawdb" fetch --depth=1 https://github.com/drawdb-io/drawdb.git 0d963ec24f550eb86d0947f8d4a6f1443267b057
+            git -C "$RUNNER_TEMP/drawdb" checkout --quiet --detach FETCH_HEAD
+            HUSKY=0 npm ci --prefix "$RUNNER_TEMP/drawdb" --no-audit --no-fund
+            npm ci --no-audit --no-fund
+            npm run build
+            npx playwright install --with-deps chromium
+          ) 2>&1 | tee "$RUNNER_TEMP/assessment/results/setup.log"
+      - name: Execute sealed installed observation
+        run: |
+          set -euo pipefail
+          umask 077
+          work="$RUNNER_TEMP/assessment"
+          delivery="refs/heads/experiment/preview-frameworks-20261130-r01/qa-a5-secondary-delivery-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          for i in {1..72}; do
+            if git fetch --quiet --depth=1 origin "$delivery" 2>/dev/null; then break; fi
+            sleep 5
+          done
+          git show FETCH_HEAD:delivery.b64 | base64 -d > "$work/input.cms"
+          openssl cms -decrypt -binary -inform DER -in "$work/input.cms" -recip "$work/input.pem" -inkey "$work/input.key" -out "$work/input.tgz"
+          rm "$work/input.key"
+          mkdir "$work/packet" "$work/sealed"
+          tar -xzf "$work/input.tgz" -C "$work/packet"
+          ln -s "$GITHUB_WORKSPACE/node_modules" "$work/packet/node_modules"
+          exit_status=0
+          node "$work/packet/observe.mjs" "$RUNNER_TEMP/drawdb" "$work/results" > "$work/results/observer.log" 2>&1 || exit_status=$?
+          printf '%s\n' "$exit_status" > "$work/results/observer-exit.txt"
+          (cd "$work/results" && find . -type f -print0 | sort -z | xargs -0 sha256sum) > "$work/SHA256SUMS"
+          mv "$work/SHA256SUMS" "$work/results"
+          tar -czf "$work/results.tgz" -C "$work/results" .
+          openssl cms -encrypt -binary -aes-256-gcm -in "$work/results.tgz" -outform DER -out "$work/sealed/results.cms" "$work/packet/result.pem"
+          rm -rf "$work/packet" "$work/results" "$work/input.tgz" "$work/results.tgz"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: a5-secondary-sealed-assessment-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/assessment/sealed/results.cms
+          if-no-files-found: error
+          retention-days: 7
