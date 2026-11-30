@@ -1,0 +1,55 @@
+name: Common prerequisite verification
+on:
+  push:
+    branches: [experiment/preview-frameworks-20261130-r01/common-repair]
+
+permissions:
+  contents: read
+
+jobs:
+  common-checks:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install locked tools
+        run: |
+          mkdir -p "$RUNNER_TEMP/common-evidence"
+          {
+            if ! test -x /usr/bin/lsof; then
+              sudo apt-get update
+              sudo apt-get install -y lsof
+            fi
+            npm ci
+            npm ci --prefix tests/pilots/durable/native-queue
+            npx playwright install --with-deps chromium
+          } 2>&1 | tee "$RUNNER_TEMP/common-evidence/setup.log"
+        shell: bash
+      - name: Run shared checks and build
+        run: |
+          npm run check 2>&1 | tee "$RUNNER_TEMP/common-evidence/check.log"
+          npm run build 2>&1 | tee "$RUNNER_TEMP/common-evidence/build.log"
+        shell: bash
+      - name: Recheck overlapping automatic and reviewed CSS inputs
+        run: |
+          node tests/pilots/durable/prepared-css-collision.mjs tests/pilots/durable/native-queue             2>&1 | tee "$RUNNER_TEMP/common-evidence/css-collision.log"
+          node tests/pilots/durable/prepared-css-collision-installed.mjs "$RUNNER_TEMP/common-evidence"             2>&1 | tee "$RUNNER_TEMP/common-evidence/installed-overlap.log"
+        shell: bash
+      - name: Run the browser suite
+        if: always() && !cancelled()
+        run: npm run test:browser 2>&1 | tee "$RUNNER_TEMP/common-evidence/browser.log"
+        shell: bash
+      - name: Retain results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: common-prerequisite-evidence
+          path: ${{ runner.temp }}/common-evidence
+          if-no-files-found: error
+          retention-days: 7
