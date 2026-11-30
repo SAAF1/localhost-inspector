@@ -12,8 +12,6 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 10
     env:
-      ADOPTION_SOURCE: ${{ runner.temp }}/adopted-jsoncrack
-      ADOPTION_EVIDENCE: ${{ runner.temp }}/p4-puck-adoption-evidence
       ADOPTION_CHECK: experiments/a4-jsoncrack-adoption-verification
     steps:
       - uses: actions/checkout@v4
@@ -23,6 +21,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24.22.3
+      - name: Set isolated paths
+        run: |
+          printf 'ADOPTION_SOURCE=%s/adopted-jsoncrack\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
+          printf 'ADOPTION_EVIDENCE=%s/p4-puck-adoption-evidence\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
       - name: Apply the exact public patch and run ordinary production build
         run: bash "${ADOPTION_CHECK}/build.sh"
       - name: Install the pinned independent browser observer
