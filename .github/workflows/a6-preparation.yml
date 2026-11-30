@@ -1,0 +1,61 @@
+name: A6 Retune DrawDB U1 preparation
+on:
+  push:
+    branches: [experiment/preview-frameworks-20261130-r01/a6-preparation]
+    paths:
+      - 'tests/pilots/u1-prep/**'
+      - '.github/workflows/a6-preparation.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  installed-drawdb:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.22.3
+      - name: Lock inputs and build
+        env:
+          TZ: UTC
+        run: |
+          set -o pipefail
+          evidence="$RUNNER_TEMP/drawdb-a6-evidence"
+          mkdir -p "$evidence"
+          (
+            set -e
+            uname -a
+            node --version
+            npm --version
+            git init -q "$RUNNER_TEMP/drawdb"
+            git -C "$RUNNER_TEMP/drawdb" fetch --depth=1 https://github.com/drawdb-io/drawdb.git 0d963ec24f550eb86d0947f8d4a6f1443267b057
+            git -C "$RUNNER_TEMP/drawdb" checkout --detach FETCH_HEAD
+            HUSKY=0 npm ci --no-audit --no-fund --prefix "$RUNNER_TEMP/drawdb"
+            npm run build --prefix "$RUNNER_TEMP/drawdb"
+            npm ci
+            sudo apt-get update
+            sudo apt-get install -y lsof
+            npx playwright install --with-deps chromium
+            npm run build
+          ) 2>&1 | tee "$evidence/setup.log"
+      - name: Verify ordinary and installed DrawDB
+        env:
+          TZ: UTC
+          LANG: C.UTF-8
+        run: |
+          set -o pipefail
+          evidence="$RUNNER_TEMP/drawdb-a6-evidence"
+          node tests/pilots/u1-prep/installed.mjs "$RUNNER_TEMP/drawdb" "$evidence" 2>&1 | tee "$evidence/console.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: drawdb-u1-a6-preparation
+          path: ${{ runner.temp }}/drawdb-a6-evidence
+          if-no-files-found: error
+          retention-days: 30
