@@ -1,0 +1,40 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { sketchRegions } from '../scripts/flow/sketch-regions.mjs'
+
+function sketch(kind, x, y, width, height) {
+  return { record: { kind, x, y }, node: { offsetWidth: width, offsetHeight: height } }
+}
+
+test('section hierarchy follows complete world-space containment, including a nested frame', () => {
+  const rectangle = sketch('rectangle', 6, 8, 4, 4)
+  const ellipse = sketch('ellipse', 14, 8, 4, 4)
+  const text = sketch('text', 0, 30, 10, 5)
+  const frame = sketch('frame', 5, 5, 22, 22)
+  const section = sketch('section', 0, 0, 40, 40)
+  const partial = sketch('rectangle', 38, 38, 4, 4)
+  const stack = sketch('stack', 12, 29, 16, 8)
+  const line = { record: { kind: 'line', x: 20, y: 23, dx: -10, dy: -6 } }
+  const { roots, children } = sketchRegions([rectangle, ellipse, text, frame, section, partial, stack, line])
+  assert.deepEqual(roots, [section, partial])
+  assert.deepEqual(children.get(section), [text, frame, stack])
+  assert.deepEqual(children.get(frame), [rectangle, ellipse, line])
+})
+
+test('overlapping regions assign one parent, and coincident regions never nest in a cycle', () => {
+  const outer = sketch('section', 0, 0, 40, 40)
+  const first = sketch('frame', 1, 1, 20, 20)
+  const coincident = sketch('section', 1, 1, 20, 20)
+  const overlap = sketch('frame', 12, 12, 20, 20)
+  const rectangle = sketch('rectangle', 14, 16, 6, 3)
+  const { roots, children, regionAt } = sketchRegions([outer, first, coincident, overlap, rectangle])
+  assert.deepEqual(roots, [outer])
+  assert.deepEqual(children.get(outer), [first, coincident, overlap])
+  assert.deepEqual(children.get(first), [rectangle])
+  assert.equal(children.has(coincident), false)
+  assert.equal(children.has(overlap), false)
+  assert.equal(regionAt(15, 15), first)
+  assert.equal(regionAt(32, 12), overlap)
+  assert.equal(regionAt(35, 35), outer)
+  assert.equal(regionAt(50, 50), undefined)
+})

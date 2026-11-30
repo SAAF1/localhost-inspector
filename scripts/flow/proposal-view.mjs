@@ -143,6 +143,13 @@ function previewFrame(map, anchor, label, name, url, gap, variant, inspect, defi
   cover.type = 'button'
   cover.setAttribute('aria-label', 'Interact with ' + name)
   let snapshot = definition?.snapshot
+  const previewNote = document.createElement('p')
+  previewNote.textContent = 'Current app preview · session edits saved in history'
+  function updatePreviewNote(capture) {
+    if (capture?.baseline) caption.append(previewNote)
+    else previewNote.remove()
+  }
+  updatePreviewNote(snapshot)
   let needsLivePreview = !snapshot && !url
   let picture
   let detail
@@ -259,7 +266,7 @@ function previewFrame(map, anchor, label, name, url, gap, variant, inspect, defi
     if (focus) cover.focus({ preventScroll: true })
   }
   function showLiveState() {
-    return ready && (!snapshot || !definition.hasEdits || restored)
+    return ready && (!snapshot || snapshot.baseline || !definition.hasEdits || restored)
   }
   function sendPoint() {
     if (!url || app.inert || !showLiveState()) return
@@ -437,14 +444,17 @@ function previewFrame(map, anchor, label, name, url, gap, variant, inspect, defi
     },
     updateSnapshot(item) {
       definition = item
+      updatePreviewNote(item.snapshot)
       if (!picture) return
       if (!item.snapshot || item.snapshot.width !== snapshot.width || item.snapshot.height !== snapshot.height) {
         mountLive()
         removePicture()
-      } else if (snapshot.small !== item.snapshot.small || snapshot.sharp !== item.snapshot.sharp) {
-        clearDetail()
+      } else {
+        if (snapshot.small !== item.snapshot.small || snapshot.sharp !== item.snapshot.sharp) {
+          clearDetail()
+          picture.src = './variant-previews/' + item.snapshot.small + '.webp'
+        }
         snapshot = item.snapshot
-        picture.src = './variant-previews/' + snapshot.small + '.webp'
       }
     },
     get customWidth() { return customWidth },

@@ -428,7 +428,7 @@
     const canvasPaint = isCanvasExpanded?.() && ui.syncCanvasBackground(host, colorCatalog)
     const groupCount = selection.group.length
     const canvasSection = !groupCount && !hasSelection && ui.canvasBackgroundSection({
-      host, colorCatalog, paint: canvasPaint, refresh: () => renderFields({ keepPopup: true }), status,
+      host, colorCatalog, textStyleCatalog, readCatalog: getCatalog, paint: canvasPaint, refresh: () => renderFields({ keepPopup: true }), status,
     })
     get('guidance').hidden = Boolean(groupCount) || hasSelection || Boolean(canvasSection)
     const name = get('selected-name')

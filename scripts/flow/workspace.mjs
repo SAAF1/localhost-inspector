@@ -1,3 +1,4 @@
+import { connectSketch } from './sketch.mjs'
 import { VariantOverview } from './variant-overview.mjs'
 import './tooltip.js'
 import { VariantWindow, WindowedVariant } from './variant-window.mjs'
@@ -21,6 +22,7 @@ document.adoptedStyleSheets.push(theme)
 
 window.LocalhostInspector.bindTooltips(document.querySelector('#workspace-toolbar'), '#frame-view-menu:not([hidden])')
 
+const initialSketch = new URLSearchParams(location.hash.slice(1)).get('sketch')
 const map = document.querySelector('#map')
 const projectCamera = canvasCamera(map)
 let preview = document.querySelector('#app-preview')
@@ -54,6 +56,7 @@ let linkedFrame
 const variantFrames = new Map()
 const variantWindow = new VariantWindow()
 variantWindow.overview = new VariantOverview(map, schedulePreviewUpdate)
+let sketches
 let layoutVariantSections
 let focusedVariant
 let outlinesByFlow
@@ -404,6 +407,7 @@ function drawCamera(view) {
   Object.assign(displayedCamera, view)
   updateMapLayer(view.scale)
   projectCamera(view)
+  sketches?.project(view)
   if (expanded && active) {
     const card = cards.get(active)
     const x = view.x + card.x * view.scale
@@ -481,7 +485,7 @@ function getOutline() {
       while (key && !pathKeys.has(key)) { pathKeys.add(key); key = scope.keys.get(key) }
     }
   }
-  return { large, pathKeys: [...pathKeys], items: scope?.items ?? [], flows: [...outlinesByFlow.values()].map(({ key, label, items }) => ({ key, label, items })), flowKey, flowFrameId, activeKey, sourceKey, disclosureRequest,
+  return { sketchItems: sketches?.outline(), primarySketch: sketches?.primaryKey, sketchSelection: sketches?.selectedKeys, large, pathKeys: [...pathKeys], items: scope?.items ?? [], flows: [...outlinesByFlow.values()].map(({ key, label, items }) => ({ key, label, items })), flowKey, flowFrameId, activeKey, sourceKey, disclosureRequest,
     hoverKey: scope?.keys.has(hoverKey) || isFlowKey(hoverKey) ? hoverKey : null,
     selectedKey: scope?.keys.has(selectedKey) || isFlowKey(selectedKey) ? selectedKey : null }
 }
@@ -510,6 +514,7 @@ function sectionPaint(section) {
 }
 
 function markSection(section) {
+  sketches?.clearSelection()
   selectedFrameSurface?.markSurface(false)
   selectedFrameSurface = null
   background.select(section && sectionPaint(section))
@@ -533,6 +538,21 @@ function selectSection(key) {
 
 async function onOpenOutline(key, expandedRow) {
   if (!expanded || typeof key !== 'string') return
+  if (key.startsWith('sketch:')) {
+    const id = key.slice(7)
+    if (typeof expandedRow?.name === 'string') {
+      sketches?.renameOutline(id, expandedRow.name)
+      return
+    }
+    const point = sketches?.openOutline(id, expandedRow)
+    if (!point) return
+    const box = viewport.getBoundingClientRect()
+    const dockLeft = dock.getBoundingClientRect().left
+    if (point.x < box.left + 24 || point.x > dockLeft - 24 || point.y < 24 || point.y > box.bottom - 24)
+      focusSidebarPoint((point.x - box.left - displayedCamera.x) / displayedCamera.scale,
+        (point.y - box.top - displayedCamera.y) / displayedCamera.scale)
+    return
+  }
   if (key.startsWith('flow:')) {
     const group = groups.length > 1 && groups.find(group => group.key === key.slice(5))
     if (!group || !clearCanvasSelection()) return
@@ -1020,6 +1040,7 @@ function toggleView() {
     sizeFrame(preview, viewOf(active))
     syncLiveFrame()
   } else {
+    sketches?.leave()
     clearHover()
     cancelCandidate()
     message('')
@@ -1150,7 +1171,7 @@ zoomPreset.addEventListener('change', () => {
   const width = viewport.clientWidth - dock.offsetWidth
   const height = viewport.clientHeight
   if (zoomPreset.value === 'fit') {
-    const board = [...cards.values()]
+    const board = [...cards.values(), ...(sketches?.bounds() ?? [])]
     if (linkedFrame) board.push(linkedFrame.bounds)
     for (const frame of variantFrames.values()) if (!frame.hidden) board.push(frame.bounds)
     fitCards(board, width, height)
@@ -1249,7 +1270,8 @@ function panByWheel(event) {
 }
 
 viewport.addEventListener('wheel', event => {
-  if (!expanded || event.target.closest('#workspace-toolbar, #localhost-inspector-dock')) return
+  if (sketches?.dragging) { event.preventDefault(); return }
+  if (!expanded || event.target.closest('#workspace-toolbar, #sketch-toolbar, #localhost-inspector-dock, #sketch-save, .sketch-text textarea')) return
   if (event.ctrlKey) {
     const rect = viewport.getBoundingClientRect()
     zoomAt(event, event.clientX - rect.x, event.clientY - rect.y, event.target.closest('.flow-frame'))
@@ -1370,7 +1392,7 @@ function updateInspectModifier(event) {
 // without a preceding move (touch or a stationary mouse after zoom) works too.
 function overviewFrameAt(event) {
   const overview = variantWindow.overview
-  if (!overview.region || event.target.closest('.linked-frame, .flow-frame, button, iframe')) return
+  if (!overview.region || event.target.closest('.linked-frame, .flow-frame, #sketch-toolbar, button, iframe')) return
   const rect = viewport.getBoundingClientRect()
   const view = displayedCamera
   const x = (event.clientX - rect.left - view.x) / view.scale
@@ -1384,7 +1406,7 @@ function overviewFrameAt(event) {
 }
 viewport.addEventListener('click', event => {
   const frame = overviewFrameAt(event)
-  if (!frame) return
+  if (!frame || viewport.hasAttribute('data-sketch-tool') || event.target.closest('#canvas-sketch')) return
   frame.mount()
   const target = document.elementFromPoint(event.clientX, event.clientY)?.closest('.linked-frame button')
   if (target) {
@@ -1394,7 +1416,7 @@ viewport.addEventListener('click', event => {
 }, true)
 
 viewport.addEventListener('click', event => {
-  if (event.isTrusted && !event.composedPath().some(node => node.matches?.('.flow-frame, .linked-frame, .variant-section-surface, #workspace-toolbar, #localhost-inspector-dock, #variant-properties'))) {
+  if (event.isTrusted && !event.composedPath().some(node => node.matches?.('.flow-frame, .linked-frame, .variant-section-surface, #workspace-toolbar, #sketch-toolbar, #localhost-inspector-dock, #variant-properties, #canvas-sketch, #sketch-save'))) {
     clearCanvasSelection()
   }
 })
@@ -1625,6 +1647,16 @@ sidebar = connectSidebar({
     return !node.dispatchEvent(new Event('select-inspector-variable-use', { bubbles: true, composed: true, cancelable: true }))
   },
 })
+if (document.body.hasAttribute('data-canvas-editor')) {
+  sketches = connectSketch({ viewport, dock, background, getCamera: () => displayedCamera, onOutline: () => sidebar?.refreshOutline(),
+    selectCanvas: () => {
+      if (!clearCanvasSelection()) return false
+      Object.assign(camera, displayedCamera)
+      position()
+      return true
+    },
+  })
+}
 watchLiveFrame(preview)
 const previewBounds = new ResizeObserver(schedulePreviewUpdate)
 previewBounds.observe(viewport)
@@ -1742,3 +1774,9 @@ window.addEventListener('hashchange', () => {
 })
 document.body.setAttribute('data-workspace-ready', '')
 toggle.disabled = false
+if (initialSketch && sketches) {
+  void sketches.ready.then(() => {
+    if (!expanded) toggleView()
+    return onOpenOutline('sketch:' + initialSketch)
+  })
+}

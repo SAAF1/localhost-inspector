@@ -42,8 +42,8 @@ From the repository root, run the following with Node 22.13 or newer and pnpm av
 ```sh
 npm ci
 pnpm --dir designs/shadcn-admin install --frozen-lockfile
-node designs/prepare-canvas.mjs
-node scripts/flow/serve.mjs --source designs/shadcn-admin 5485 designs/canvas
+npx playwright install chromium
+npm run preview:study
 ```
 
-Open [the saved canvas](http://127.0.0.1:5485/__inspector-flow/#context=1&frame=frame-10&view=canvas). Frame definitions, review notes, captures, and portable Inspector state are tracked under `designs/canvas`. Run the preparation command again after editing the app to rebuild the saved frame previews.
+Open [the saved canvas](http://127.0.0.1:5485/__inspector-flow/#context=1&frame=frame-10&view=canvas). Frame definitions, review notes, captures, and portable Inspector state are tracked under `designs/canvas`. The launch command rebuilds the saved variant apps and captures their canvas thumbnails before serving the study. Run it again after editing the app to refresh those previews.

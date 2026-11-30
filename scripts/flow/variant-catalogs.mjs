@@ -9,7 +9,7 @@ async function optional(file) {
 
 export function variantCatalogs(directory, { canvas = dirname(dirname(directory)), sourceRoot } = {}) {
   async function source() {
-    if (sourceRoot) return sourceRoot
+    if (sourceRoot) return realpath(sourceRoot)
     const ref = await optional(join(directory, 'source.json'))
     if (!ref) return
     let path = resolve(canvas, ref.path)

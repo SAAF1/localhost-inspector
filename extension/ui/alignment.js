@@ -46,7 +46,7 @@
   }
 
   ui.alignmentControls = (context, controls) => {
-    const { node, style, disabled, run, commit } = context
+    const { node, style, disabled, run, commit, contentSized } = context
     const direction = controls.value('flex-direction')
     const column = direction.startsWith('column')
     const rtl = style.direction === 'rtl'
@@ -61,8 +61,8 @@
     const horizontalPosition = column ? crossPosition : mainPosition
     const verticalPosition = column ? mainPosition : crossPosition
     const overflow = overflowingAxes(node, style)
-    const showsHorizontal = horizontalWriting && !overflow.x && (horizontalPosition !== null || (auto && column))
-    const showsVertical = horizontalWriting && !overflow.y && (verticalPosition !== null || (auto && !column))
+    const showsHorizontal = (!contentSized || column) && horizontalWriting && !overflow.x && (horizontalPosition !== null || (auto && column))
+    const showsVertical = (!contentSized || !column) && horizontalWriting && !overflow.y && (verticalPosition !== null || (auto && !column))
     let alignment
     if (showsHorizontal || showsVertical) {
       const matrix = ui.element('div', 'li-matrix')
@@ -123,7 +123,7 @@
       displayValue: auto ? '' : undefined,
       readOnly: auto,
       description: auto ? 'Choose Fixed in Gap options to enter a value.' : undefined,
-      menu: {
+      menu: contentSized ? undefined : {
         label: 'Gap options',
         options: [['fixed', auto ? 'Fixed' : fixedGap ?? 'Fixed'], ['auto', 'Auto']],
         current: auto ? 'auto' : 'fixed',
@@ -135,6 +135,11 @@
       },
     })
 
+    if (contentSized) {
+      const row = ui.row(alignment, ui.stack('Gap', gap))
+      row.classList.add('li-alignment-row')
+      return row
+    }
     const advanced = controls.button('Auto layout settings', 'layoutSettings', () => {})
     advanced.classList.add('li-layout-settings-trigger')
     advanced.setAttribute('aria-haspopup', 'dialog')

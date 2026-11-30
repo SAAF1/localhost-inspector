@@ -18,7 +18,7 @@
       row.classList.add('li-flow-actions')
       content.push(ui.stack('Flow', row))
     }
-    content.push(...ui.resizingControls(context, controls, refresh))
+    if (!context.contentSized) content.push(...ui.resizingControls(context, controls, refresh))
     if (['flex', 'inline-flex'].includes(style.display)) {
       content.push(ui.alignmentControls(context, controls))
     }

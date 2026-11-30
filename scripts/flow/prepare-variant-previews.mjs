@@ -101,10 +101,16 @@ async function captureBuild(owner, steps, encoder) {
         await page.waitForFunction(() => document.body?.innerText.trim() || document.querySelector('img,canvas,svg'), null, { timeout: 3000 })
         await page.evaluate(() => document.fonts.ready)
         if (page.url() !== url.href) throw Error('Preview route redirected')
-        if (status.hasEdits) await restoreEdits(page, origin, journal, status)
+        const saved = status.hasEdits && await journal.handle({ type: 'load', route })
+        // Session-only component overrides belong to a previous mounted instance.
+        // Show the current app for these journals without claiming to replay them.
+        const baseline = Boolean(saved && saved.edits.length && !saved.textStyleDefinitions.length &&
+          saved.edits.every(edit => edit.restore === 'session' && edit.target.kind === 'slot'))
+        const restore = status.hasEdits && !baseline
+        if (restore) await restoreEdits(page, origin, journal, status)
         const high = await capture(page, encoder, stage, 'card.webp', Math.min(256, size.width))
         if (!high) throw Error('Frame exceeds the sharp capture budget')
-        if (page.url() !== url.href || (status.hasEdits && !await page.evaluate(() =>
+        if (page.url() !== url.href || (restore && !await page.evaluate(() =>
           document.querySelector(':root > #variant-dock > #localhost-inspector')?.dataset.previewRestoration === 'ready')))
           throw Error('The saved route or restored edits changed during capture')
         const stamp = journalStamp(journalPath)
@@ -114,7 +120,7 @@ async function captureBuild(owner, steps, encoder) {
         const background = await page.evaluate(() => [document.body, document.documentElement]
           .map(node => getComputedStyle(node).backgroundColor).find(color => color !== 'rgba(0, 0, 0, 0)') || 'white')
         index[id] = { route, ...viewport, revision: status.revision, fingerprint: status.fingerprint,
-          background, small: await publish('card.webp'), sharp: await publish(high) }
+          background, small: await publish('card.webp'), sharp: await publish(high), ...(baseline && { baseline }) }
         if (stamp && stamp === journalStamp(journalPath)) {
           index[id].hasEdits = latest.hasEdits
           index[id].journalKey = snapshotJournalKey(id, stamp, latest)

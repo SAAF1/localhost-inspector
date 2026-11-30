@@ -11,6 +11,8 @@
     "proposal": "node scripts/proposal.mjs",
     "preview:proposal": "node scripts/preview-session.mjs",
     "preview:project": "node scripts/flow/serve.mjs --source",
+    "prepreview:study": "node designs/prepare-canvas.mjs && node scripts/flow/prepare-variant-previews.mjs designs/canvas",
+    "preview:study": "npm run preview:project -- designs/shadcn-admin 5485 designs/canvas",
     "lint": "biome lint",
     "test": "node --test tests/*.test.mjs",
     "test:browser": "node --test tests/browser/*.test.mjs",

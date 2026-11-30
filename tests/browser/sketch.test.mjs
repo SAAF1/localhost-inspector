@@ -1,0 +1,798 @@
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
+import { once } from 'node:events'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { createServer } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import test from 'node:test'
+import { chromium } from 'playwright'
+
+async function sketchFixture(t, projectStyles = false) {
+  const root = await mkdtemp(join(tmpdir(), 'inspector-sketch-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const socket = createServer().listen(0, '127.0.0.1')
+  await once(socket, 'listening')
+  const port = socket.address().port
+  await new Promise(resolve => socket.close(resolve))
+  const origin = 'http://127.0.0.1:' + port
+  const file = join(root, 'sketches.json')
+  await mkdir(join(root, 'variants'))
+  await Promise.all([
+    writeFile(join(root, 'index.html'), (projectStyles ? '<link rel="stylesheet" href="/theme.css">' : '') + '<main><h1>Reports</h1><button onclick="this.textContent=\'Opened\'">Open report</button></main>'),
+    writeFile(join(root, 'canvas-project.json'), '{"version":1}'),
+    writeFile(join(root, 'map.json'), JSON.stringify({ origin, viewport: { width: 900, height: 600 }, connections: [],
+      frames: [{ id: 'reports', label: 'Reports', route: '/', heading: 'Reports', steps: [], checkpoint: [] }] })),
+  ])
+  if (projectStyles) {
+    await Promise.all([
+      writeFile(join(root, 'theme.css'), `:root {
+        --ink: #2255AA;
+        --text-heading-font-family: Georgia, serif;
+        --text-heading-font-size: 28px;
+        --text-heading-font-weight: 700;
+        --text-heading-line-height: 36px;
+        --text-heading-letter-spacing: -1px;
+      }`),
+      writeFile(join(root, 'inspector-state.json'), JSON.stringify({ version: 1, revision: 0, edits: [], registrations: {
+        colors: { source: 'theme.css', names: ['--ink'] },
+        'text-styles': { source: 'theme.css', names: ['--text-heading'] },
+      } })),
+    ])
+  }
+  const host = spawn(process.execPath, ['scripts/flow/serve.mjs', root, String(port), root])
+  t.after(() => host.kill())
+  await Promise.race([once(host.stdout, 'data'), once(host, 'exit').then(([code]) => { throw Error('Host exited ' + code) })])
+  const browser = await chromium.launch({ executablePath: process.env.INSPECTOR_BROWSER })
+  t.after(() => browser.close())
+  const viewport = { width: 1500, height: 900 }
+  const page = await browser.newPage({ viewport })
+  page.setDefaultTimeout(7000)
+  await page.addInitScript(() => {
+    const attach = Element.prototype.attachShadow
+    Element.prototype.attachShadow = function (options) {
+      return attach.call(this, this.id === 'localhost-inspector' ? { ...options, mode: 'open' } : options)
+    }
+  })
+  const address = origin + '/__inspector-flow/'
+  await page.goto(address + '#context=1&frame=reports&page=%2F&view=canvas')
+  await page.locator('body[data-workspace-ready][data-expanded]').waitFor()
+  return { address, browser, file, page, viewport }
+}
+
+test('draw, style, move and edit canvas sketches, then read them from a fresh browser', async t => {
+  const { address, browser, file, page, viewport } = await sketchFixture(t)
+  const rectangleTool = page.getByRole('button', { name: 'Draw rectangle' })
+  const textTool = page.getByRole('button', { name: 'Add text' })
+  const rectangle = page.locator('.sketch-rectangle')
+  const text = page.locator('.sketch-text')
+  const status = page.locator('#sketch-save')
+  const panel = page.locator('#localhost-inspector-dock')
+  const current = () => readFile(file, 'utf8').then(JSON.parse)
+  async function drag(x, y, endX, endY) {
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(endX, endY, { steps: 4 })
+    await page.mouse.up()
+  }
+  async function field(name, value, role = 'spinbutton') {
+    const input = panel.getByRole(role, { name, exact: true })
+    await input.fill(value)
+    await input.press('Enter')
+  }
+  await rectangleTool.click()
+  const canvasLeft = () => page.locator('#viewport').evaluate(node => node.getBoundingClientRect().left)
+  const left = await canvasLeft()
+  await drag(left + 100, 112, left + 260, 220)
+  const placed = await rectangle.boundingBox()
+  assert.ok(Math.abs(placed.x - left - 100) < 2 && Math.abs(placed.y - 112) < 2)
+  await rectangle.waitFor()
+  await status.waitFor({ state: 'hidden' })
+  let rectangleRecord = (await current()).objects[0]
+  assert.ok(rectangleRecord.width > 150 && rectangleRecord.height > 100)
+  await field('Rectangle fill color', 'D24264', 'textbox')
+  await field('Rectangle stroke color', '215A89', 'textbox')
+  await field('Rectangle stroke weight', '4')
+  await field('Rectangle corner radius', '14')
+  await field('Rectangle width', '350')
+  await field('Rectangle height', '225')
+  await field('Rectangle background opacity', '72')
+  await status.waitFor({ state: 'hidden' })
+  rectangleRecord = (await current()).objects[0]
+  assert.deepEqual([rectangleRecord.width, rectangleRecord.height, rectangleRecord.weight, rectangleRecord.radius, rectangleRecord.paint.opacity],
+    [350, 225, 4, 14, 72])
+  assert.deepEqual(await rectangle.evaluate(node => [getComputedStyle(node).borderColor, getComputedStyle(node).borderRadius]),
+    ['rgb(33, 90, 137)', '14px'])
+  assert.match(await rectangle.evaluate(node => getComputedStyle(node).backgroundColor), /0\.72/)
+
+  const zoom = page.getByRole('combobox', { name: 'Canvas zoom' })
+  for (const scale of [.25, .5]) {
+    await zoom.selectOption(String(scale))
+    const before = (await current()).objects[0]
+    const box = await rectangle.boundingBox()
+    const x = box.x + box.width / 2
+    const y = box.y + box.height / 2
+    await drag(x, y, x + 25, y + 30)
+    await status.waitFor({ state: 'hidden' })
+    const after = (await current()).objects[0]
+    assert.deepEqual([after.x - before.x, after.y - before.y], [25 / scale, 30 / scale])
+
+    const revision = (await current()).revision
+    const moved = await rectangle.boundingBox()
+    await page.mouse.move(moved.x + 10, moved.y + 10)
+    await page.mouse.down()
+    await page.mouse.move(moved.x + 27, moved.y + 39)
+    assert.equal((await current()).revision, revision)
+    await page.keyboard.press('Escape')
+    await page.mouse.up()
+    assert.deepEqual(await rectangle.boundingBox(), moved)
+    assert.equal((await current()).revision, revision)
+  }
+
+  await rectangleTool.click()
+  await page.keyboard.press('Escape')
+  assert.equal(await rectangleTool.getAttribute('aria-pressed'), 'false')
+  await textTool.click()
+  await page.mouse.click(await canvasLeft() + 360, 110)
+  const typing = page.getByRole('textbox', { name: 'Canvas text content' })
+  await typing.fill('Keep this near Reports\n<button>Plain text</button>')
+  await typing.press('Control+Enter')
+  await status.waitFor({ state: 'hidden' })
+  assert.equal(await text.locator('button').count(), 0)
+  await text.dblclick()
+  await typing.press('End')
+  await typing.press('Backspace')
+  await typing.press('Control+Enter')
+  await status.waitFor({ state: 'hidden' })
+  await field('Text size', '32')
+  await field('Text weight', '700')
+  await field('Text color', '126348', 'textbox')
+  await status.waitFor({ state: 'hidden' })
+  const textRecord = (await current()).objects.find(object => object.kind === 'text')
+  assert.deepEqual([textRecord.text, textRecord.fontSize, textRecord.fontWeight],
+    ['Keep this near Reports\n<button>Plain text</button', 32, 700])
+  const textBox = await text.boundingBox()
+  await drag(textBox.x + 12, textBox.y + 10, textBox.x + 32, textBox.y + 24)
+  await status.waitFor({ state: 'hidden' })
+  assert.equal((await current()).objects[1].x, textRecord.x + 40)
+
+  const independent = await browser.newPage({ viewport })
+  await independent.goto(address + '#context=1&frame=reports&page=%2F&view=canvas')
+  await independent.locator('.sketch-rectangle').waitFor()
+  assert.equal(await independent.locator('.sketch-text').textContent(), (await current()).objects[1].text)
+  await independent.getByRole('button', { name: 'Back to localhost' }).click()
+  assert.equal(await independent.getByRole('button', { name: 'Add text' }).isVisible(), false)
+  await independent.frameLocator('#app-preview').getByRole('button', { name: 'Open report' }).click()
+  await independent.frameLocator('#app-preview').getByRole('button', { name: 'Opened' }).waitFor()
+
+  await text.focus()
+  await page.keyboard.press('Delete')
+  await status.waitFor({ state: 'hidden' })
+  assert.equal((await current()).objects.length, 1)
+  await independent.getByRole('button', { name: 'Expand flow' }).click()
+  await independent.getByRole('button', { name: 'Draw rectangle' }).click()
+  await independent.mouse.click(await independent.locator('#viewport').evaluate(node => node.getBoundingClientRect().left) + 140, 150)
+  await independent.getByText('The sketch changed in another tab.', { exact: false }).waitFor()
+  assert.equal(await independent.locator('.sketch-object').count(), 3)
+  assert.equal((await current()).objects.length, 1)
+
+  let failed = false
+  await page.route('**/sketches.json', async route => {
+    if (route.request().method() === 'PUT' && !failed) {
+      failed = true
+      await route.fulfill({ status: 503, json: { error: 'Save unavailable' } })
+    } else await route.continue()
+  })
+  await rectangleTool.click()
+  await page.mouse.click(await canvasLeft() + 100, 140)
+  await page.getByText('Save unavailable').waitFor()
+  assert.equal(await rectangle.count(), 2)
+  assert.equal((await current()).objects.length, 1)
+  await page.getByRole('button', { name: 'Retry save' }).click()
+  await status.waitFor({ state: 'hidden' })
+  assert.equal((await current()).objects.length, 2)
+
+  const saved = await current()
+  const more = Array.from({ length: 498 }, (_, index) => ({
+    ...(index % 2 ? textRecord : rectangleRecord), id: randomUUID(),
+    x: (index % 25) * 560, y: 950 + Math.floor(index / 25) * 270,
+  }))
+  await writeFile(file, JSON.stringify({ ...saved, objects: [...saved.objects, ...more] }))
+  await page.reload()
+  await page.locator('.sketch-object').last().waitFor({ state: 'attached' })
+  assert.equal(await page.locator('.sketch-object').count(), 500)
+  await page.locator('body[data-workspace-ready]').waitFor()
+  if (!(await page.locator('body').getAttribute('data-expanded') === ''))
+    await page.getByRole('button', { name: 'Expand flow' }).click()
+  if (!await zoom.isVisible()) await page.getByRole('button', { name: 'Open Inspector', exact: true }).click()
+  await zoom.selectOption('fit')
+  assert.equal(await page.locator('#canvas-sketch iframe').count(), 0)
+  const position = await page.locator('#map').evaluate(node => node.style.transform)
+  await page.mouse.move(420, 360)
+  await page.mouse.wheel(80, 150)
+  await page.waitForFunction(previous => document.querySelector('#map').style.transform !== previous, position)
+  assert.equal((await current()).revision, saved.revision)
+})
+
+test('use the bottom sketch toolbar, switch tools, and save the new shapes and regions', async t => {
+  const { address, browser, file, page, viewport } = await sketchFixture(t)
+  const toolbar = page.getByRole('toolbar', { name: 'Sketch tools' })
+  const shapeTools = toolbar.getByRole('button', { name: 'Shape tools' })
+  const regionTools = toolbar.getByRole('button', { name: 'Region tools' })
+  const menu = toolbar.getByRole('menu')
+  const rectangle = toolbar.getByRole('button', { name: 'Draw rectangle' })
+  const canvas = page.locator('#viewport')
+  const panel = page.locator('#localhost-inspector-dock')
+  const status = page.locator('#sketch-save')
+  const saved = () => readFile(file, 'utf8').then(JSON.parse)
+  const blank = async (x, y) => ({ x: (await canvas.boundingBox()).x + x, y })
+  async function drag(from, to) {
+    await page.mouse.move(from.x, from.y)
+    await page.mouse.down()
+    await page.mouse.move(to.x, to.y, { steps: 5 })
+    await page.mouse.up()
+    await status.waitFor({ state: 'hidden' })
+  }
+  async function editField(name, value, role = 'spinbutton') {
+    const input = panel.getByRole(role, { name, exact: true })
+    await input.fill(value)
+    await input.press('Enter')
+    await status.waitFor({ state: 'hidden' })
+  }
+  async function assertDocked() {
+    const bar = await toolbar.boundingBox()
+    const { width, height } = page.viewportSize()
+    assert.equal(bar.height, 48)
+    assert.ok(Math.abs(height - bar.y - bar.height - 12) < 1)
+    assert.ok(Math.abs(bar.x + bar.width / 2 - width / 2) < 1)
+  }
+
+  await toolbar.waitFor()
+  assert.equal(await toolbar.locator('.sketch-tool-primary span').count(), 0)
+  assert.equal(await page.locator('#workspace-toolbar').getByRole('button', { name: 'Draw rectangle' }).count(), 0)
+  assert.equal(await page.locator('#workspace-toolbar').getByRole('button', { name: 'Add text' }).count(), 0)
+  await assertDocked()
+  await rectangle.click()
+  await page.locator('#localhost-inspector-dock[data-inspector-open]').waitFor({ state: 'attached' })
+  await assertDocked()
+  await shapeTools.click()
+  await menu.waitFor()
+  await page.keyboard.press('ArrowDown')
+  const ellipseOption = menu.getByRole('menuitemradio', { name: 'Ellipse' })
+  assert.equal(await ellipseOption.evaluate(node => node === document.activeElement), true)
+  assert.equal(await ellipseOption.getAttribute('aria-checked'), 'false')
+  assert.equal(await rectangle.getAttribute('aria-pressed'), 'true')
+  await page.keyboard.press('Escape')
+  assert.equal(await menu.isVisible(), false)
+  assert.equal(await shapeTools.evaluate(node => node === document.activeElement), true)
+  assert.equal(await rectangle.getAttribute('aria-pressed'), 'true')
+  await page.keyboard.press('Escape')
+  assert.equal(await rectangle.getAttribute('aria-pressed'), 'false')
+  await shapeTools.press('ArrowUp')
+  assert.equal(await menu.getByRole('menuitemradio', { name: 'Arrow' }).evaluate(node => node === document.activeElement), true)
+  await page.keyboard.press('Home')
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Enter')
+  assert.equal(await toolbar.getByRole('button', { name: 'Draw ellipse' }).getAttribute('aria-pressed'), 'true')
+  await drag(await blank(180, 150), await blank(305, 223))
+  await page.locator('.sketch-ellipse').waitFor()
+  assert.match(await page.locator('.sketch-ellipse').evaluate(node => getComputedStyle(node).borderRadius), /50%/)
+  await editField('Ellipse fill color', 'D24264', 'textbox')
+  assert.equal(await panel.getByRole('spinbutton', { name: 'Ellipse corner radius' }).count(), 0)
+
+  await shapeTools.focus()
+  await page.keyboard.press('l')
+  await drag(await blank(402, 280), await blank(340, 320))
+  await editField('Line stroke color', '215A89', 'textbox')
+  await shapeTools.focus()
+  await page.keyboard.press('Shift+l')
+  await drag(await blank(412, 365), await blank(485, 320))
+  await editField('Arrow stroke weight', '6')
+  const { objects: shapes } = await saved()
+  assert.ok(shapes.find(object => object.kind === 'line').dx < 0)
+  assert.ok(shapes.find(object => object.kind === 'arrow').dy < 0)
+  assert.equal(shapes.find(object => object.kind === 'arrow').weight, 6)
+  assert.equal(await page.locator('.sketch-arrow .sketch-segment').count(), 1)
+
+  await regionTools.click()
+  await menu.getByRole('menuitemradio', { name: 'Frame' }).click()
+  await drag(await blank(155, 128), await blank(325, 244))
+  await panel.getByRole('spinbutton', { name: 'Frame width' }).waitFor()
+  const label = page.locator('.sketch-frame .sketch-region-label')
+  const labelBox = await label.boundingBox()
+  const before = (await saved()).objects
+  await drag({ x: labelBox.x + 8, y: labelBox.y + labelBox.height / 2 },
+    { x: labelBox.x + 48, y: labelBox.y + labelBox.height / 2 + 12 })
+  const after = (await saved()).objects
+  for (const kind of ['frame', 'ellipse', 'line']) {
+    const movedX = after.find(object => object.kind === kind).x - before.find(object => object.kind === kind).x
+    assert.equal(Math.sign(movedX), kind === 'line' ? 0 : 1, kind)
+  }
+  await regionTools.click()
+  await menu.getByRole('menuitemradio', { name: 'Section' }).click()
+  await drag(await blank(295, 415), await blank(555, 585))
+  await panel.getByRole('spinbutton', { name: 'Section width' }).waitFor()
+  const section = (await saved()).objects.find(object => object.kind === 'section')
+  assert.ok(section.width > 0 && section.height > 0)
+
+  await page.setViewportSize({ width: 740, height: 560 })
+  await assertDocked()
+  await shapeTools.click()
+  const box = await menu.boundingBox()
+  assert.ok(box.x >= 0 && box.x + box.width <= 740 && box.y >= 0)
+  await page.mouse.click((await blank(50, 350)).x, 350)
+  assert.equal(await menu.isVisible(), false)
+  await regionTools.click()
+  await page.keyboard.press('Tab')
+  assert.equal(await menu.isVisible(), false)
+  assert.equal(await toolbar.getByRole('button', { name: 'Draw arrow' }).evaluate(node => node === document.activeElement), true)
+
+  const client = await page.context().newCDPSession(page)
+  await client.send('Emulation.setPageScaleFactor', { pageScaleFactor: 1.6 })
+  await page.locator('html[data-magnified]').waitFor()
+  const magnified = await toolbar.evaluate(node => {
+    const { left, width, height, bottom } = node.getBoundingClientRect()
+    const view = window.visualViewport
+    return {
+      centerOffset: (left + width / 2 - view.offsetLeft - view.width / 2) * view.scale,
+      bottomInset: (view.offsetTop + view.height - bottom) * view.scale,
+      height: height * view.scale,
+    }
+  })
+  assert.ok(Math.abs(magnified.centerOffset) < 1)
+  assert.ok(Math.abs(magnified.bottomInset - 12) < 1)
+  assert.ok(Math.abs(magnified.height - 48) < 1)
+  await client.detach()
+
+  const reopened = await browser.newPage({ viewport })
+  await reopened.goto(address + '#context=1&frame=reports&page=%2F&view=canvas')
+  await reopened.locator('.sketch-section').waitFor()
+  assert.equal(await reopened.locator('.sketch-object').count(), 5)
+})
+
+test('edit text in place and resize selected sketches directly on the canvas', async t => {
+  const { address, browser, file, page, viewport } = await sketchFixture(t)
+  const status = page.locator('#sketch-save')
+  const canvas = page.locator('#viewport')
+  const saved = () => readFile(file, 'utf8').then(JSON.parse)
+  async function record(kind) { return (await saved()).objects.find(object => object.kind === kind) }
+  async function point(x, y) { return { x: (await canvas.boundingBox()).x + x, y } }
+  async function startDrag(locator, dx, dy) {
+    const box = await locator.boundingBox()
+    const x = Math.round(box.x + box.width / 2)
+    const y = Math.round(box.y + box.height / 2)
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x + dx, y + dy, { steps: 4 })
+  }
+  async function draw(name, from, to) {
+    if (name) await page.getByRole('button', { name }).click()
+    const a = await point(...from)
+    const b = await point(...to)
+    await page.mouse.move(a.x, a.y)
+    await page.mouse.down()
+    await page.mouse.move(b.x, b.y, { steps: 4 })
+    await page.mouse.up()
+    await status.waitFor({ state: 'hidden' })
+  }
+  const handle = (node, name) => node.locator('[data-sketch-handle="' + name + '"]')
+  const saveDrag = async () => {
+    await page.mouse.up()
+    await status.waitFor({ state: 'hidden' })
+  }
+
+  await page.getByRole('button', { name: 'Open Inspector', exact: true }).click()
+  const zoom = page.getByRole('combobox', { name: 'Canvas zoom' })
+  await zoom.selectOption('1')
+  await draw('Draw rectangle', [95, 150], [255, 230])
+  const rectangle = page.locator('.sketch-rectangle')
+  const initial = await record('rectangle')
+  assert.deepEqual([initial.width, initial.height], [160, 80])
+  await page.getByRole('combobox', { name: 'Canvas zoom' }).selectOption('0.5')
+  await page.keyboard.down('Shift')
+  await startDrag(handle(rectangle, 'se'), 20, 3)
+  assert.equal((await record('rectangle')).width, 160)
+  await saveDrag()
+  await page.keyboard.up('Shift')
+  let resized = await record('rectangle')
+  assert.deepEqual([resized.x, resized.y, resized.width, resized.height], [initial.x, initial.y, 200, 100])
+  assert.equal(await page.getByRole('spinbutton', { name: 'Rectangle width', exact: true }).inputValue(), '200')
+  await startDrag(handle(rectangle, 'w'), -14, 0)
+  await saveDrag()
+  resized = await record('rectangle')
+  assert.deepEqual([resized.x, resized.width, resized.height], [initial.x - 28, 228, 100])
+
+  await page.keyboard.down('Alt')
+  await startDrag(handle(rectangle, 's'), 0, 11)
+  await saveDrag()
+  await page.keyboard.up('Alt')
+  const centered = await record('rectangle')
+  assert.deepEqual([centered.y, centered.height], [resized.y - 22, 144])
+  const beforeCancel = await saved()
+  await startDrag(handle(rectangle, 'ne'), 30, -18)
+  await page.keyboard.press('Escape')
+  await page.mouse.up()
+  assert.deepEqual(await saved(), beforeCancel)
+  assert.equal(await rectangle.evaluate(node => node.offsetWidth), 228)
+
+  await page.keyboard.press('r')
+  assert.equal(await page.getByRole('button', { name: 'Draw rectangle' }).getAttribute('aria-pressed'), 'true')
+  await page.keyboard.down('Shift')
+  await draw(null, [115, 315], [185, 343])
+  await page.keyboard.up('Shift')
+  const square = (await saved()).objects.filter(object => object.kind === 'rectangle').at(-1)
+  assert.deepEqual([square.width, square.height], [140, 140])
+
+  await page.keyboard.press('o')
+  assert.equal(await page.getByRole('button', { name: 'Draw ellipse' }).getAttribute('aria-pressed'), 'true')
+  await page.keyboard.down('Shift')
+  await draw(null, [320, 360], [278, 390])
+  await page.keyboard.up('Shift')
+  const circle = await record('ellipse')
+  assert.deepEqual([circle.width, circle.height], [84, 84])
+  await page.keyboard.press('r')
+  await page.keyboard.press('v')
+  assert.equal(await canvas.getAttribute('data-sketch-tool'), null)
+
+  await page.getByRole('button', { name: 'Shape tools' }).click()
+  await page.getByRole('menuitemradio', { name: 'Line', exact: true }).click()
+  await draw(null, [340, 268], [480, 320])
+  const segment = page.locator('.sketch-line')
+  const line = await record('line')
+  await startDrag(handle(segment, 'end'), -30, 16)
+  await saveDrag()
+  const changedLine = await record('line')
+  assert.deepEqual([changedLine.x, changedLine.y, changedLine.dx, changedLine.dy], [line.x, line.y, line.dx - 60, line.dy + 32])
+
+  const typing = page.getByRole('textbox', { name: 'Canvas text content' })
+  await page.getByRole('button', { name: 'Add text' }).click()
+  const textStart = await point(490, 150)
+  await page.mouse.click(textStart.x, textStart.y)
+  await typing.waitFor()
+  assert.deepEqual(await typing.evaluate(field => [
+    field.placeholder, getComputedStyle(field).backgroundColor, getComputedStyle(field).resize,
+    getComputedStyle(field.parentElement.querySelector('.sketch-selection')).outlineStyle,
+  ]), ['', 'rgba(0, 0, 0, 0)', 'none', 'none'])
+  const empty = await typing.boundingBox()
+  assert.ok(empty.width <= 2)
+  await typing.pressSequentially('Type directly on the canvas')
+  const growing = await typing.boundingBox()
+  assert.ok(growing.width > 90 && Math.abs(growing.x - empty.x) < 1)
+  await typing.press('Enter')
+  await typing.pressSequentially('Second line')
+  assert.ok((await typing.boundingBox()).height > growing.height)
+  await typing.press('Control+Enter')
+  await status.waitFor({ state: 'hidden' })
+  const auto = await record('text')
+  assert.equal(auto.text, 'Type directly on the canvas\nSecond line')
+  assert.equal(auto.width, undefined)
+  await page.locator('.sketch-text').dblclick()
+  await typing.fill('This edit is cancelled')
+  await typing.press('Escape')
+  assert.equal((await record('text')).text, auto.text)
+
+  await draw('Add text', [450, 400], [600, 470])
+  const fixed = page.locator('.sketch-text[data-fixed-text]')
+  const field = await typing.boundingBox()
+  assert.deepEqual([field.width, field.height], [150, 70])
+  await typing.fill('This sentence wraps naturally in a fixed text box. <strong>Plain text</strong>')
+  assert.equal((await typing.boundingBox()).width, field.width)
+  assert.equal(await typing.evaluate(node => node.wrap), 'soft')
+  await typing.press('Control+Enter')
+  await status.waitFor({ state: 'hidden' })
+  assert.equal(await fixed.locator('strong').count(), 0)
+  await startDrag(handle(fixed, 'e'), 26, 0)
+  await saveDrag()
+  const fixedRecord = (await saved()).objects.filter(object => object.kind === 'text').at(-1)
+  assert.deepEqual([fixedRecord.width, fixedRecord.height, fixedRecord.fontSize], [352, 140, auto.fontSize])
+  // The live app iframe overlaps this sketch and must sit behind its handles.
+  const preview = await page.locator('#app-preview').boundingBox()
+  const canvasBox = await canvas.boundingBox()
+  const left = Math.max(preview.x, canvasBox.x) + 12
+  const top = Math.max(preview.y, 0) + 20
+  await page.keyboard.press('r')
+  await draw(null, [left - canvasBox.x, top], [left - canvasBox.x + 50, top + 42])
+  const overlapping = page.locator('.sketch-rectangle[data-selected]')
+  await overlapping.waitFor()
+  const canGrab = await handle(overlapping, 'se').evaluate(node => {
+    const box = node.getBoundingClientRect()
+    return document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) === node
+  })
+  assert.equal(canGrab, true)
+
+  const reloaded = await browser.newPage({ viewport })
+  await reloaded.goto(address + '#context=1&frame=reports&page=%2F&view=canvas')
+  const restored = reloaded.locator('.sketch-text[data-fixed-text]')
+  await restored.waitFor()
+  assert.equal(await restored.locator('.sketch-text-copy').textContent(), fixedRecord.text)
+  assert.equal(await restored.evaluate(node => node.offsetWidth), fixedRecord.width)
+})
+
+test('share a named sketch, apply project styles, and arrange a sketch with Auto layout', async t => {
+  const { address, browser, file, page, viewport } = await sketchFixture(t, true)
+  const panel = page.locator('#localhost-inspector-dock')
+  const toolbar = page.getByRole('toolbar', { name: 'Sketch tools' })
+  const canvas = page.locator('#viewport')
+  const status = page.locator('#sketch-save')
+  const saved = () => readFile(file, 'utf8').then(JSON.parse)
+  const get = async kind => (await saved()).objects.find(object => object.kind === kind)
+  const button = name => panel.getByRole('button', { name, exact: true })
+  const layer = name => page.getByRole('treeitem', { name, exact: true })
+  const zoom = page.getByRole('combobox', { name: 'Canvas zoom' })
+  const point = async x => (await canvas.boundingBox()).x + x
+  async function place(tool, x, y) {
+    await toolbar.getByRole('button', { name: tool, exact: true }).click()
+    await page.mouse.click(await point(x), y)
+    await status.waitFor({ state: 'hidden' })
+  }
+  async function number(name, value) {
+    const field = panel.getByRole('spinbutton', { name, exact: true })
+    await field.fill(value)
+    await field.press('Enter')
+    await status.waitFor({ state: 'hidden' })
+  }
+  await toolbar.waitFor()
+  await page.getByRole('button', { name: 'Open Inspector', exact: true }).click()
+  await zoom.selectOption('1')
+  await place('Draw frame', 510, 470)
+  await layer('Frame').press('F2')
+  const name = page.getByRole('textbox', { name: 'Layer name' })
+  await name.fill('Reports sketch')
+  await name.press('Enter')
+  await status.waitFor({ state: 'hidden' })
+  await layer('Reports sketch').waitFor()
+  assert.equal((await get('frame')).name, 'Reports sketch')
+  assert.equal(await layer('Reports sketch').getAttribute('aria-selected'), 'true')
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+  await button('Copy sketch link').click()
+  const link = await page.evaluate(() => navigator.clipboard.readText())
+  assert.equal(new URLSearchParams(new URL(link).hash.slice(1)).get('sketch'), (await get('frame')).id)
+  const shared = await browser.newPage({ viewport })
+  await shared.goto(link)
+  await shared.locator('.sketch-frame[data-selected]').waitFor()
+  assert.equal(await shared.locator('.sketch-frame[data-selected] .sketch-region-label').textContent(), 'Reports sketch')
+  await shared.close()
+
+  await place('Add text', 155, 155)
+  const text = page.getByRole('textbox', { name: 'Canvas text content' })
+  await text.fill('Quarterly reports')
+  await text.press('Control+Enter')
+  await status.waitFor({ state: 'hidden' })
+  await button('Apply text styles').click()
+  await page.getByRole('option', { name: /heading/ }).click()
+  await status.waitFor({ state: 'hidden' })
+  assert.equal((await get('text')).typography.name, '--text-heading')
+  assert.deepEqual(await page.locator('.sketch-text').evaluate(node => {
+    const css = getComputedStyle(node)
+    return [css.fontSize, css.fontWeight, css.lineHeight, css.letterSpacing]
+  }), ['28px', '700', '36px', '-1px'])
+  await place('Draw rectangle', 165, 245)
+  await button('Rectangle color styles').click()
+  await page.getByRole('option', { name: /ink/i }).click()
+  await status.waitFor({ state: 'hidden' })
+  assert.equal((await get('rectangle')).paint.variable, '--ink')
+  const original = { rectangle: await get('rectangle'), text: await get('text') }
+  const radius = panel.getByRole('spinbutton', { name: 'Rectangle corner radius', exact: true })
+  await radius.fill('')
+  assert.equal(await radius.getAttribute('placeholder'), '0')
+  await radius.press('Escape')
+  const weight = panel.getByRole('spinbutton', { name: 'Rectangle stroke weight', exact: true })
+  await weight.fill('')
+  assert.equal(await weight.getAttribute('placeholder'), '0')
+  await weight.press('Escape')
+
+  async function selectPair() {
+    await layer('Quarterly reports').locator('.workspace-layer-line').click()
+    await layer('Rectangle').locator('.workspace-layer-line').click({ modifiers: ['Shift'] })
+  }
+  await selectPair()
+  await page.keyboard.press('Shift+a')
+  await status.waitFor({ state: 'hidden' })
+  await button('Undo grouping').click()
+  await status.waitFor({ state: 'hidden' })
+  assert.equal(await get('stack'), undefined)
+  for (const kind of ['text', 'rectangle']) {
+    const record = await get(kind)
+    assert.deepEqual([record.x, record.y], [original[kind].x, original[kind].y])
+  }
+  await selectPair()
+  await button('Make horizontal Auto layout').click()
+  await status.waitFor({ state: 'hidden' })
+  const stack = page.locator('.sketch-stack')
+  assert.equal(await stack.evaluate(node => getComputedStyle(node).flexDirection), 'row')
+  assert.deepEqual((await get('stack')).children, [original.text.id, original.rectangle.id])
+  assert.equal(await button('Horizontal flow').getAttribute('aria-pressed'), 'true')
+  await number('Gap', '24')
+  await number('Horizontal padding', '18')
+  await number('Vertical padding', '14')
+  await button('Expand individual padding').click()
+  await number('Left padding', '22')
+  await button('Vertical flow').click()
+  await status.waitFor({ state: 'hidden' })
+  await button('Align center').click()
+  await status.waitFor({ state: 'hidden' })
+  await button('Reverse flow').click()
+  await status.waitFor({ state: 'hidden' })
+  assert.equal((await get('stack')).axis, 'column-reverse')
+  await button('Reverse flow').click()
+  await status.waitFor({ state: 'hidden' })
+  assert.deepEqual(await stack.evaluate(node => {
+    const css = getComputedStyle(node)
+    return [css.flexDirection, css.gap, css.padding, css.alignItems]
+  }), ['column', '24px', '14px 18px 14px 22px', 'center'])
+  await layer('Quarterly reports').locator('.workspace-layer-line').click()
+  await button('Move later').click()
+  await status.waitFor({ state: 'hidden' })
+  assert.deepEqual((await get('stack')).children, [original.rectangle.id, original.text.id])
+
+  const label = stack.locator('.sketch-region-label')
+  const bounds = await label.boundingBox()
+  const x = bounds.x + bounds.width / 2, y = bounds.y + bounds.height / 2
+  const before = await get('stack')
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x + 60, y + 38, { steps: 4 })
+  await page.mouse.up()
+  await status.waitFor({ state: 'hidden' })
+  const positioned = await get('stack')
+  assert.deepEqual([positioned.x - before.x, positioned.y - before.y], [60, 38])
+  await page.reload()
+  await stack.waitFor()
+  await layer('Auto layout').locator(':scope > .workspace-layer-line').click()
+  await button('Ungroup Auto layout').waitFor()
+  assert.equal(await button('Vertical flow').getAttribute('aria-pressed'), 'true')
+  assert.equal(await button('Align center').getAttribute('aria-pressed'), 'true')
+  assert.equal(await panel.getByRole('spinbutton', { name: 'Left padding', exact: true }).inputValue(), '22')
+  assert.deepEqual(await stack.locator(':scope > .sketch-object').evaluateAll(nodes => nodes.map(node => node.dataset.sketchId)), positioned.children)
+  await layer('Quarterly reports').locator('.workspace-layer-line').click()
+  await button('Text style heading').waitFor()
+  await layer('Rectangle').locator('.workspace-layer-line').click()
+  await button('Color style --ink').waitFor()
+  assert.equal(await panel.getByText('--ink', { exact: true }).count(), 0)
+  await layer('Auto layout').locator(':scope > .workspace-layer-line').click()
+  const children = page.locator('.sketch-stack .sketch-object')
+  const boxes = await children.evaluateAll(nodes => nodes.map(node => {
+    const { x, y } = node.getBoundingClientRect()
+    return [node.dataset.sketchId, x, y]
+  }))
+  await button('Ungroup Auto layout').click()
+  await status.waitFor({ state: 'hidden' })
+  assert.equal(await get('stack'), undefined)
+  for (const [id, x, y] of boxes) {
+    const after = await page.locator('[data-sketch-id="' + id + '"]').boundingBox()
+    assert.ok(Math.abs(after.x - x) < 2 && Math.abs(after.y - y) < 2)
+  }
+  assert.equal(new URL(address).origin, new URL(link).origin)
+})
+
+test('double-click to rename a frame in Layers and on the canvas', async t => {
+  const { page, file } = await sketchFixture(t)
+  const toolbar = page.getByRole('toolbar', { name: 'Sketch tools' })
+  const status = page.locator('#sketch-save')
+  const layer = name => page.getByRole('treeitem', { name, exact: true })
+  await toolbar.waitFor()
+  await page.getByRole('button', { name: 'Open Inspector', exact: true }).click()
+  await page.getByRole('combobox', { name: 'Canvas zoom' }).selectOption('0.5')
+  const left = (await page.locator('#viewport').boundingBox()).x
+  await toolbar.getByRole('button', { name: 'Draw frame' }).click()
+  await page.mouse.click(left + 190, 265)
+  await status.waitFor({ state: 'hidden' })
+  const frame = page.locator('.sketch-frame')
+  const label = frame.locator('.sketch-region-label')
+  await page.mouse.click(left + 50, 510)
+  await layer('Frame').locator(':scope > .workspace-layer-line').dblclick()
+  const rowEditor = layer('Frame').getByRole('textbox', { name: 'Layer name' })
+  const textTool = toolbar.getByRole('button', { name: 'Add text' })
+  await page.keyboard.press('Shift+S')
+  await page.keyboard.type('teve')
+  assert.equal(await rowEditor.inputValue(), 'Steve')
+  assert.equal(await textTool.getAttribute('aria-pressed'), 'false')
+  await rowEditor.press('Enter')
+  await status.waitFor({ state: 'hidden' })
+  await layer('Steve').waitFor()
+  assert.equal(await label.textContent(), 'Steve')
+
+  await layer('Steve').locator(':scope > .workspace-layer-line').dblclick()
+  const cancelEditor = layer('Steve').getByRole('textbox', { name: 'Layer name' })
+  await page.keyboard.type('Draft')
+  await cancelEditor.press('Escape')
+  await layer('Steve').waitFor()
+  assert.equal(await label.textContent(), 'Steve')
+
+  await label.dblclick()
+  const canvasEditor = frame.getByRole('textbox', { name: 'Layer name' })
+  await canvasEditor.fill('Discarded rename')
+  await canvasEditor.press('Escape')
+  assert.equal(await label.textContent(), 'Steve')
+  await label.dblclick()
+  await canvasEditor.fill('Report directions')
+  await canvasEditor.press('Enter')
+  await status.waitFor({ state: 'hidden' })
+  await layer('Report directions').waitFor()
+  assert.equal(JSON.parse(await readFile(file, 'utf8')).objects[0].name, 'Report directions')
+  await page.reload()
+  await layer('Report directions').waitFor()
+  assert.equal(await label.textContent(), 'Report directions')
+  await page.keyboard.press('t')
+  assert.equal(await textTool.getAttribute('aria-pressed'), 'true')
+})
+
+test('drawing and moving regions updates nested sketch layers', async t => {
+  const { page, file } = await sketchFixture(t)
+  const toolbar = page.getByRole('toolbar', { name: 'Sketch tools' })
+  const status = page.locator('#sketch-save')
+  const saved = () => readFile(file, 'utf8').then(JSON.parse)
+  const layers = page.getByRole('tree', { name: 'Layers' })
+  const row = name => layers.getByRole('treeitem', { name, exact: true })
+  const children = row => row.locator(':scope > [role="group"] > [role="treeitem"]')
+  const labels = rows => rows.evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-label')))
+  await toolbar.waitFor()
+  await page.getByRole('button', { name: 'Open Inspector', exact: true }).click()
+  await page.getByRole('combobox', { name: 'Canvas zoom' }).selectOption('0.25')
+  const canvas = await page.locator('#viewport').boundingBox()
+  const dock = await page.locator('#localhost-inspector-dock').boundingBox()
+  const preview = await page.locator('#app-preview').boundingBox()
+  const blankLeft = preview.x - canvas.x
+  const blankRight = dock.x - preview.x - preview.width
+  const left = blankLeft >= blankRight ? canvas.x + 10 : preview.x + preview.width + 10
+  async function drag(x, y, endX, endY) {
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(endX, endY, { steps: 5 })
+    await page.mouse.up()
+    await status.waitFor({ state: 'hidden' })
+  }
+  async function draw(key, x, y, endX, endY) {
+    await page.keyboard.press(key)
+    await drag(left + x, y, left + endX, endY)
+  }
+
+  await draw('r', 45, 194, 98, 231)
+  await draw('o', 140, 206, 191, 257)
+  await page.keyboard.press('t')
+  await page.mouse.click(left + 42, 310)
+  const editor = page.getByRole('textbox', { name: 'Canvas text content' })
+  await editor.fill('Sketch note')
+  await editor.press('Control+Enter')
+  await status.waitFor({ state: 'hidden' })
+  await draw('r', 226, 265, 270, 295)
+  const outsideId = (await saved()).objects.at(-1).id
+
+  await draw('Shift+s', 20, 160, 246, 390)
+  await row('Section').waitFor()
+  assert.deepEqual(await labels(children(row('Section'))), ['Rectangle', 'Ellipse', 'Sketch note'])
+  assert.equal(await layers.locator('[data-outline-key="sketch:' + outsideId + '"]').getAttribute('aria-level'), '1')
+
+  await draw('f', 43, 182, 112, 259)
+  assert.deepEqual(await labels(children(row('Section'))), ['Ellipse', 'Sketch note', 'Frame'])
+  assert.deepEqual(await labels(children(row('Frame'))), ['Rectangle'])
+
+  await page.mouse.dblclick(left + 207, 350)
+  const section = page.locator('.sketch-section')
+  const sectionEditor = section.getByRole('textbox', { name: 'Layer name' })
+  await sectionEditor.fill('Report exploration')
+  await sectionEditor.press('Enter')
+  await status.waitFor({ state: 'hidden' })
+  await row('Report exploration').waitFor()
+  assert.deepEqual(await labels(children(row('Report exploration'))), ['Ellipse', 'Sketch note', 'Frame'])
+
+  const circle = await page.locator('.sketch-ellipse').boundingBox()
+  await drag(circle.x + circle.width / 2, circle.y + circle.height / 2, circle.x + circle.width / 2, 70)
+  await layers.locator('[role="treeitem"][aria-label="Ellipse"][aria-level="1"]').waitFor()
+  const before = (await saved()).objects
+  const sectionLabel = await section.locator('.sketch-region-label').boundingBox()
+  const x = Math.round(sectionLabel.x + sectionLabel.width / 2)
+  const y = Math.round(sectionLabel.y + sectionLabel.height / 2)
+  await drag(x, y, x + 23, y + 32)
+  for (const current of (await saved()).objects) {
+    const original = before.find(object => object.id === current.id)
+    const moves = current.id !== outsideId && current.kind !== 'ellipse'
+    assert.deepEqual([current.x - original.x, current.y - original.y], moves ? [92, 128] : [0, 0], current.kind)
+  }
+
+  await page.reload()
+  await row('Report exploration').waitFor()
+  assert.deepEqual(await labels(children(row('Report exploration'))), ['Sketch note', 'Frame'])
+  assert.deepEqual(await labels(children(row('Frame'))), ['Rectangle'])
+})

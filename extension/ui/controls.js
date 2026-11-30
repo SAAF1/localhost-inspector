@@ -97,7 +97,7 @@
         input.readOnly = true
         input.setAttribute('aria-readonly', 'true')
       }
-      const current = settings.value ?? value(property)
+      const current = settings.value ?? settings.displayValue ?? value(property)
       input.defaultValue = settings.displayValue ?? (/^-?[\d.]+px$/.test(current) ? String(parseFloat(current)) : '')
       input.placeholder = settings.placeholder ?? (current ?? 'Mixed')
       input.title = label + (current ? ': ' + current : current === null ? ': Mixed' : '')

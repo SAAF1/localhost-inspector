@@ -51,6 +51,7 @@ export function createWorkspaceLayers({ getDocument, selectNode, componentFor, g
   let previousActive
   let previousRequest
   let previousSelection
+  let previousSketch
   let defaultExpanded
   const collapse = ui.action('Collapse layers', 'collapsePages', () => {
     const outline = getOutline?.()
@@ -73,6 +74,7 @@ export function createWorkspaceLayers({ getDocument, selectNode, componentFor, g
           fold(flow.items)
         }
       } else fold(outline?.items || [])
+      fold(outline?.sketchItems || [])
     }
     paint()
   })
@@ -168,7 +170,45 @@ export function createWorkspaceLayers({ getDocument, selectNode, componentFor, g
     paint()
   }
 
+  let renameEditor
+  let repaintAfterRename = false
+  function renameSketch(row) {
+    if (renameEditor?.isConnected) return
+    const field = ui.element('input', 'workspace-layer-name-editor')
+    field.type = 'text'
+    field.value = row.text.textContent
+    field.maxLength = 120
+    field.setAttribute('aria-label', 'Layer name')
+    renameEditor = field
+    repaintAfterRename = false
+    row.text.replaceWith(field)
+    let cancelled = false
+    let editedWithKeyboard = false
+    field.addEventListener('keydown', event => {
+      if (event.isComposing || (event.key !== 'Enter' && event.key !== 'Escape')) return
+      event.preventDefault()
+      event.stopPropagation()
+      cancelled = event.key === 'Escape'
+      editedWithKeyboard = true
+      field.blur()
+    })
+    field.addEventListener('blur', () => {
+      renameEditor = null
+      field.replaceWith(row.text)
+      if (!cancelled && field.value.trim()) void onOpenOutline(row.node, { name: field.value })
+      if (editedWithKeyboard) row.item.focus({ preventScroll: true })
+      if (repaintAfterRename && mount) paint()
+    }, { once: true })
+    void onOpenOutline(row.node, {})
+    field.focus({ preventScroll: true })
+    field.select()
+  }
+
   function paint() {
+    if (renameEditor?.isConnected) {
+      repaintAfterRename = true
+      return
+    }
     hover.resetRows()
     const tree = ui.element('div', 'workspace-layers-tree')
     tree.setAttribute('role', 'tree')
@@ -195,6 +235,9 @@ export function createWorkspaceLayers({ getDocument, selectNode, componentFor, g
     const outline = getOutline?.()
     const activeKey = outline?.activeKey
     const selectedKey = outline?.selectedKey
+    const selectedSketch = outline?.primarySketch
+    const sketchChanged = selectedSketch !== previousSketch
+    previousSketch = selectedSketch
     const request = outline?.disclosureRequest
     if (request && request.version !== previousRequest) {
       hover.clear()
@@ -372,6 +415,34 @@ export function createWorkspaceLayers({ getDocument, selectNode, componentFor, g
       }
     } else if (outline) appendOutline(outline.items, tree, 1, null)
     else if (source?.body) append(renderedChildren(source.body), tree, 1, null)
+    const sketchPath = new Set()
+    function revealSketch(items) {
+      for (const item of items ?? []) {
+        if (item.key !== selectedSketch && !revealSketch(item.children)) continue
+        sketchPath.add(item.key)
+        return true
+      }
+      return false
+    }
+    if (sketchChanged && selectedSketch) revealSketch(outline?.sketchItems)
+    function appendSketches(items, container, level, parent) {
+      for (const item of items ?? []) {
+        const branch = item.children.length > 0
+        if (sketchPath.has(item.key)) outlineDisclosure.delete(item.key)
+        const expanded = branch && (outlineDisclosure.get(item.key) ?? true)
+        const direct = outline.sketchSelection?.has(item.key)
+        const icon = item.kind === 'text' ? 'textLayer' : item.kind === 'frame' ? 'frame' : branch || item.kind === 'section' ? 'section' : item.kind === 'line' || item.kind === 'arrow' ? 'vectorLayer' : 'selectColorLayer'
+        const row = addLayerRow(rowContext, { node: item.key, container, level, parent, label: item.label, icon, direct, branch,
+          expanded, outlineKind: item.kind,
+          onSelect: event => onOpenOutline(item.key, { extend: event?.shiftKey }),
+          onRename: item.rename ? () => renameSketch(row) : undefined,
+          onToggle() { outlineDisclosure.set(item.key, !expanded); paint() },
+        })
+        if (sketchChanged && item.key === selectedSketch) labelToReveal = row.text
+        if (expanded) appendSketches(item.children, row.group, level + 1, row)
+      }
+    }
+    appendSketches(outline?.sketchItems, tree, 1, null)
     hover.setRows(rows)
     function syncCollapse() {
       collapse.disabled = !rows.some(row => row.branch)
@@ -402,6 +473,7 @@ export function createWorkspaceLayers({ getDocument, selectNode, componentFor, g
   }
 
   function render(container, header) {
+    if (container !== mount) renameEditor?.blur()
     if (header && collapse.parentNode !== header) header.append(collapse, flowNavigation.headerButton)
     const doc = getDocument()
     const resume = container && !mount

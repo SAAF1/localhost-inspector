@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { watch } from 'node:fs'
+import { sketchStore } from './sketch-store.mjs'
 import { queueVariantCapture } from './variant-capture-queue.mjs'
 import { createServer } from 'node:http'
 import { readFile, realpath } from 'node:fs/promises'
@@ -44,6 +45,8 @@ const mergeSavedFrames = durableCanvas && savedPreviewFrames(mapRoot, id => {
 const editor = durableCanvas && comparison?.role !== 'proposal' && (await canvasHelper(mapRoot, appRoot, 'http://127.0.0.1:' + port, process.env.INSPECTOR_CANVAS_HELPER_STATE) || variantJournal(mapRoot, 'original', {
   seed: 'inspector-state.json', catalogs: variantCatalogs(mapRoot, { canvas: mapRoot, sourceRoot: appRoot }),
 }))
+
+const sketches = editor && sketchStore(mapRoot)
 
 async function comparisonForOriginal(origin) {
   try {
@@ -138,6 +141,7 @@ async function serve(request, response) {
   }
   const url = new URL(request.url, origin)
   const path = decodeURIComponent(url.pathname)
+  if (sketches && path === flowPath + 'sketches.json') return sketches(request, response, origin)
   if (editor && path === flowPath + 'workspace-inspector') return handleVariantInspector(request, response, new URL(origin), editor)
   if (request.method !== 'GET') { response.writeHead(404).end(); return }
   let data

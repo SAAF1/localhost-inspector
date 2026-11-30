@@ -195,14 +195,15 @@ export function connectCanvasBackground(dock, viewport) {
     const stored = JSON.parse(localStorage.getItem(preferenceKey))
     if (valid(stored)) canvasPaint = paint = stored
   } catch { /* A blocked or invalid preference leaves the default usable. */ }
+  const savedPaint = () => target ? target.readPaint?.() ?? overrides.get(target.key) : canvasPaint
   function apply() {
     dock.dataset.canvasBackground = JSON.stringify(paint)
-    render(target ? overrides.get(target.key) : paint)
+    render(savedPaint())
   }
   apply()
   dock.addEventListener('preview-inspector-canvas-color', event => {
     if (event.target !== dock.firstElementChild) return
-    if (event.detail === null) render(target ? overrides.get(target.key) : paint)
+    if (event.detail === null) render(savedPaint())
     else {
       const preview = { ...paint, color: event.detail }
       if (valid(preview)) render(preview)
@@ -217,6 +218,11 @@ export function connectCanvasBackground(dock, viewport) {
     if (!valid(candidate)) return
     const { color, opacity, visible, variable } = candidate
     paint = { color, opacity, visible, variable }
+    if (target?.savePaint) {
+      target.savePaint(paint)
+      apply()
+      return
+    }
     if (target) overrides.set(target.key, paint)
     else canvasPaint = paint
     apply()
@@ -244,9 +250,16 @@ export function connectCanvasBackground(dock, viewport) {
     if (!target) { delete dock.dataset.surfaceGeometry; return }
     const style = getComputedStyle(target.element)
     const bounds = target.bounds
-    const geometry = { width: bounds ? bounds.right - bounds.left : target.element.offsetWidth,
+    const record = target.getGeometry?.()
+    const geometry = target.kind === 'Text' ? { fontSize: record.fontSize, fontWeight: record.fontWeight, typography: record.typography } : record
+      ? { width: record.width, height: record.height, radius: record.radius, stroke: record.stroke, weight: record.weight }
+      : { width: bounds ? bounds.right - bounds.left : target.element.offsetWidth,
       height: bounds ? bounds.bottom - bounds.top : target.element.offsetHeight,
       radius: parseFloat(style.borderTopLeftRadius), stroke: style.borderTopColor, weight: parseFloat(style.borderTopWidth) }
+    if (record?.name) geometry.name = record.name
+    if (record?.sketch) geometry.sketch = record.sketch
+    if (record?.kind === 'stack') Object.assign(geometry, { axis: record.axis, align: record.align,
+      gap: record.gap, padding: record.padding })
     const encoded = JSON.stringify(geometry)
     if (dock.dataset.surfaceGeometry !== encoded) dock.dataset.surfaceGeometry = encoded
   }
@@ -262,8 +275,14 @@ export function connectCanvasBackground(dock, viewport) {
   }
   dock.addEventListener('set-inspector-surface-geometry', event => {
     if (!target || event.target !== dock.firstElementChild) return
-    const request = JSON.parse(event.detail)
-    if (request.key !== target.key) return
+    let request
+    try { request = JSON.parse(event.detail) } catch { return }
+    if (request?.key !== target.key || !request.changes || typeof request.changes !== 'object') return
+    if (target.saveGeometry) {
+      target.saveGeometry(request.changes)
+      syncGeometry()
+      return
+    }
     const values = { ...target.savedGeometry, ...request.changes }
     updateGeometry(target, request.changes)
     target.savedGeometry = values
@@ -273,12 +292,12 @@ export function connectCanvasBackground(dock, viewport) {
   const observer = new ResizeObserver(syncGeometry)
   function select(surface) {
     if (target?.key === surface?.key) return
-    render(target ? overrides.get(target.key) : canvasPaint)
+    render(savedPaint())
     observer.disconnect()
     target = surface
     if (surface) observer.observe(surface.element)
     syncGeometry()
-    paint = surface ? overrides.get(surface.key) ?? { ...defaults, color: surface.color() } : canvasPaint
+    paint = savedPaint() ?? { ...defaults, color: surface.color() }
     dock.dataset.canvasPaintKind = surface?.kind ?? 'Canvas'
     dock.dataset.canvasPaintTarget = surface?.key ?? ''
     apply()
@@ -293,5 +312,5 @@ export function connectCanvasBackground(dock, viewport) {
     } catch { /* Storage can be unavailable. */ }
     return keys
   }
-  return { restore, select, savedSurfaceKeys }
+  return { restore, select, savedSurfaceKeys, refreshGeometry: syncGeometry }
 }

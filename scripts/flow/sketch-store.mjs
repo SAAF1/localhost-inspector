@@ -1,0 +1,135 @@
+import { randomUUID } from 'node:crypto'
+import { readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+
+const maxBytes = 2 * 1024 * 1024
+const number = (value, min, max) => Number.isFinite(value) && value >= min && value <= max
+const color = value => typeof value === 'string' && value.length <= 100 &&
+  /^(#[\da-f]+|(?:rgba?|hsla?|hwb|oklch|oklab|lab|lch|color)\([a-z\d.,% /+-]+\))$/i.test(value)
+
+const stackPadding = value => number(value, 0, 1000) || Boolean(value && Object.keys(value).length === 4 &&
+  ['top', 'right', 'bottom', 'left'].every(side => number(value[side], 0, 1000)))
+const styleName = name => typeof name === 'string' && /^--[a-zA-Z_][a-zA-Z0-9_-]{0,78}$/.test(name)
+const length = value => typeof value === 'string' && (value === 'normal' || /^-?\d+(?:\.\d+)?px$/.test(value) && Math.abs(parseFloat(value)) <= 2000)
+function typography(style) {
+  return style && Object.keys(style).length === (style.name === undefined ? 3 : 4) &&
+    (style.name === undefined || styleName(style.name)) && typeof style.family === 'string' &&
+    style.family.length > 0 && style.family.length <= 512 && !/[{};\\\r\n]/.test(style.family) &&
+    length(style.lineHeight) && length(style.letterSpacing)
+}
+
+function validate(document) {
+  const { version, revision, objects } = document ?? {}
+  if (version !== 1 || !Number.isSafeInteger(revision) || revision < 0 || !Array.isArray(objects) || objects.length > 5000)
+    return false
+  const ids = new Set()
+  const validObjects = objects.every(object => {
+    const { id, kind, x, y, paint } = object ?? {}
+    if (typeof id !== 'string' || !/^[\da-f-]{36}$/.test(id) || ids.has(id) ||
+        !number(x, -1e9, 1e9) || !number(y, -1e9, 1e9) ||
+        !color(paint?.color) || !number(paint.opacity, 0, 100) || typeof paint.visible !== 'boolean' ||
+        Object.keys(paint).length !== (paint.variable === undefined ? 3 : 4) ||
+        (paint.variable !== undefined && !styleName(paint.variable))) return false
+    ids.add(id)
+    if (Object.hasOwn(object, 'name') &&
+        (!['frame', 'section', 'stack'].includes(kind) || typeof object.name !== 'string' ||
+        !object.name.trim() || object.name.length > 120 || /[\r\n]/.test(object.name))) return false
+    const keys = Object.keys(object).length - Number(Object.hasOwn(object, 'name'))
+    if (kind === 'text') {
+      const wide = Object.hasOwn(object, 'width')
+      const tall = Object.hasOwn(object, 'height')
+      return keys === 8 + Number(wide) + Number(tall) + Number(object.typography !== undefined) &&
+        (!wide || number(object.width, 1, 8192)) && (!tall || wide && number(object.height, 1, 8192)) &&
+        typeof object.text === 'string' && object.text.length <= 8000 &&
+        number(object.fontSize, 1, 2000) && number(object.fontWeight, 1, 1000) && (object.typography === undefined || typography(object.typography))
+    }
+    if (kind === 'stack') return keys === 10 && ['row', 'column', 'row-reverse', 'column-reverse'].includes(object.axis) &&
+      ['start', 'center', 'end'].includes(object.align) && number(object.gap, 0, 1000) &&
+      stackPadding(object.padding) && Array.isArray(object.children) && object.children.length > 0
+    if (!number(object.weight, 0, 8192)) return false
+    if (kind === 'line' || kind === 'arrow') {
+      return keys === 8 && number(object.dx, -8192, 8192) && number(object.dy, -8192, 8192) &&
+        (object.dx !== 0 || object.dy !== 0)
+    }
+    if (!number(object.width, 1, 8192) || !number(object.height, 1, 8192) || !color(object.stroke)) return false
+    if (kind === 'rectangle') return keys === 10 && number(object.radius, 0, 8192)
+    return keys === 9 && (kind === 'ellipse' || kind === 'frame' || kind === 'section')
+  })
+  if (!validObjects) return false
+  const byId = new Map(objects.map(object => [object.id, object]))
+  const grouped = new Set()
+  return objects.every(object => object.kind !== 'stack' || object.children.every(id => {
+    const child = byId.get(id)
+    if (!child || grouped.has(id) || ['stack', 'section', 'frame'].includes(child.kind)) return false
+    grouped.add(id)
+    return true
+  }))
+}
+
+export function sketchStore(directory) {
+  const file = join(directory, 'sketches.json')
+  let queue = Promise.resolve()
+
+  async function read() {
+    const raw = await readFile(file, 'utf8').catch(error => {
+      if (error.code === 'ENOENT') return null
+      throw error
+    })
+    if (raw === null) return { version: 1, revision: 0, objects: [] }
+    const document = JSON.parse(raw)
+    if (!validate(document)) throw Error('Invalid saved sketch document')
+    return document
+  }
+
+  async function save(document) {
+    if (document.revision !== (await read()).revision) return null
+    const next = { version: 1, revision: document.revision + 1, objects: document.objects }
+    const temporary = file + '.' + randomUUID()
+    try {
+      await writeFile(temporary, JSON.stringify(next, null, 2) + '\n', { flag: 'wx', mode: 0o600 })
+      await rename(temporary, file)
+      return { revision: next.revision }
+    } finally { await rm(temporary, { force: true }) }
+  }
+
+  return async (request, response, origin) => {
+    function reply(status, body) {
+      response.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store',
+        'x-content-type-options': 'nosniff' })
+      response.end(JSON.stringify(body))
+    }
+    if (request.method === 'GET') {
+      try { reply(200, await read()) }
+      catch { reply(500, { error: 'Could not read the saved sketch.' }) }
+      return
+    }
+    if (request.method !== 'PUT' || request.headers.origin !== origin ||
+        request.headers['content-type']?.split(';')[0].trim() !== 'application/json') {
+      reply(403, { error: 'Expected a same-origin sketch request.' })
+      return
+    }
+    const chunks = []
+    let bytes = 0
+    for await (const chunk of request) {
+      bytes += chunk.length
+      if (bytes > maxBytes) {
+        reply(413, { error: 'This sketch is too large to save.' })
+        return
+      }
+      chunks.push(chunk)
+    }
+    let document
+    try { document = JSON.parse(Buffer.concat(chunks).toString('utf8')) } catch { /* Invalid JSON. */ }
+    if (!validate(document)) {
+      reply(400, { error: 'The sketch contains unsupported values.' })
+      return
+    }
+    const pending = queue.then(() => save(document))
+    queue = pending.catch(() => {})
+    try {
+      const saved = await pending
+      if (saved) reply(200, saved)
+      else reply(409, { error: 'The sketch changed in another tab. This tab still has your unsaved changes.' })
+    } catch { reply(500, { error: 'Could not save the sketch.' }) }
+  }
+}

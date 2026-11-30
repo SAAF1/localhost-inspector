@@ -1,2 +1,5 @@
 variants/*/preview/
 *.sqlite*
+variant-previews/
+variant-previews.json
+/sketches.json

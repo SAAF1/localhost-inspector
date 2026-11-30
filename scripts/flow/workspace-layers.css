@@ -110,6 +110,12 @@
   text-overflow: ellipsis;
 }
 
+.workspace-layer-name-editor {
+  flex: 1; min-width: 0; box-sizing: border-box; height: var(--li-field-height);
+  padding: 0 4px; border: 1px solid var(--li-active); border-radius: 3px;
+  outline: none; background: var(--li-surface); color: var(--li-text); font: inherit;
+}
+
 .workspace-layer-empty {
   margin: 0;
   color: var(--li-muted);

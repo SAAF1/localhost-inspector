@@ -30,7 +30,7 @@ export function updateLayerSelection(row, direct) {
 }
 
 export function addLayerRow({ ui, rows, focus, onFocus }, { node, container, level, parent, label, icon, component, direct,
-  branch, expanded, eye, hidden, title, onSelect, onToggle, outlineKind }) {
+  branch, expanded, eye, hidden, title, onSelect, onToggle, onRename, outlineKind }) {
   const item = ui.element('div', 'workspace-layer-item')
   item.setAttribute('role', 'treeitem')
   item.setAttribute('aria-level', String(level))
@@ -62,11 +62,12 @@ export function addLayerRow({ ui, rows, focus, onFocus }, { node, container, lev
   rows.push(record)
   line.addEventListener('pointerdown', () => { item.dataset.pointerFocus = '' })
   line.addEventListener('click', event => {
-    if (eye?.contains(event.target)) return
+    if (eye?.contains(event.target) || event.target.matches('input')) return
     if (event.detail > 0) item.dataset.pointerFocus = ''
     focus(record)
     if (branch && caret.contains(event.target)) onToggle()
-    else onSelect()
+    else if (event.detail === 2 && onRename) onRename()
+    else onSelect(event)
   })
   item.addEventListener('keydown', event => {
     if (event.target !== item || event.altKey || event.ctrlKey || event.metaKey) return
@@ -85,8 +86,12 @@ export function addLayerRow({ ui, rows, focus, onFocus }, { node, container, lev
         if (record.expanded) onToggle()
         else focus(parent)
         break
+      case 'F2':
+        if (!onRename) return
+        onRename()
+        break
       case 'Enter':
-      case ' ': onSelect(); break
+      case ' ': onSelect(event); break
       default: return
     }
     event.preventDefault()
