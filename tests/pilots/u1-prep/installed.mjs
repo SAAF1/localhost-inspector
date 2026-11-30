@@ -95,11 +95,12 @@ async function browserIdentity(requested) {
   }
 }
 
-async function dataReceipt(target, count) {
+async function dataReceipt(target, count, expectedTables) {
   let view
   await waitFor(async () => {
     view = await observeDrawdb(target)
-    return view.indexedDB.templates?.length === 6 && view.indexedDB.diagrams.length === count
+    return view.indexedDB.templates?.length === 6 && view.indexedDB.diagrams.length === count &&
+      (expectedTables === undefined || view.indexedDB.diagrams[0]?.tables.length === expectedTables)
   }, 'DrawDB did not reach expected data checkpoint')
   const { indexedDB, ...environment } = view
   return {
@@ -164,10 +165,9 @@ try {
     const browser = await browserIdentity(profile)
     let page = context.pages()[0]
     activePage = page
-    await page.goto(origin + drawdb.route)
+    await page.goto(i === 2 ? sentinel.url : origin + drawdb.route)
     if (i < 2) await editorReady(page)
-    else await page.waitForURL('**/editor/diagrams/' + sentinel.state.diagramIds[0])
-    const before = await dataReceipt(page, i === 2 ? 1 : 0)
+    const before = await dataReceipt(page, i === 2 ? 1 : 0, i === 2 ? 8 : undefined)
     assert.equal(new URL(before.url).pathname.startsWith(drawdb.route), true)
     assert.equal(before.controlledServiceWorker, false)
     if (i === 0) {
@@ -180,7 +180,8 @@ try {
       const bank = await bankDiagram(page, waitFor)
       page = bank.page
       activePage = page
-      sentinel = await dataReceipt(page, 1)
+      sentinel = await dataReceipt(page, 1, 8)
+      assert.equal(sentinel.url, bank.receipt.savedUrl)
       assert.deepEqual(sentinel.state.diagramTableCounts, [8])
       record('ordinary profile A forked Bank schema, added a table and saved through the app', { browser, state: sentinel.state, ...bank.receipt })
       await photograph(page, '05-ordinary-bank-saved')
