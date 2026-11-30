@@ -118,10 +118,11 @@ export function createRegistration({ theme }) {
         },
         TemplateThumbnail: {
           label: "Template thumbnail",
+          inline: true,
           fields: { zoom: { type: "number", min: 0.1, max: 0.5, step: 0.05, label: "Thumbnail zoom" } },
           defaultProps: { zoom: 0.3 },
-          render: ({ id, zoom }) => (
-            <section aria-label={template.title + " thumbnail"} className="w-full">
+          render: ({ id, zoom, puck }) => (
+            <section ref={puck.dragRef} aria-label={template.title + " thumbnail"} className="w-full">
               <h2>{template.title}</h2>
               <div className="h-48">
                 <Thumbnail diagram={template} i={id} zoom={zoom} theme={theme} />

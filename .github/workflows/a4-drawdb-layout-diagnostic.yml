@@ -1,0 +1,49 @@
+name: A4 DrawDB public layout diagnostic
+on:
+  push:
+    branches: [experiment/preview-frameworks-20261130-r01/a4-layout-diagnostic]
+permissions:
+  contents: read
+concurrency:
+  group: a4-drawdb-layout-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  public-layout-diagnostic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.22.3
+      - name: Pinned inputs and ordinary build
+        run: |
+          set -euo pipefail
+          git diff --exit-code 4651a3421ed9a435e2fde32fa18bc061ff5e9749 HEAD -- experiments/a4-puck-native
+          git clone https://github.com/drawdb-io/drawdb.git "$RUNNER_TEMP/a4-u1"
+          git -C "$RUNNER_TEMP/a4-u1" checkout --detach 0d963ec24f550eb86d0947f8d4a6f1443267b057
+          (
+            cd "$RUNNER_TEMP/a4-u1"
+            HUSKY=0 npm ci --no-audit --no-fund
+            npm run build
+          )
+          npm ci --prefix experiments/a4-puck-native --no-audit --no-fund
+          npm install --prefix "$RUNNER_TEMP/a4-observer" --no-package-lock --no-audit --no-fund playwright@1.62.1
+          curl -fSsL --retry 2 --max-time 120 https://storage.googleapis.com/chrome-for-testing-public/158.0.8127.18/linux64/chrome-linux64.zip -o "$RUNNER_TEMP/a4-chrome.zip"
+          unzip -q "$RUNNER_TEMP/a4-chrome.zip" -d "$RUNNER_TEMP/a4-browser"
+      - name: Measure frozen and inline registrations
+        env:
+          A4_CHROME: ${{ runner.temp }}/a4-browser/chrome-linux64/chrome
+          A4_PLAYWRIGHT: ${{ runner.temp }}/a4-observer/node_modules/playwright/index.mjs
+        run: bash experiments/a4-drawdb-layout/diagnose.sh "$RUNNER_TEMP/a4-u1" "$RUNNER_TEMP/a4-evidence"
+      - name: Upload public evidence
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: a4-drawdb-layout-diagnostic
+          path: ${{ runner.temp }}/a4-evidence
+          if-no-files-found: ignore
+          retention-days: 30
