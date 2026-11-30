@@ -12,31 +12,21 @@
       "owner_claim_id": "b9a53e7c-1c98-44eb-a5ae-55d9c1097deb",
       "claim_parent_commit": null,
       "claimed_at": "2026-11-30T10:49:14Z",
-      "last_checkpoint_at": "2026-11-30T12:15:47.662Z",
+      "last_checkpoint_at": "2026-11-30T12:22:31.420Z",
       "owner_released_at": null,
       "release_reason": null,
       "campaign_started_at": "2026-11-30T10:46:00Z",
       "elapsed_deadline": "2026-11-30T22:46:00Z",
-      "latest_checkpoint_url": "https://drive.google.com/file/d/1AYCOmzS_ziN9I2q2YcYToTu5AFYKAH9f/view",
+      "latest_checkpoint_url": "https://drive.google.com/file/d/1DfYhZ1Hl2UjtlcpcgU0tRipcNGODak6r/view",
       "candidate_manifest_url": "https://drive.google.com/file/d/1NF5tRoPvwDS2aJHOnq9rmGswAYankY-W/view",
-      "aggregate_minutes_spent": 593,
-      "qa_minutes_spent": 152,
+      "aggregate_minutes_spent": 626,
+      "qa_minutes_spent": 172,
       "outstanding_assignment_reservations": [
-        {
-          "owner": "qa_css_arms",
-          "pool": "QA",
-          "allocated_minutes": 55,
-          "minutes": 37,
-          "stop": "21 minimum per arm and private prospective supplemental witness/critical integrity within reservation",
-          "routing": "gpt-6.2-sol/high",
-          "history": "none",
-          "status": "assigned"
-        },
         {
           "owner": "qa_a5",
           "pool": "QA",
           "allocated_minutes": 40,
-          "minutes": 26,
+          "minutes": 19,
           "stop": "21 minimum; exact live-set D08, separate domain failure and R02",
           "routing": "gpt-6.2-sol/high",
           "history": "none",
@@ -46,7 +36,7 @@
           "owner": "qa_puck_recovery",
           "pool": "QA",
           "allocated_minutes": 28,
-          "minutes": 23,
+          "minutes": 17,
           "stop": "known failure plus presealed untouched follow-up, at 15m checkpoint, 28m maximum",
           "routing": "gpt-6.2-sol/high",
           "history": "none",
@@ -56,31 +46,21 @@
           "owner": "a4_layout_diagnostic",
           "pool": "A4 remaining",
           "allocated_minutes": 12,
-          "minutes": 10,
+          "minutes": 4,
           "stop": "public registration fidelity mechanism, distinct candidate and no promotion credit",
           "routing": "gpt-6.2-sol/high",
           "history": "original public-only prep role, no private cases",
-          "status": "assigned"
-        },
-        {
-          "owner": "a5_u1_keep",
-          "pool": "QA-source",
-          "allocated_minutes": 5,
-          "minutes": 4,
-          "stop": "one unassisted product source turn, five-minute horizon",
-          "routing": "gpt-6.2-sol/high",
-          "history": "none",
           "status": "assigned"
         }
       ],
       "live_worker_or_job_ids": [
         "work-master",
-        "qa_css_arms",
         "qa_a5",
         "qa_puck_recovery",
         "a4_layout_diagnostic",
-        "a5_u1_keep",
-        "A5-live-original-set source pipeline"
+        "A5 companion 141842729579",
+        "A4 layout 46417781552",
+        "A4 recovery 46416673914 plus observer rerun"
       ],
       "process_ledger_url": "https://drive.google.com/file/d/1phgzqpGWRp9eF2SsAzr2HmcSo4pOiN55/view",
       "closed_reason": null,
@@ -114,7 +94,10 @@
         "https://drive.google.com/file/d/1AYCOmzS_ziN9I2q2YcYToTu5AFYKAH9f/view",
         "https://drive.google.com/file/d/1ux-9GRdvryn7d5A1Bl424iralF5Ww5wI/view",
         "https://drive.google.com/file/d/1JBMYBEjnjhkUzN2i8Tj1SlltbIh9U0Y_/view",
-        "https://drive.google.com/file/d/1c5OBvw6Aq9b0y_3Tdqrwggz1yf0dZJna/view"
+        "https://drive.google.com/file/d/1c5OBvw6Aq9b0y_3Tdqrwggz1yf0dZJna/view",
+        "https://drive.google.com/file/d/1DfYhZ1Hl2UjtlcpcgU0tRipcNGODak6r/view",
+        "https://drive.google.com/file/d/12LchxL6L5lnQPB8c3_44XX_uxdkx0-P3/view",
+        "https://drive.google.com/file/d/17dmavZAD8QepDxHxnEGo-sSzQ0OvLn7P/view"
       ],
       "completed_ci": [
         {
@@ -128,9 +111,9 @@
         "https://github.com/SAAF1/localhost-inspector/actions/runs/46406978080"
       ],
       "accounting": {
-        "at": "2026-11-30T12:15:47.662Z",
+        "at": "2026-11-30T12:22:31.420Z",
         "method": "Conservative wall-clock assignment bounds charge tool waits once. Provider billing unavailable. Role worker time is within its allocation. The closeout retains the higher previous charge when a worker's narrower reported wall interval excludes initial reservation. Lead began independent B1 witnessed scoring after frozen separate preparation.",
-        "lead_minutes": 90,
+        "lead_minutes": 97,
         "closed": {
           "QA-reservations": 22,
           "common-regressions": 21,
@@ -156,14 +139,14 @@
           "qa_control_native_gate": 41,
           "plaincss_preparation": 22,
           "a4_public_recovery": 8,
-          "a5_u1_generation": 2
+          "a5_u1_generation": 2,
+          "qa_css_arms": 23,
+          "a5_u1_keep": 3
         },
         "active_charged_minutes": {
-          "qa_css_arms": 18,
-          "qa_a5": 14,
-          "qa_puck_recovery": 5,
-          "a4_layout_diagnostic": 2,
-          "a5_u1_keep": 1
+          "qa_a5": 21,
+          "qa_puck_recovery": 11,
+          "a4_layout_diagnostic": 8
         },
         "start_bounds_utc": {
           "pilot-observer": "10:52:02",
@@ -313,6 +296,14 @@
         {
           "owner": "a5_u1_generation",
           "charged_minutes": 2
+        },
+        {
+          "owner": "qa_css_arms",
+          "charged_minutes": 23
+        },
+        {
+          "owner": "a5_u1_keep",
+          "charged_minutes": 3
         }
       ],
       "b1_sha": "24cd8ffa3434f2733db1629f1fa6ac0d8ea9770c",
@@ -357,7 +348,7 @@
       "preparation_control_url": "https://drive.google.com/file/d/1Nk5tFqAZHR5SMpTjPM0un4qpYPeWmJjf/view",
       "installed_observer_url": "https://drive.google.com/file/d/1Tu0N147bwZJXd3q2VshOFLYgS023Zvto/view",
       "u1_screen": {
-        "B1": "Independent real D01 UI: 10/14 only affected selected; five peers remained 6, protected card and native fork worked; 46410943846. New live trial retained original V2 through independent clean source worker and ordinary source rendering of six at 14, protected custom/thumbnail 6 and actual fork; fresher V2 completed, predecessor V1 still pending; 46412067061. Secondary rows and post-accept behavior outstanding."
+        "B1": "Closed, 8 stage rows. D01 only one of six in preview; clean source all six. D08 separated stores but lost live projection on return; full U1 report linked."
       },
       "a2_public_url": "https://drive.google.com/file/d/1Vo2P2nyzJiwWocxX8LkeE2orB6R13Jjw/view",
       "a3_outcome_url": "https://drive.google.com/file/d/1Qqqrqy8e2aATrXbjA-O9PqbIsd7bjhZF/view",
@@ -367,10 +358,11 @@
           "status": "public tests; installed same-origin iframe achieved; unfrozen",
           "engine": "c592bcde74b0451d209e600112b1a1c98d6dc42d",
           "public_repair": "8e2fb82876428db12dc0ac0448912c11d14eb74c +13/-1 extension/cdp-css.js from public transport detach only; matched repeat pending",
-          "phase": "separate U1 preparation",
+          "phase": "frozen independent U1 closed; 0/8 complete; known Tasker tested and independent same-use replay",
           "final_engine": "8e2fb82876428db12dc0ac0448912c11d14eb74c",
           "report": "https://drive.google.com/file/d/1K5kKQRKpm1irTmncDFNfUZDWt_zqIeiV/view",
-          "prep": "https://drive.google.com/file/d/13zJdbZdX_N9EReOD93HUhYFmljYoykFA/view"
+          "prep": "https://drive.google.com/file/d/13zJdbZdX_N9EReOD93HUhYFmljYoykFA/view",
+          "independent": "https://drive.google.com/file/d/1DfYhZ1Hl2UjtlcpcgU0tRipcNGODak6r/view"
         },
         "A2": {
           "engine": "baa0d1b69abc9fda2f413566e231b5dda78cd9e0",
@@ -383,7 +375,7 @@
           "engine": "6a2711506d7eeaa72204e71b3e5505e87c1584bf",
           "report": "https://drive.google.com/file/d/1Qqqrqy8e2aATrXbjA-O9PqbIsd7bjhZF/view",
           "phase": "independently verified onboarding blocker; all eight rows not reached",
-          "independent": "https://drive.google.com/file/d/1g54KKYxqRYiLJPcQd0qKLTzz4Q8uVRtk/view"
+          "independent": "https://drive.google.com/file/d/1DUZI9lLZxgOLo-U5joOLCCV21_U75eWu/view"
         },
         "A4": {
           "engine": "4651a3421ed9a435e2fde32fa18bc061ff5e9749",
@@ -402,10 +394,11 @@
         },
         "A6": {
           "public": "https://github.com/SAAF1/localhost-inspector/actions/runs/46409080726",
-          "phase": "separate U1 preparation",
+          "phase": "frozen independent U1 closed; 0/8 complete; known Tasker tested and independent same-use replay",
           "engine": "231309452cd738bc2f46451d54e13272ec0d7430",
           "report": "https://drive.google.com/file/d/1phgzqpGWRp9eF2SsAzr2HmcSo4pOiN55/view",
-          "prep": "https://drive.google.com/file/d/1ux-9GRdvryn7d5A1Bl424iralF5Ww5wI/view"
+          "prep": "https://drive.google.com/file/d/1ux-9GRdvryn7d5A1Bl424iralF5Ww5wI/view",
+          "independent": "https://drive.google.com/file/d/12LchxL6L5lnQPB8c3_44XX_uxdkx0-P3/view"
         }
       },
       "a4_public_url": "https://drive.google.com/file/d/1IXKZQ7OJS6gMsULYx-7qUI8YGuUIchFv/view",
@@ -446,7 +439,10 @@
       "B1_QA_url": "https://drive.google.com/file/d/1AYCOmzS_ziN9I2q2YcYToTu5AFYKAH9f/view",
       "A6_prep_url": "https://drive.google.com/file/d/1ux-9GRdvryn7d5A1Bl424iralF5Ww5wI/view",
       "A6_prep_closeout_url": "https://drive.google.com/file/d/1JBMYBEjnjhkUzN2i8Tj1SlltbIh9U0Y_/view",
-      "A4_public_recovery_url": "https://drive.google.com/file/d/1c5OBvw6Aq9b0y_3Tdqrwggz1yf0dZJna/view"
+      "A4_public_recovery_url": "https://drive.google.com/file/d/1c5OBvw6Aq9b0y_3Tdqrwggz1yf0dZJna/view",
+      "A1_QA_url": "https://drive.google.com/file/d/1DfYhZ1Hl2UjtlcpcgU0tRipcNGODak6r/view",
+      "A6_QA_url": "https://drive.google.com/file/d/12LchxL6L5lnQPB8c3_44XX_uxdkx0-P3/view",
+      "stage_appendix_url": "https://drive.google.com/file/d/17dmavZAD8QepDxHxnEGo-sSzQ0OvLn7P/view"
     }
   ]
 }
