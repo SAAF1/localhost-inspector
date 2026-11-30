@@ -1,0 +1,73 @@
+name: A4 JSON Crack public preparation
+on:
+  push:
+    branches: [experiment/preview-frameworks-20261130-r01/p4-puck-u2-prep]
+permissions:
+  contents: read
+concurrency:
+  group: p4-puck-u2-prep-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  public-setup-smoke:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.22.3
+      - name: Pin the inputs and build the ordinary application
+        run: |
+          set -euo pipefail
+          evidence="$RUNNER_TEMP/p4-puck-evidence"
+          subject="$RUNNER_TEMP/p4-jsoncrack"
+          mkdir -p "$RUNNER_TEMP/p4-corepack" "$evidence"
+          echo "$RUNNER_TEMP/p4-corepack" >> "$GITHUB_PATH"
+          export PATH="$RUNNER_TEMP/p4-corepack:$PATH"
+          corepack enable --install-directory "$RUNNER_TEMP/p4-corepack"
+          git diff --exit-code c97b04a6bf1e918f4a0353081eb98311d436188e HEAD -- experiments/a4-puck-native
+          git clone --depth=1 --no-tags https://github.com/AykutSarac/jsoncrack.com.git "$subject"
+          git -C "$subject" checkout --detach c30e379df2c35af5f7d6e81476acf329d3980598
+          git -C "$subject" diff --exit-code
+          test -z "$(git -C "$subject" status --porcelain)"
+          (
+            cd "$subject"
+            test "$(pnpm --version)" = 10.20.0
+            echo 'af5871f7a2e77bfd5128fbe58fb86b418f792027ffdc1e1392549756caff7935  pnpm-lock.yaml' | sha256sum --check
+            pnpm --filter www... install --frozen-lockfile
+            pnpm build:www --env-mode=loose
+          ) 2>&1 | tee "$evidence/ordinary-build.log"
+          git -C "$subject" diff --binary >"$evidence/ordinary-build-source-output.patch"
+          if [[ -n $(git -C "$subject" status --porcelain) ]]; then
+            test "$(git -C "$subject" status --porcelain)" = " M apps/www/next-env.d.ts"
+            sha256sum "$subject/apps/www/next-env.d.ts" >"$evidence/ordinary-build-next-env.sha256"
+            git -C "$subject" restore -- apps/www/next-env.d.ts
+          fi
+          test -z "$(git -C "$subject" status --porcelain)"
+      - name: Install pinned public observer and native host
+        run: |
+          set -euo pipefail
+          npm ci --prefix experiments/a4-puck-native --no-audit --no-fund
+          npm install --prefix "$RUNNER_TEMP/p4-puck-observer" --no-package-lock --no-audit --no-fund playwright@1.62.1
+          curl -fSsL --retry 2 --max-time 120 https://storage.googleapis.com/chrome-for-testing-public/158.0.8127.18/linux64/chrome-linux64.zip -o "$RUNNER_TEMP/p4-puck-chrome.zip"
+          unzip -q "$RUNNER_TEMP/p4-puck-chrome.zip" -d "$RUNNER_TEMP/p4-puck-browser"
+      - name: Compare ordinary app, native editor, and cold native renderer
+        env:
+          A4_CHROME: ${{ runner.temp }}/p4-puck-browser/chrome-linux64/chrome
+          A4_PLAYWRIGHT: ${{ runner.temp }}/p4-puck-observer/node_modules/playwright/index.mjs
+        run: |
+          bash experiments/a4-jsoncrack-preparation/smoke.sh "$RUNNER_TEMP/p4-jsoncrack" "$RUNNER_TEMP/p4-puck-evidence"
+      - name: Freeze review-only application adoption diff
+        run: |
+          bash experiments/a4-jsoncrack-preparation/adoption.sh "$RUNNER_TEMP/p4-jsoncrack" "$RUNNER_TEMP/p4-puck-evidence"
+      - name: Retain public evidence
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p4-puck-jsoncrack-public-preparation
+          path: ${{ runner.temp }}/p4-puck-evidence
+          if-no-files-found: ignore
+          retention-days: 30
