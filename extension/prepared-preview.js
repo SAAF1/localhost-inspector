@@ -325,7 +325,7 @@
               c.styles = c.styles.filter(p => p !== field)
               continue
             }
-            if (!part || (c.cssReady?.[field] && !part.depth)) continue
+              if (!part || (c.cssReady?.[field] && !part.depth && !retune.supports({ prepared: { ...c, part } }))) continue
             c.parts[field] = part
             if (!c.styles.includes(field)) c.styles.push(field)
           }
@@ -352,7 +352,9 @@
       const { part, revision } = edit.prepared
       const members = membersOf(revision)
       if (!members.length && !provisional.has(edit.id)) continue
-      if (!members.length || stale(edit) || part.cascade !== cascadeReceipt(edit.property) ||
+      const otherConsumer = [...document.querySelectorAll(part.selector)].some(node =>
+        !members.includes(node) && declaration(node,edit.property)?.id === part.id)
+      if (!members.length || otherConsumer || stale(edit) || part.cascade !== cascadeReceipt(edit.property) ||
           !members.every(node => samePart(contract(node)?.parts?.[edit.property], part) && retune.ownerMatches(edit, node))) {
         unavailable.add(part.id + ':' + revision)
         if (provisional.has(edit.id)) throw Error('The class stylesheet owner changed or cannot be verified. No change was saved.')

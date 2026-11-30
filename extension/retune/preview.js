@@ -58,8 +58,11 @@
         return expected?.value !== rule.value || css?.style?.getPropertyValue(rule.property).trim() !== rule.value ||
           css.style.getPropertyPriority(rule.property) !== 'important'
       })) throw Error('Retune did not install the requested stylesheet rule.')
-      if (next.size) engine.attach()
-      else engine.detach()
+      if (!next.size) engine.detach()
+      else if (!document.adoptedStyleSheets.includes(sheet)) {
+        engine.detach()
+        engine.attach()
+      }
       active = next
       return true
     } catch (error) {

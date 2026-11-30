@@ -92,8 +92,29 @@ async function enter(session, pixels) {
   return startTime
 }
 
-const donorRules = view => view.locator('html').evaluate(() => document.adoptedStyleSheets.flatMap(sheet =>
-  Array.from(sheet.cssRules, rule => rule.cssText)).filter(css => css.includes('--li-render-') && css.includes('!important')))
+async function scopeReceipt(session, selector) {
+  return session.worker.evaluate(async ({ pageOrigin, selector }) => {
+    const [tab] = await chrome.tabs.query({ url: pageOrigin + '/__inspector-flow/*' })
+    const results = await chrome.scripting.executeScript({
+      target: { tabId: tab.id, allFrames: true },
+      func: selector => {
+        const target = document.querySelector(selector)
+        const ui = window.LocalhostInspector
+        if (!target || !ui?.retuneDonor) return
+        return {
+          helperContract: ui.preparedPreview.contract(target),
+          donorOwner: ui.retuneDonor.getStyleSources(target).fontSize,
+          styles: document.adoptedStyleSheets.flatMap(sheet => Array.from(sheet.cssRules, rule => rule.cssText))
+            .filter(css => css.includes('--li-render-') && css.includes('!important')),
+          viewport: { width: innerWidth, height: innerHeight, dpr: devicePixelRatio, fonts: document.fonts.status },
+          attached: location.href,
+        }
+      },
+      args: [selector],
+    })
+    return results.find(row => row.result !== undefined)?.result
+  }, { pageOrigin: new URL(session.page.url()).origin, selector })
+}
 const styles = (view, selector) => view.locator(selector).evaluateAll(nodes => nodes.map(node => getComputedStyle(node).fontSize))
 const calendar = '.calendar-monthbar__title'
 const calendarPeers = '.view-title, .calendar-monthbar__meta'
@@ -208,6 +229,7 @@ async function monthTitle(session, candidate, studioDir) {
   await snapshot(session, '09-baseline')
   const scope = await select(session, title(frame))
   assert.match(scope, /font-size/)
+  record('09 scope receipt before edit', await scopeReceipt(session, calendar))
   for (const pixels of [24, 26]) {
     const startTime = await enter(session, pixels)
     await observed(pixels)
@@ -215,7 +237,7 @@ async function monthTitle(session, candidate, studioDir) {
     const operation = await waitFor(() => candidateHandoff(candidate).operations.find(item =>
       item.status === 'pending' && item.changes.some(change => change.property === 'font-size' && change.requested === pixels + 'px')),
       'Calendar edit did not reach durable source handoff: ' + pixels)
-    record('09 shared Calendar save', { actor: await donorRules(frame), requested: pixels + 'px', visibleMs, savedMs: Math.round(performance.now() - startTime),
+    record('09 shared Calendar save', { actor: await scopeReceipt(session, calendar), requested: pixels + 'px', visibleMs, savedMs: Math.round(performance.now() - startTime),
       operation: operation.id, scope: operation.scope, previewScope: operation.previewScope, source: operation.sourceHint ?? null })
   }
   const sameFinal = () => candidateHandoff(candidate).operations.find(item =>
@@ -259,6 +281,7 @@ async function ruleRecovery(session, candidate) {
   const counts = '.calendar-day__count'
   const protectedTargets = '.calendar-day__number, .calendar-monthbar__title'
   const count = frame.locator(counts).first()
+  const donorRules = async () => (await scopeReceipt(session, counts)).styles
   await count.waitFor()
   const baseline = await styles(frame, counts)
   const peers = await styles(frame, protectedTargets)
@@ -272,11 +295,12 @@ async function ruleRecovery(session, candidate) {
     assert.deepEqual(await styles(frame, protectedTargets), peers)
     return operation
   }
-  const baselineSheets = await donorRules(frame)
+  const baselineSheets = await donorRules()
   assert.deepEqual(baselineSheets, [])
   const scope = await select(session, count)
+  record('repeated class owner before edit', await scopeReceipt(session, counts))
   const a = await apply(13)
-  const aRules = await donorRules(frame)
+  const aRules = await donorRules()
   assert.ok(aRules.some(rule => rule.includes('.calendar-day__count') && rule.includes('13px !important')), JSON.stringify(aRules))
   record('retune scoped class cohort', { requested: '13px', scope, owner: a.scope, operation: a.id, cohort: baseline.length,
     before: baseline, after: await styles(frame, counts), peers, rules: aRules, fallbackUsed: false })
@@ -322,16 +346,16 @@ async function ruleRecovery(session, candidate) {
   assert.equal(fault.length, 1)
   assert.equal(fault[0].error, 'SyntaxError')
   assert.equal(fault[0].previous.some(rule => rule.includes('.calendar-day__count')), false)
-  assert.deepEqual(await donorRules(frame), aRules)
+  assert.deepEqual(await donorRules(), aRules)
   assert.deepEqual(await styles(frame, counts), baseline.map(() => '13px'))
   assert.deepEqual(await styles(frame, protectedTargets), peers)
   assert.equal(await search('15px'), undefined)
   assert.equal((await search('13px')).id, a.id)
   record('actual Retune insertRule fault, prior preview restored and replacement unacknowledged', { fault, notice,
-    preFaultState: aRules, postFaultState: await donorRules(frame), priorOperation: a.id, replacementAcknowledged: false })
+    preFaultState: aRules, postFaultState: await donorRules(), priorOperation: a.id, replacementAcknowledged: false })
   await snapshot(session, 'actual-insert-fault')
   const b = await apply(15)
-  record('retry acknowledged and visible', { operation: b.id, rules: await donorRules(frame), values: await styles(frame, counts) })
+  record('retry acknowledged and visible', { operation: b.id, rules: await donorRules(), values: await styles(frame, counts) })
 
   // The normal month action gives fresh calendar records. Then replace the
   // selected node at its exact coordinates to exercise the upstream witness.
@@ -343,24 +367,56 @@ async function ruleRecovery(session, candidate) {
   await count.evaluate(node => node.replaceWith(node.cloneNode(true)))
   await select(session, count)
   await apply(16)
-  record('newly selected mounted nodes verified', { live: await styles(frame, counts), rules: await donorRules(frame) })
+  record('newly selected mounted nodes verified', { live: await styles(frame, counts), rules: await donorRules() })
 
   await session.panel('#edits-tab')
   await session.panel('#clear')
   assert.deepEqual(await styles(frame, counts), baseline)
-  assert.deepEqual(await donorRules(frame), [])
+  assert.deepEqual(await donorRules(), [])
   await session.panel('#clear')
   assert.deepEqual(await styles(frame, counts), baseline.map(() => '16px'))
   const original = await count.getAttribute('class')
   await count.evaluate(node => { node.className = 'retired-class' })
-  await waitFor(async () => (await donorRules(frame)).length === 0, 'Stale cohort remained adopted')
+  await waitFor(async () => (await donorRules()).length === 0, 'Stale cohort remained adopted')
   assert.deepEqual(await styles(frame, counts), baseline.slice(1))
   assert.ok(await search('16px'))
   record('stale scope detached; pending intent retained', { changed: 'removed owner class on one saved cohort member',
-    rules: await donorRules(frame), live: await styles(frame, counts), pending: (await search('16px')).id })
+    rules: await donorRules(), live: await styles(frame, counts), pending: (await search('16px')).id })
   await frame.locator('.retired-class').evaluate((node, original) => { node.className = original }, original)
   await waitFor(async () => (await styles(frame, counts)).every(value => value === '16px'), 'Requalified cohort did not restore')
   await snapshot(session, 'requalified-cohort')
+}
+
+async function undoCompanion(session, candidate) {
+  const { frame } = session
+  const counts = '.calendar-day__count'
+  const check = async (selector, value) => waitFor(async () => {
+    const values = await styles(frame, selector)
+    return values.length && values.every(observed => observed === value)
+  }, selector + ' should show ' + value)
+  const operations = () => candidateHandoff(candidate).operations
+  const find = pixels => operations().find(operation => operation.changes.some(change => change.requested === pixels))
+  await select(session, title(frame))
+  await enter(session, 25)
+  const unrelated = await waitFor(() => find('25px'), 'Independent Calendar title was not saved')
+  await select(session, frame.locator(counts).first())
+  for (const pixels of [13, 15]) {
+    await enter(session, pixels)
+    await waitFor(() => find(pixels + 'px'), 'Calendar count was not saved: ' + pixels)
+    await check(counts, pixels + 'px')
+  }
+  const affected = find('15px').id
+  const before = await scopeReceipt(session, counts)
+  assert.ok(before.styles.some(rule => rule.includes('.calendar-day__count') && rule.includes('15px !important')))
+  await session.panel('#edits-tab')
+  for (const [index, value] of ['13px', '11px'].entries()) {
+    await session.panel('#undo')
+    await check(counts, value)
+    await check(calendar, '25px')
+    assert.equal(find('25px').id, unrelated.id)
+    record('separate Undo companion', { action: index + 1, value, affected, independent: unrelated.id,
+      pending: operations().map(operation => operation.id), actor: await scopeReceipt(session, counts) })
+  }
 }
 
 const allPorts = [8788]
@@ -390,7 +446,8 @@ try {
   const map = await readFile(join(capture, 'map.json'))
   record('capture read', { sha256: sha(map), routes: JSON.parse(map).frames.map(frame => frame.route),
     provenance: process.env.PUBLIC_TASKER_CAPTURE ? 'supplied public capture' : 'regenerated from historical public recipe' })
-  for (const [id, route, check] of [['03', '/', dashboard], ['09', '/#/calendar', monthTitle], ['rule-recovery', '/#/calendar', ruleRecovery]]) {
+  for (const [id, route, check] of [['03', '/', dashboard], ['09', '/#/calendar', monthTitle],
+    ['rule-recovery', '/#/calendar', ruleRecovery], ['undo-companion', '/#/calendar', undoCompanion]]) {
     try { await trial(id, route, preparedSource, capture, check) }
     catch { process.exitCode = 1 }
   }
