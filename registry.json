@@ -12,40 +12,30 @@
       "owner_claim_id": "b9a53e7c-1c98-44eb-a5ae-55d9c1097deb",
       "claim_parent_commit": null,
       "claimed_at": "2026-11-30T10:49:14Z",
-      "last_checkpoint_at": "2026-11-30T11:31:20.085Z",
+      "last_checkpoint_at": "2026-11-30T11:36:38.812Z",
       "owner_released_at": null,
       "release_reason": null,
       "campaign_started_at": "2026-11-30T10:46:00Z",
       "elapsed_deadline": "2026-11-30T22:46:00Z",
-      "latest_checkpoint_url": "https://drive.google.com/file/d/1Vo2P2nyzJiwWocxX8LkeE2orB6R13Jjw/view",
-      "candidate_manifest_url": null,
-      "aggregate_minutes_spent": 288,
-      "qa_minutes_spent": 22,
+      "latest_checkpoint_url": "https://drive.google.com/file/d/1sqgxiq6WHyt2v9HhR5FD0ujm2k-wTuAF/view",
+      "candidate_manifest_url": "https://drive.google.com/file/d/1sqgxiq6WHyt2v9HhR5FD0ujm2k-wTuAF/view",
+      "aggregate_minutes_spent": 325,
+      "qa_minutes_spent": 26,
       "outstanding_assignment_reservations": [
         {
           "owner": "a1_builder",
           "pool": "A1",
           "allocated_minutes": 75,
-          "minutes": 48,
+          "minutes": 43,
           "stop": "read-only source inventory before P2; product edits after lead release, then frozen build or 75m max. 45m held for preparation.",
           "history": "none",
           "routing": "gpt-6.2-sol/high",
           "status": "assigned"
         },
         {
-          "owner": "a4_builder",
-          "allocated_minutes": 75,
-          "minutes": 54,
-          "pool": "A4",
-          "status": "assigned",
-          "stop": "first testable frozen candidate or bounded concrete blocker; retains 45m first U1 preparation for standard arms",
-          "history": "none",
-          "routing": "gpt-6.2-sol/high"
-        },
-        {
           "owner": "a5_builder",
-          "allocated_minutes": 75,
-          "minutes": 54,
+          "allocated_minutes": 66,
+          "minutes": 40,
           "pool": "A5",
           "status": "assigned",
           "stop": "first testable frozen candidate or bounded concrete blocker; retains 45m first U1 preparation for standard arms",
@@ -55,7 +45,7 @@
         {
           "owner": "a6_builder",
           "allocated_minutes": 75,
-          "minutes": 58,
+          "minutes": 52,
           "pool": "A6",
           "status": "assigned",
           "stop": "first testable frozen candidate or bounded concrete blocker; retains 45m first U1 preparation for standard arms",
@@ -67,31 +57,40 @@
           "pool": "A2",
           "status": "assigned",
           "allocated_minutes": 45,
-          "minutes": 43,
+          "minutes": 38,
           "routing": "gpt-6.2-sol/high",
           "history": "none",
           "stop": "usable prepared checkpoint, 30 admitted checkpoint and 45 max"
         },
         {
-          "owner": "a5_generation",
-          "pool": "A5",
-          "status": "assigned",
-          "allocated_minutes": 5,
-          "minutes": 2,
+          "owner": "a4_preparation",
+          "pool": "A4",
+          "allocated_minutes": 45,
+          "minutes": 40,
+          "stop": "usable frozen setup, 30 admitted minute checkpoint, 45 maximum",
           "routing": "gpt-6.2-sol/high",
           "history": "none",
-          "stop": "one product-supplied request or five elapsed minutes"
+          "status": "assigned"
+        },
+        {
+          "owner": "qa_control_native_gate",
+          "pool": "QA",
+          "allocated_minutes": 42,
+          "minutes": 38,
+          "stop": "B1 and A3 first minimum blocks; report before 42 minutes",
+          "routing": "gpt-6.2-sol/high",
+          "history": "none",
+          "status": "assigned"
         }
       ],
       "live_worker_or_job_ids": [
         "work-master",
         "a1_builder",
-        "a4_builder",
         "a5_builder",
         "a6_builder",
         "a2_preparation",
-        "a5_generation",
-        "CI:46409743042"
+        "a4_preparation",
+        "qa_control_native_gate"
       ],
       "process_ledger_url": "https://drive.google.com/file/d/1Nk5tFqAZHR5SMpTjPM0un4qpYPeWmJjf/view",
       "closed_reason": null,
@@ -104,7 +103,10 @@
         "https://drive.google.com/file/d/1Nk5tFqAZHR5SMpTjPM0un4qpYPeWmJjf/view",
         "https://drive.google.com/file/d/1Tu0N147bwZJXd3q2VshOFLYgS023Zvto/view",
         "https://drive.google.com/file/d/1Vo2P2nyzJiwWocxX8LkeE2orB6R13Jjw/view",
-        "https://drive.google.com/file/d/1Qqqrqy8e2aATrXbjA-O9PqbIsd7bjhZF/view"
+        "https://drive.google.com/file/d/1Qqqrqy8e2aATrXbjA-O9PqbIsd7bjhZF/view",
+        "https://drive.google.com/file/d/1IXKZQ7OJS6gMsULYx-7qUI8YGuUIchFv/view",
+        "https://drive.google.com/file/d/15ABdtZW2yiHvtBBpP24aaMb0nCUB-ZJ1/view",
+        "https://drive.google.com/file/d/1sqgxiq6WHyt2v9HhR5FD0ujm2k-wTuAF/view"
       ],
       "completed_ci": [
         {
@@ -118,9 +120,9 @@
         "https://github.com/SAAF1/localhost-inspector/actions/runs/46406978080"
       ],
       "accounting": {
-        "at": "2026-11-30T11:31:20.085Z",
+        "at": "2026-11-30T11:36:38.812Z",
         "method": "Conservative wall-clock assignment bounds charge tool waits once. Provider billing unavailable. Role worker time is within its allocation. The closeout retains the higher previous charge when a worker's narrower reported wall interval excludes initial reservation. Lead began independent B1 witnessed scoring after frozen separate preparation.",
-        "lead_minutes": 46,
+        "lead_minutes": 51,
         "closed": {
           "QA-reservations": 22,
           "common-regressions": 21,
@@ -130,15 +132,17 @@
           "pilot-observer": 23,
           "control-preparation": 16,
           "a2_builder": 20,
-          "a3_native_ui": 10
+          "a3_native_ui": 10,
+          "a4_builder": 22,
+          "a5_generation": 4
         },
         "active_charged_minutes": {
-          "a1_builder": 27,
-          "a4_builder": 21,
-          "a5_builder": 21,
-          "a6_builder": 17,
-          "a2_preparation": 2,
-          "a5_generation": 3
+          "a1_builder": 32,
+          "a5_builder": 26,
+          "a6_builder": 23,
+          "a2_preparation": 7,
+          "a4_preparation": 5,
+          "qa_control_native_gate": 4
         },
         "start_bounds_utc": {
           "pilot-observer": "10:52:02",
@@ -150,7 +154,9 @@
           "a6_builder": "11:14:25",
           "a3_native_ui": "11:19:10",
           "a2_preparation": "11:29:40",
-          "a5_generation": "11:29:00"
+          "a5_generation": "11:29:00",
+          "a4_preparation": "11:32:10",
+          "qa_control_native_gate": "11:33:01"
         }
       },
       "reserved_QA_first_screen_minutes": 147,
@@ -162,7 +168,17 @@
         "attempts": 1,
         "observation_limit_minutes": 5,
         "context": "Only frozen user request, actual product handoff/selection, ordinary project source. No evaluator owner or patch. Matched intervention/control must use equivalent opportunity. Native agent settings separate.",
-        "billing": "unknown"
+        "billing": "unknown",
+        "public_A5_generation": {
+          "budget_minutes": 5,
+          "charged_minutes": 4,
+          "actual_report": "~3m; 1 prompt, 0 corrective turns; isolated local source worktree; product context selected h3, CSS class and checkpoint; ordinary product generated set/2 variant request. No oracle. Actual worker launch gpt-6.2-sol/high fork_turns none.",
+          "archived_by": "A5 builder in public evidence; second clean Keep request pending",
+          "generated_alternatives": [
+            "compact",
+            "emphasized"
+          ]
+        }
       },
       "supplementary_report_url": "https://drive.google.com/file/d/17jLFFzvSaCAsrTPO1eVtTiAdMYrDpRS3/view",
       "active_candidate_base_under_review": "24cd8ffa3434f2733db1629f1fa6ac0d8ea9770c",
@@ -202,6 +218,14 @@
         {
           "owner": "a3_native_ui",
           "charged_minutes": 10
+        },
+        {
+          "owner": "a4_builder",
+          "charged_minutes": 22
+        },
+        {
+          "owner": "a5_generation",
+          "charged_minutes": 4
         }
       ],
       "b1_sha": "24cd8ffa3434f2733db1629f1fa6ac0d8ea9770c",
@@ -268,7 +292,8 @@
         "A4": {
           "engine": "4651a3421ed9a435e2fde32fa18bc061ff5e9749",
           "public": "https://github.com/SAAF1/localhost-inspector/actions/runs/46409832209",
-          "phase": "public native pass; separate U1 preparation awaits slot"
+          "phase": "public pass; separate DrawDB setup started",
+          "report": "https://drive.google.com/file/d/1IXKZQ7OJS6gMsULYx-7qUI8YGuUIchFv/view"
         },
         "A5": {
           "public": "https://github.com/SAAF1/localhost-inspector/actions/runs/46408855294",
@@ -278,7 +303,10 @@
           "public": "https://github.com/SAAF1/localhost-inspector/actions/runs/46409080726",
           "phase": "public donor attribution repair; first retained-path evidence separated"
         }
-      }
+      },
+      "a4_public_url": "https://drive.google.com/file/d/1IXKZQ7OJS6gMsULYx-7qUI8YGuUIchFv/view",
+      "viewport_amendment_url": "https://drive.google.com/file/d/15ABdtZW2yiHvtBBpP24aaMb0nCUB-ZJ1/view",
+      "allocation_note": "A5 builder now limited to 66 min maximum, separate public source generation charged 4 and pending Keep held 5. These 75 minutes plus separate first unfamiliar preparation 45 stay inside 120. QA primary product-path workers count in the overall verification allocation."
     }
   ]
 }
