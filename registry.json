@@ -61,6 +61,14 @@
           "stop": "calibration or 45 minutes",
           "routing": "gpt-6.2-sol/high",
           "history": "none"
+        },
+        {
+          "owner": "history-replay",
+          "minutes": 35,
+          "pool": "common",
+          "stop": "historical subject prep and first installed replay or 35 min",
+          "routing": "gpt-6.2-sol/high",
+          "history": "none"
         }
       ],
       "live_worker_or_job_ids": [
