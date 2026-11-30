@@ -12,18 +12,18 @@
       "owner_claim_id": "b9a53e7c-1c98-44eb-a5ae-55d9c1097deb",
       "claim_parent_commit": null,
       "claimed_at": "2026-11-30T10:49:14Z",
-      "last_checkpoint_at": "2026-11-30T12:55:58.144Z",
+      "last_checkpoint_at": "2026-11-30T12:57:33.768Z",
       "owner_released_at": null,
       "release_reason": null,
       "campaign_started_at": "2026-11-30T10:46:00Z",
       "elapsed_deadline": "2026-11-30T22:46:00Z",
       "latest_checkpoint_url": "https://drive.google.com/file/d/1sorVwxbspyLAAZQIptWp2iYw1r-bl_Ep/view",
       "candidate_manifest_url": "https://drive.google.com/file/d/1NF5tRoPvwDS2aJHOnq9rmGswAYankY-W/view",
-      "aggregate_minutes_spent": 830,
-      "qa_minutes_spent": 310,
+      "aggregate_minutes_spent": 839,
+      "qa_minutes_spent": 317,
       "outstanding_assignment_reservations": [
         {
-          "owner": "p4_native_qa",
+          "owner": "p4_native_maintenance",
           "pool": "QA",
           "allocated_minutes": 50,
           "minutes": 24,
@@ -32,19 +32,10 @@
           "stop": "first accountable witness then bounded verification; 15-min first maintenance outcome"
         },
         {
-          "owner": "p4_native_maintenance",
-          "pool": "QA",
-          "allocated_minutes": 50,
-          "minutes": 26,
-          "status": "assigned",
-          "routing": "gpt-6.2-sol/high",
-          "stop": "first accountable witness then bounded verification; 15-min first maintenance outcome"
-        },
-        {
           "owner": "p4_adoption_check",
           "pool": "QA",
           "allocated_minutes": 22,
-          "minutes": 8,
+          "minutes": 6,
           "status": "assigned",
           "stop": "test the public native adoption patch as an ordinary Next route, no change to candidate, max 22 min",
           "routing": "gpt-6.2-sol/high"
@@ -52,7 +43,6 @@
       ],
       "live_worker_or_job_ids": [
         "work-master",
-        "p4_native_qa",
         "p4_native_maintenance",
         "p4_adoption_check"
       ],
@@ -103,7 +93,8 @@
         "https://drive.google.com/file/d/1sorVwxbspyLAAZQIptWp2iYw1r-bl_Ep/view",
         "https://drive.google.com/file/d/1vbywY_KT9UMKneBKsUNG6E1qGrIiMDmF/view",
         "https://drive.google.com/file/d/17e5__ZNz1t_Ab75stwTlpyEqZlEQPlwk/view",
-        "https://drive.google.com/file/d/1oSx_el6ByM2z6EdZS89qCQOlieiwsrZL/view"
+        "https://drive.google.com/file/d/1oSx_el6ByM2z6EdZS89qCQOlieiwsrZL/view",
+        "https://drive.google.com/file/d/1EoESEk5_rGGg9RoUfmXNQudKxWmM6eNx/view"
       ],
       "completed_ci": [
         {
@@ -117,9 +108,9 @@
         "https://github.com/SAAF1/localhost-inspector/actions/runs/46406978080"
       ],
       "accounting": {
-        "at": "2026-11-30T12:55:58.144Z",
+        "at": "2026-11-30T12:57:33.768Z",
         "method": "Conservative wall-clock assignment bounds charge tool waits once. Provider billing unavailable. Role worker time is within its allocation. The closeout retains the higher previous charge when a worker's narrower reported wall interval excludes initial reservation. Lead began independent B1 witnessed scoring after frozen separate preparation.",
-        "lead_minutes": 130,
+        "lead_minutes": 132,
         "closed": {
           "QA-reservations": 22,
           "common-regressions": 21,
@@ -156,12 +147,12 @@
           "p4_b1_d02_source": 2,
           "qa_a5_secondary": 16,
           "p4_b1_control": 26,
-          "p4_native_prep": 30
+          "p4_native_prep": 30,
+          "p4_native_qa": 29
         },
         "active_charged_minutes": {
-          "p4_native_qa": 26,
-          "p4_native_maintenance": 24,
-          "p4_adoption_check": 14
+          "p4_native_maintenance": 26,
+          "p4_adoption_check": 16
         },
         "start_bounds_utc": {
           "pilot-observer": "10:52:02",
@@ -364,6 +355,10 @@
         {
           "owner": "p4_native_prep",
           "charged_minutes": 30
+        },
+        {
+          "owner": "p4_native_qa",
+          "charged_minutes": 29
         }
       ],
       "b1_sha": "24cd8ffa3434f2733db1629f1fa6ac0d8ea9770c",
@@ -477,7 +472,7 @@
       "a1_preparation_url": "https://drive.google.com/file/d/13zJdbZdX_N9EReOD93HUhYFmljYoykFA/view",
       "a5_preparation_url": "https://drive.google.com/file/d/1oqC-ftD-S7g7gOizN0brxh8oAy-hFXMV/view",
       "independent_screen_checkpoint_url": "https://drive.google.com/file/d/1NF5tRoPvwDS2aJHOnq9rmGswAYankY-W/view",
-      "review_branch": "https://github.com/SAAF1/localhost-inspector/blob/7f90ad5cfd2d51965bd87390654374990e2a58d6/docs/experiments/framework-review/README.md",
+      "review_branch": "https://github.com/SAAF1/localhost-inspector/blob/173a3d3b1ccdcadf9a5a624bbb0ce9b4e13ac89c/docs/experiments/framework-review/README.md",
       "corrections": [
         {
           "arm": "A4",
@@ -523,7 +518,8 @@
         "control_final": "Original required mutation pairs unavailable. Actual single-D02 M2 fast-forward retained dirty README and original IDs, displayed 12 instead of pending 20. Exact light control, R01 physical EACCES retry and R02 passed.",
         "native_independent_run": 46420520392,
         "native_independent_final_artifact": 15380072457,
-        "production_adoption_patch_sha256": "226a5fc315e626deb0a906e9256459138593f683b3d78ac24797104aa6b80b46"
+        "production_adoption_patch_sha256": "226a5fc315e626deb0a906e9256459138593f683b3d78ac24797104aa6b80b46",
+        "native_confirmation": "N-D05 functional/lifecycle and independently registered graph protection pass on JSON Crack; original 0/8 existing source demands, visible edge-fill fidelity defect. Artifact 15380072457, exact 1280x900 physically verified."
       },
       "A4_public_layout_url": "https://drive.google.com/file/d/14gIJ_jmLrFCar82dODl8M2wpvHCpOBjF/view",
       "A4_independent_recovery_url": "https://drive.google.com/file/d/1JKvg-6-eZLA_DAPJ6oVq6qh-kExERGqb/view",
@@ -536,7 +532,8 @@
       "P4_checkpoint_url": "https://drive.google.com/file/d/1sorVwxbspyLAAZQIptWp2iYw1r-bl_Ep/view",
       "p4_control_evidence": "https://drive.google.com/file/d/1vbywY_KT9UMKneBKsUNG6E1qGrIiMDmF/view",
       "p4_control_matrix": "https://drive.google.com/file/d/17e5__ZNz1t_Ab75stwTlpyEqZlEQPlwk/view",
-      "P4_preparation_url": "https://drive.google.com/file/d/1oSx_el6ByM2z6EdZS89qCQOlieiwsrZL/view"
+      "P4_preparation_url": "https://drive.google.com/file/d/1oSx_el6ByM2z6EdZS89qCQOlieiwsrZL/view",
+      "P4_native_independent_url": "https://drive.google.com/file/d/1EoESEk5_rGGg9RoUfmXNQudKxWmM6eNx/view"
     }
   ]
 }
