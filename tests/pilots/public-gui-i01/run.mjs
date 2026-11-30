@@ -106,6 +106,8 @@ async function openCandidate(workspace) {
   watchLoads(page, 'candidate-entry')
   const heading = page.frameLocator('#app-preview').getByRole('heading', { name: 'Tasks', exact: true })
   await heading.waitFor({ timeout: 30_000 })
+  await page.getByRole('button', { name: 'Back to localhost', exact: true }).click()
+  await page.locator('#app-preview[data-inspector-document=canvas]').waitFor({ timeout: 12_000 })
   return original
 }
 
@@ -254,7 +256,8 @@ try {
   await openCandidate(launchInfo.workspace)
   await title().click({ modifiers: ['Meta'] })
   await page.getByRole('button', { name: 'Alternatives', exact: true }).click()
-  await panel().getByText('Selected Tasks', { exact: true }).waitFor()
+  await panel().getByText('Selected Tasks', { exact: true }).waitFor({ timeout: 12_000 })
+  await record('selected real candidate Tasks title in focused app', await readStyle(title()))
   const ordinaryTitle = await readStyle(title())
   const protectedSummary = await readStyle(summary())
   await panel().getByRole('textbox', { name: 'What two designs would you like to explore?' }).fill(titleRequest)
