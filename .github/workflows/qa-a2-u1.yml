@@ -1,0 +1,67 @@
+name: Isolated A2 evaluation
+on:
+  push:
+    branches: [experiment/preview-frameworks-20261130-r01/qa-a2-u1]
+    paths: ['.github/workflows/qa-a2-u1.yml']
+permissions:
+  contents: read
+jobs:
+  installed:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Create ephemeral assessment recipient
+        run: |
+          umask 077
+          mkdir -p "$RUNNER_TEMP/assessment"
+          openssl req -newkey rsa:3072 -nodes -x509 -days 1 -subj /CN=isolated-a2-assessment \
+            -keyout "$RUNNER_TEMP/assessment/input.key" -out "$RUNNER_TEMP/assessment/input.pem"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: a2-ephemeral-recipient
+          path: ${{ runner.temp }}/assessment/input.pem
+          retention-days: 1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install frozen product and app
+        run: |
+          git diff --exit-code baa0d1b69abc9fda2f413566e231b5dda78cd9e0 -- . \
+            ':(exclude)tests/pilots/onlook-u1' ':(exclude).github/workflows/check.yml' \
+            ':(exclude).github/workflows/onlook-u1-preparation.yml' ':(exclude).github/workflows/qa-a2-u1.yml'
+          npm ci --no-audit --no-fund
+          npm run build
+          npx playwright install --with-deps chromium
+          git clone --filter=blob:none --no-checkout https://github.com/drawdb-io/drawdb.git "$RUNNER_TEMP/drawdb"
+          git -C "$RUNNER_TEMP/drawdb" checkout --detach 0d963ec24f550eb86d0947f8d4a6f1443267b057
+          HUSKY=0 npm ci --prefix "$RUNNER_TEMP/drawdb" --no-audit --no-fund
+      - name: Recover sealed input and execute assessment
+        run: |
+          set -euo pipefail
+          umask 077
+          work="$RUNNER_TEMP/assessment"
+          delivery="refs/heads/experiment/preview-frameworks-20261130-r01/qa-a2-u1-delivery-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          for i in {1..54}; do
+            if git fetch --quiet --depth=1 origin "$delivery" 2>/dev/null; then break; fi
+            sleep 5
+          done
+          git show FETCH_HEAD:delivery.b64 | base64 -d > "$work/input.cms"
+          openssl cms -decrypt -binary -inform DER -in "$work/input.cms" -recip "$work/input.pem" -inkey "$work/input.key" -out "$work/input.tgz"
+          rm "$work/input.key"
+          mkdir "$work/packet" "$work/results" "$work/sealed"
+          tar -xzf "$work/input.tgz" -C "$work/packet"
+          ln -s "$GITHUB_WORKSPACE/node_modules" "$work/packet/node_modules"
+          node "$work/packet/runner.mjs" "$RUNNER_TEMP/drawdb" "$work/results" > "$work/results/runner.log" 2>&1 || printf 'The sealed evidence contains the assessment exit status.\n'
+          tar -czf "$work/results.tgz" -C "$work/results" .
+          openssl cms -encrypt -binary -aes-256-cbc -in "$work/results.tgz" -outform DER -out "$work/sealed/results.cms" "$work/packet/result.pem"
+          rm -rf "$work/packet" "$work/results" "$work/input.tgz" "$work/results.tgz"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: a2-sealed-assessment
+          path: ${{ runner.temp }}/assessment/sealed/results.cms
+          if-no-files-found: error
+          retention-days: 7
