@@ -50,7 +50,19 @@ async function debuggerSession(tabId) {
   const api = chrome.debugger
   const session = {
     tabId, sheets: new Map(), documentGeneration: 0, styleGeneration: 0,
-    command: (method, params = {}) => api.sendCommand(target, method, params),
+    async command(method, params = {}) {
+      try { return await api.sendCommand(target, method, params) }
+      catch (error) {
+        // Extension-initiated detach does not dispatch onDetach in Chrome.
+        // Retire the failed session. A later gesture or journal replay attaches
+        // and qualifies the current document instead of retrying this write.
+        if (error.message.startsWith('Debugger is not attached') || sessions.get(tabId) !== session) {
+          if (sessions.get(tabId) === session) sessions.delete(tabId)
+          throw lifetimeError()
+        }
+        throw error
+      }
+    },
   }
   await api.attach(target, '1.3')
   sessions.set(tabId, session)
