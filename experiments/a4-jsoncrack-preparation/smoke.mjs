@@ -119,7 +119,7 @@ async function render(page) {
   const node = graph(page, library);
   await node.getByText("Apple", { exact: false }).first().waitFor({ timeout: 25000 });
   assert.equal(await page.locator("[data-revision]").getAttribute("data-revision"), "1");
-  assert.equal(await page.locator("[data-variant]").getAttribute("data-variant"), "original");
+  assert.equal(await page.locator("[data-variant][data-revision]").getAttribute("data-variant"), "original");
   assert.equal(await page.getByRole("navigation", { name: "Saved region" }).count(), 0);
   const desktop = await metric(node);
   const edit = JSON.parse(await readFile(resolve(evidence, "editor.json"), "utf8"));
