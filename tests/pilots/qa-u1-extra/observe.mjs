@@ -282,6 +282,7 @@ await trial('D04',async ({page,select,read,display,record,panel,directPoint})=>{
   await track.locator('.segmented-item').filter({hasText:'Code'}).click()
   record('ordinary segment switch',{after:await read(track.locator('.segmented-item'),'background-color'),track:await read(track,'background-color')})
   const theme=page.locator('.toolbar-theme button').filter({has:page.locator('.fa-circle-half-stroke')})
+  await panel('#close-inspector',true)
   await theme.click()
   record('ordinary dark theme',{view:await display(),after:await read(track.locator('.segmented-item'),'background-color'),tokens:await tokens()})
 })
@@ -356,7 +357,7 @@ await trial('D07',async ({page,select,read,numeric,record})=>{
   const edit=page.locator('input[value="'+newTitle+'"]:visible')
   if(!await edit.count())await openTable(page,newTitle)
   await edit.fill('check_audit_ledger')
-  await edit.press('Tab')
+  await page.keyboard.press('Tab')
   await page.keyboard.press('Control+s')
   let state
   await waitFor(async()=>{state=await observeDrawdb(page);return state.indexedDB.diagrams.some(d=>d.tables?.some(t=>t.name==='check_audit_ledger'))},

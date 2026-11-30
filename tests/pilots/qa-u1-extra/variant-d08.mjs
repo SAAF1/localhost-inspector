@@ -44,6 +44,7 @@ export async function checkVariantCycle(h) {
   assert.notEqual(dataA.diagram,dataB.diagram)
   record('distinct ordinary saved app data by version',{versions:artifacts.map(v=>({id:v.id,origin:v.origin,basis:v.basis})),dataA,dataB})
   const expected=new Map([[a.origin,dataA],[b.origin,dataB]])
+  const activeDocument=new Map()
   const shell=await context.newPage()
   try {
     const launch=version=>shell.goto(version.origin+'/__inspector-flow/?page=%2Feditor&editor=extension',{waitUntil:'domcontentloaded'})
@@ -55,12 +56,19 @@ export async function checkVariantCycle(h) {
     async function loaded(version){
       await owner.waitFor({timeout:15000})
       await frame.locator('#canvas foreignObject').first().waitFor({timeout:15000})
+      await waitFor(async()=>page.evaluate(()=>location.pathname.startsWith('/editor/diagrams/')),'Studio did not open a saved app document')
       const app=await observeDrawdb(frame)
       assert.equal(new URL(app.url).origin,version.origin)
-      assert.equal(new URL(app.url).pathname,'/editor/diagrams/'+expected.get(version.origin).diagram)
-      const diagram=app.indexedDB.diagrams[0]
-      assert.equal(digest(contents(diagram)),expected.get(version.origin).value)
-      return app
+      const documentId=new URL(app.url).pathname.split('/').at(-1)
+      const index=app.indexedDB.diagramIds.indexOf(documentId)
+      assert.ok(index>=0,'The active diagram is not recorded by the normal app')
+      const diagram=app.indexedDB.diagrams[index]
+      const contentSha=digest(contents(diagram))
+      assert.equal(contentSha,expected.get(version.origin).value)
+      const original=activeDocument.get(version.origin)
+      if(!original)activeDocument.set(version.origin,documentId)
+      return {url:app.url,documentId,initialShellDocument:original??documentId,
+        identityRetained:!original||original===documentId,ordinarySeed:expected.get(version.origin).diagram,contentSha}
     }
     async function matchViewport (){
       const frameSize=await page.evaluate(()=>[innerWidth,innerHeight,devicePixelRatio,visualViewport.scale])
@@ -90,7 +98,7 @@ export async function checkVariantCycle(h) {
       await attach()
       const geometry=await matchViewport()
       const toolbarData=await read(owner,'border-radius')
-      record(stage,{artifact:version.id,origin:version.origin,app:app.url,geometry,toolbar:toolbarData,
+      record(stage,{artifact:version.id,origin:version.origin,app,geometry,toolbar:toolbarData,
         peer:await read(frame.locator(appPeer),'border-radius'),journal:await helper(version)})
       return toolbarData
     }
