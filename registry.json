@@ -21,7 +21,40 @@
       "candidate_manifest_url": null,
       "aggregate_minutes_spent": 4,
       "qa_minutes_spent": 0,
-      "outstanding_assignment_reservations": [],
+      "outstanding_assignment_reservations": [
+        {
+          "owner": "QA-reservations",
+          "minutes": 35,
+          "pool": "QA",
+          "stop": "receipt or allocation, whichever comes first",
+          "routing": "gpt-6.2-sol/high",
+          "history": "none"
+        },
+        {
+          "owner": "supplementary",
+          "minutes": 50,
+          "pool": "supplementary",
+          "stop": "receipt or allocation, whichever comes first",
+          "routing": "gpt-6.2-sol/high",
+          "history": "none"
+        },
+        {
+          "owner": "native-readiness",
+          "minutes": 25,
+          "pool": "A3",
+          "stop": "receipt or allocation, whichever comes first",
+          "routing": "gpt-6.2-sol/high",
+          "history": "none"
+        },
+        {
+          "owner": "common-regressions",
+          "minutes": 55,
+          "pool": "common",
+          "stop": "receipt or allocation, whichever comes first",
+          "routing": "gpt-6.2-sol/high",
+          "history": "none"
+        }
+      ],
       "live_worker_or_job_ids": [],
       "process_ledger_url": null,
       "closed_reason": null,
