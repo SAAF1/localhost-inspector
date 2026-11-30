@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { execFile, execFileSync } from 'node:child_process'
 import { mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { promisify } from 'node:util'
 import { chromium } from 'playwright'
 import { availablePort, processOwner, waitFor } from '../durable/native-queue-host.mjs'
 import { heading, nav, seed } from '../blind/tasker/fixtures.mjs'
@@ -11,6 +12,7 @@ const repo = resolve('.')
 const app = resolve(process.argv[2])
 const evidence = resolve(process.argv[3])
 const trial = process.argv[4] ?? 'primary'
+const exec = promisify(execFile)
 const root = await mkdtemp(join(tmpdir(), 'a1-installed-'))
 const helperState = join(root, 'helper')
 const helperPort = await availablePort()
@@ -21,6 +23,7 @@ const services = processOwner()
 const extension = join(repo, 'dist', 'extension')
 const basis = 'bd697c0cc8e6091868400219076d6ff317c9ae40'
 const source = 'src/styles/components.css'
+const layoutSource = 'src/styles/layout.css'
 const cdpChrome = 'Chrome/158.0.8127.18'
 const events = []
 const portList = [appPort, helperPort, 8788]
@@ -45,7 +48,7 @@ function start(label, args, cwd) {
 
 async function panel(selector, click = false) {
   const read = () => worker.evaluate(async ({ url, selector, click }) => {
-    const [tab] = await chrome.tabs.query({ url })
+    const tab = (await chrome.tabs.query({})).find(item => item.url === url)
     if (!tab) return null
     const [{ result }] = await chrome.scripting.executeScript({
       target: { tabId: tab.id },
@@ -81,8 +84,17 @@ async function traceTransport() {
       }
       try {
         const response = await send(target, method, params)
-        if (['DOM.getDocument','CSS.getMatchedStylesForNode','CSS.getComputedStyleForNode','CSS.setStyleTexts'].includes(method)) {
+        if (['DOM.getDocument','DOM.describeNode','CSS.getMatchedStylesForNode','CSS.getComputedStyleForNode','CSS.setStyleTexts'].includes(method)) {
+          const related = style => style?.cssProperties?.filter(item => /^(?:all|font(?:-size)?|gap|(?:grid-)?(?:row-|column-)?gap)$/.test(item.name))
+          const rules = method === 'CSS.getMatchedStylesForNode' && response.matchedCSSRules?.flatMap(({ rule }) => {
+            const declarations = related(rule.style)
+            if (!declarations?.length) return []
+            return [{ selector: rule.selectorList.text, origin: rule.origin, sheet: rule.styleSheetId, declarations,
+              styleRange: rule.style.range, qualifiers: Object.keys(rule).filter(key => !['selectorList','style','styleSheetId','origin'].includes(key) && rule[key]?.length) }]
+          })
           console.info('A1_TRACE ' + JSON.stringify({ method, tabId: target.tabId, nodeId: params?.nodeId,
+            ...(rules ? { rules, inline: related(response.inlineStyle), attributes: related(response.attributesStyle), keyframes: response.cssKeyframesRules?.length } : {}),
+            ...(method === 'DOM.describeNode' ? { ownerNode: response.node?.nodeName, attributes: response.node?.attributes } : {}),
             ...(method === 'CSS.setStyleTexts' ? { edits: params.edits, after: response.styles?.map(style => style.cssText) } : {}) }))
         }
         return response
@@ -152,15 +164,20 @@ const values = receipts => receipts.map(receipt => receipt.value)
 const dashboard = '.stat__label'
 const dashPeers = '.stat__value'
 const calendar = '.calendar-monthbar__title'
-const calendarGap = '.calendar-monthbar'
+const sharedGap = '.sidebar__button'
 
-async function select(locator, property) {
-  await locator.click({ modifiers: ['Meta'] })
+async function select(locator, property, position) {
+  await locator.click({ modifiers: ['Meta'], position })
   await panel('#design-tab', true)
   await waitFor(async () => {
     const scope = await panel('#prepared-scope')
     return scope?.text.includes(property + ' · ') && scope.text
   }, 'No verified class owner in ordinary ' + property + ' scope')
+  await chooseShared()
+  record('ordinary Command-click and shared owner', { property, scope: (await panel('#prepared-scope')).text, route: page.url(), selected: await locator.innerText() })
+}
+
+async function chooseShared() {
   const scope = await panel('#authored-edit-scope')
   if (scope.value !== 'shared') {
     await panel('#authored-edit-scope', true)
@@ -168,7 +185,6 @@ async function select(locator, property) {
     await page.keyboard.press('Enter')
   }
   assert.equal((await panel('#authored-edit-scope')).value, 'shared')
-  record('ordinary Command-click and shared owner', { property, scope: (await panel('#prepared-scope')).text, route: page.url(), selected: await locator.innerText() })
 }
 
 async function enter(property, pixels) {
@@ -194,7 +210,7 @@ async function saved(view, selector, property, pixels, count, peers, peersBefore
   const operation = await waitFor(() => handoff().operations.find(item => item.changes.some(change =>
     change.property === property && change.requested === expected && change.cssOwner?.selector === selector)), 'No durable CSS source handoff receipt')
   assert.equal(operation.status, 'pending')
-  assert.equal(operation.changes[0].cssOwner.file, source)
+  assert.equal(operation.changes[0].cssOwner.file, property === 'gap' ? layoutSource : source)
   record('visible and durable shared CSS', { property, expected, operation: operation.id, owner: operation.changes[0].cssOwner,
     observed, peersBefore, visibleMs: Math.round(visibleMs), savedMs: Math.round(performance.now() - started) })
   return operation
@@ -216,25 +232,72 @@ async function lifecycle() {
   await page.screenshot({ path: join(evidence, '03-scope.png') })
   await saved(page, dashboard, 'font-size', 13, 4, dashPeers, peers)
   const final = await saved(page, dashboard, 'font-size', 15, 4, dashPeers, peers)
+  const gapCount = await page.locator(sharedGap).count()
+  const brand = values(await styles(page.locator('.sidebar__brand'), 'gap'))
+  await select(page.locator(sharedGap).first(), 'gap', { x: 8, y: 8 })
+  const independent = await saved(page, sharedGap, 'gap', 14, gapCount, '.sidebar__brand', brand)
   await page.screenshot({ path: join(evidence, '03-saved.png') })
   await panel('#clear', true)
   await expectValues(page, dashboard, 'font-size', '12px', 4)
+  await expectValues(page, sharedGap, 'gap', '10px', gapCount)
   await panel('#clear', true)
   await expectValues(page, dashboard, 'font-size', '15px', 4)
+  await expectValues(page, sharedGap, 'gap', '14px', gapCount)
   await nav(page, 'Today')
   await expectValues(page, dashboard, 'font-size', '15px', 4)
   await nav(page, 'Dashboard')
   await expectValues(page, dashboard, 'font-size', '15px', 4)
   await page.reload()
   await expectValues(page, dashboard, 'font-size', '15px', 4)
-  assert.equal(handoff().operations[0].id, final.id)
+  assert.deepEqual(handoff().operations.map(item => item.id), [final.id, independent.id])
   await context.close()
   await open('cold')
   await expectValues(page, dashboard, 'font-size', '15px', 4)
-  assert.equal(handoff().operations[0].id, final.id)
+  assert.deepEqual(handoff().operations.map(item => item.id), [final.id, independent.id])
   assert.deepEqual(values(await styles(page.locator(dashPeers), 'font-size')), peers)
   assert.equal(git('status', '--porcelain'), '')
-  record('03 Compare, same-route unmounted return and reload, complete Chrome close/reopen, protected Today consumers', { final: final.id, peers })
+  record('03 Compare, same-route unmounted return and reload, complete Chrome close/reopen, legitimate Today consumers', { final: final.id, independent: independent.id, peers })
+  await sourceAcceptance(final, independent, peers)
+}
+
+async function sourceAcceptance(final, independent, peers) {
+  const snapshot = handoff()
+  const { cssOwner, requested } = final.changes[0]
+  assert.equal(cssOwner.selector, dashboard)
+  const file = join(app, cssOwner.file)
+  const original = await readFile(file, 'utf8')
+  const expression = /(\.stat__label\s*\{[^}]*?font-size:\s*)12px(?=\s*;)/g
+  assert.equal([...original.matchAll(expression)].length, 1)
+  await context.close()
+  context = null
+  await writeFile(file, original.replace(expression, (_match, prefix) => prefix + requested))
+  try {
+    const basisBefore = cli('verification-basis', String(appPort))
+    const browser = await chromium.launch({ channel: 'chromium', chromiumSandbox: true })
+    try {
+      const fresh = await browser.newPage({ viewport: { width: 1520, height: 990 } })
+      await fresh.goto(origin)
+      await expectValues(fresh, dashboard, 'font-size', requested, 4)
+      assert.deepEqual(values(await styles(fresh.locator(dashPeers), 'font-size')), peers)
+      assert.equal(await fresh.locator('#localhost-inspector').count(), 0)
+      const gapCount = await fresh.locator(sharedGap).count()
+      await expectValues(fresh, sharedGap, 'gap', '10px', gapCount)
+      await nav(fresh, 'Today')
+      await expectValues(fresh, dashboard, 'font-size', requested, 4)
+      await fresh.screenshot({ path: join(evidence, '03-source-only.png') })
+    } finally { await browser.close() }
+    const basisAfter = cli('verification-basis', String(appPort))
+    assert.deepEqual(basisAfter, basisBefore)
+    const patch = git('diff', '--', cssOwner.file)
+    await writeFile(join(evidence, '03-source-only.patch'), patch + '\n')
+    const reportPath = join(root, 'source-only-report.json')
+    await writeFile(reportPath, JSON.stringify({ projectId: snapshot.project.id, revision: snapshot.revision,
+      sourceBasis: basisAfter, verified: [{ id: final.id, summary: `${cssOwner.file} ${dashboard} ${requested}. Dashboard and Today consumers, protected values, no preview.` }] }))
+    const result = cli('complete', String(appPort), reportPath)
+    assert.ok(result.completed.includes(final.id))
+    assert.deepEqual(handoff().operations.map(item => item.id), [independent.id])
+    record('normal source completion self-check with a fresh source-only browser', { final: final.id, independent: independent.id, result, patch, sourceBasis: basisAfter })
+  } finally { await writeFile(file, original) }
 }
 
 async function spacingAndFaults() {
@@ -246,25 +309,61 @@ async function spacingAndFaults() {
   await select(title, 'font-size')
   await saved(page, calendar, 'font-size', 24, 1, titlePeers, before)
   await saved(page, calendar, 'font-size', 26, 1, titlePeers, before)
-  await select(page.locator(calendarGap), 'gap')
-  await saved(page, calendarGap, 'gap', 21, 1)
-  await saved(page, calendarGap, 'gap', 22, 1)
+  const gapCount = await page.locator(sharedGap).count()
+  const brand = values(await styles(page.locator('.sidebar__brand'), 'gap'))
+  assert.ok(gapCount > 1)
+  await select(page.locator(sharedGap).first(), 'gap', { x: 8, y: 8 })
+  await saved(page, sharedGap, 'gap', 21, gapCount, '.sidebar__brand', brand)
+  await saved(page, sharedGap, 'gap', 22, gapCount, '.sidebar__brand', brand)
   await panel('#undo', true)
-  await expectValues(page, calendarGap, 'gap', '21px', 1)
+  await expectValues(page, sharedGap, 'gap', '21px', gapCount)
   await expectValues(page, calendar, 'font-size', '26px', 1)
   const revision = handoff().revision
   for (const fault of ['save', 'detach']) {
     await worker.evaluate(value => { globalThis.a1Fault = value }, fault)
     await enter('gap', 23)
     await waitFor(async () => (await panel('#status'))?.error, 'No visible error for ' + fault)
-    await expectValues(page, calendarGap, 'gap', '21px', 1)
+    await expectValues(page, sharedGap, 'gap', '21px', gapCount)
     assert.equal(handoff().revision, revision)
     assert.ok(events.some(row => row.fault === fault && row.pathReached && row.faultConfirmed))
     record('normal control fault preserved pending and prior preview', { fault, revision, notice: (await panel('#status')).text })
   }
   await page.reload()
-  await expectValues(page, calendarGap, 'gap', '21px', 1)
+  await expectValues(page, sharedGap, 'gap', '21px', gapCount)
   await page.screenshot({ path: join(evidence, '09-gap-fault-return.png') })
+  await cascadeNegative(title, revision)
+}
+
+async function cascadeNegative(title, revision) {
+  await title.evaluate(node => { node.style.font = '20px sans-serif' })
+  await expectValues(page, calendar, 'font-size', '20px', 1)
+  await title.click({ modifiers: ['Meta'] })
+  await panel('#design-tab', true)
+  await chooseShared()
+  const writes = events.filter(row => row.method === 'CSS.setStyleTexts').length
+  await enter('font-size', 25)
+  await waitFor(async () => (await panel('#status'))?.error, 'Expected explicit conflicting cascade refusal')
+  await expectValues(page, calendar, 'font-size', '20px', 1)
+  assert.equal(handoff().revision, revision)
+  assert.equal(events.filter(row => row.method === 'CSS.setStyleTexts').length, writes)
+  record('live inline font shorthand blocks an ambiguous shared font-size save', { revision, notice: (await panel('#status')).text, writes })
+}
+
+async function flowWitness() {
+  const view = page.frameLocator('#app-preview')
+  await page.locator('#app-preview[data-inspector-document]').waitFor()
+  await heading(view, 'Personal operating system').waitFor()
+  const external = await context.newPage()
+  await external.goto(origin)
+  await expectValues(external, dashboard, 'font-size', '12px', 4)
+  await page.bringToFront()
+  const peers = values(await styles(view.locator(dashPeers), 'font-size'))
+  await select(view.getByText('completed today', { exact: true }), 'font-size')
+  await saved(view, dashboard, 'font-size', 13, 4, dashPeers, peers)
+  await expectValues(external, dashboard, 'font-size', '12px', 4)
+  await page.screenshot({ path: join(evidence, '03-flow-frame.png') })
+  record('installed Flow canvas mutated only its authorized live app frame', { alias: external.url(), externalBaseline: '12px', view: 'same-origin #app-preview' })
+  await external.close()
 }
 
 try {
@@ -272,15 +371,26 @@ try {
   assert.equal(git('status', '--porcelain'), '')
   assert.equal(await listen(8788), false, 'Tasker API port is occupied')
   start('public Tasker API', [join(app, 'node_modules/wrangler/bin/wrangler.js'), 'pages', 'dev', 'public', '--ip', '127.0.0.1', '--port', '8788'], app)
-  start('public Tasker Vite', [join(app, 'node_modules/vite/bin/vite.js'), '--host', '127.0.0.1', '--port', String(appPort), '--strictPort'], app)
+  const capture = join(root, 'flow-capture')
+  if (trial === 'flow') {
+    await mkdir(capture)
+    start('public Tasker Flow', [join(repo, 'scripts/flow/serve.mjs'), '--source', app, String(appPort), capture], app)
+  } else start('public Tasker Vite', [join(app, 'node_modules/vite/bin/vite.js'), '--host', '127.0.0.1', '--port', String(appPort), '--strictPort'], app)
   await waitFor(() => fetch(origin + '/api/sections').then(response => response.ok, () => false), 'Tasker regular start did not finish', 45000)
   record('unchanged public Tasker with ordinary test data', { basis, app, origin, helperPort, rows: await seed(origin) })
   assert.equal(cli('bind', String(appPort), app).source, app)
   start('paired helper', [join(repo, 'local-helper.mjs'), helperState, 'serve'], repo)
   await waitFor(() => listen(helperPort), 'Local helper did not start')
-  await open(trial)
-  if (trial === 'primary') await lifecycle()
-  else await spacingAndFaults()
+  if (trial === 'flow') {
+    const { stdout } = await exec(process.execPath, ['scripts/flow/map.mjs', app, origin, capture], { cwd: repo, timeout: 180000 })
+    record('ordinary Inspector Flow capture prepared without source annotation', { stdout, capture })
+    await open(trial, origin + '/__inspector-flow/?page=/&editor=extension')
+    await flowWitness()
+  } else {
+    await open(trial)
+    if (trial === 'primary') await lifecycle()
+    else await spacingAndFaults()
+  }
   assert.equal(git('status', '--porcelain'), '')
 } catch (error) {
   record('first failure', { error: error.stack ?? error.message, processOutput: services.log() })
