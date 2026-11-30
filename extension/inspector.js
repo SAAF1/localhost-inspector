@@ -166,18 +166,19 @@
     colorCatalog, spacingCatalog, textStyleCatalog,
   }))
   const cdp = ui.createCdpPreview()
-  let cdpSelection, cdpScope
+  let cdpSelection, cdpScope, cdpInspection = 0
   function checkCdpSelection(node) {
-    if (!cdp.available || cdpSelection === node) return
+    if (!cdp.available || loadingRoute || cdpSelection === node) return
+    const request = ++cdpInspection
     cdpSelection = node
     cdpScope = undefined
     if (!node) return
     void cdp.inspect(node).then(result => {
-      if (cdpSelection !== node) return
+      if (request !== cdpInspection || selection.current !== node) return
       cdpScope = result
       renderFields({ keepPopup: true })
     }, error => {
-      if (cdpSelection !== node) return
+      if (request !== cdpInspection || selection.current !== node) return
       cdpScope = { error: error.message }
       renderFields({ keepPopup: true })
     })
@@ -256,6 +257,11 @@
   async function goToEdit(edit) {
     const navigation = ++editNavigation
     status('')
+    if (currentRoute !== route()) onRouteChange()
+    if (loadingRoute) {
+      await window.phaseAInspectorReady
+      if (navigation !== editNavigation || loadingRoute || currentRoute !== route()) return false
+    }
     const needsOriginalView = edit.frameState && edit.frameState !== readFrameState()
     if (!needsOriginalView && (edit.executor === 'authored-source' || recovery.hasPreparedOperation(edit.id) || edit.template || edit.route === savedRoute)) {
       if (await selectEditTarget(edit.id, navigation)) {
@@ -1795,6 +1801,8 @@
     const requestedRoute = currentRoute
     const version = ++activeRouteVersion
     loadingRoute = true
+    cdpInspection++
+    cdpSelection = cdpScope = undefined
     journalRevision = null
     scopedPreviewTargets = false
     landmarkPreviewTargets = false
