@@ -1,0 +1,66 @@
+name: A1 known Tasker regression and receipt integrity
+on:
+  push:
+    branches: [experiment/preview-frameworks-20261130-r01/qa-a1-tasker-integrity]
+
+permissions:
+  contents: read
+
+jobs:
+  installed:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        trial: [primary, companion]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build checked-out Inspector and install pinned browser
+        run: |
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/a1-evidence"
+          (
+            set -e
+            git rev-parse HEAD 'HEAD^{tree}'
+            node --version
+            sha256sum package-lock.json
+            npm ci
+            if ! test -x /usr/bin/lsof; then
+              sudo apt-get update
+              sudo apt-get install -y lsof
+            fi
+            npm run build
+            npx playwright install --with-deps chromium
+          ) 2>&1 | tee "$RUNNER_TEMP/a1-evidence/build.log"
+      - name: Prepare unchanged public Tasker checkout
+        env:
+          WRANGLER_SEND_METRICS: 'false'
+        run: |
+          set -o pipefail
+          (
+            set -e
+            git clone --quiet https://github.com/Dalvelac/Tasker.git "$RUNNER_TEMP/Tasker"
+            git -C "$RUNNER_TEMP/Tasker" checkout --quiet --detach bd697c0cc8e6091868400219076d6ff317c9ae40
+            test "$(git -C "$RUNNER_TEMP/Tasker" rev-parse 'HEAD^{tree}')" = 70a728aaecd2f4c57e9bbf9f218441a588317bfe
+            cd "$RUNNER_TEMP/Tasker/tasker-web"
+            sha256sum package-lock.json schema.sql
+            npm ci
+            npm run db:init
+          ) 2>&1 | tee "$RUNNER_TEMP/a1-evidence/tasker-setup.log"
+      - name: Exercise real installed toolbar and ordinary controls
+        run: |
+          set -o pipefail
+          node tests/pilots/cdp/installed.mjs "$RUNNER_TEMP/Tasker/tasker-web" "$RUNNER_TEMP/a1-evidence" '${{ matrix.trial }}' 2>&1 |
+            tee "$RUNNER_TEMP/a1-evidence/installed.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: a1-cdp-${{ matrix.trial }}
+          path: ${{ runner.temp }}/a1-evidence
+          retention-days: 14

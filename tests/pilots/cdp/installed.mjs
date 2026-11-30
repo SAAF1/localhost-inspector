@@ -258,6 +258,7 @@ async function lifecycle() {
   await page.screenshot({ path: join(evidence, '03-scope.png') })
   await saved(page, dashboard, 'font-size', 13, 4, dashPeers, peers)
   const final = await saved(page, dashboard, 'font-size', 15, 4, dashPeers, peers)
+  const earlier = handoff()
   const gapCount = await page.locator(sharedGap).count()
   const brand = values(await styles(page.locator('.sidebar__brand'), 'gap'))
   await select(page.locator(sharedGap).first(), 'gap', { x: 8, y: 8 })
@@ -286,10 +287,10 @@ async function lifecycle() {
   assert.deepEqual(values(await styles(page.locator(dashPeers), 'font-size')), peers)
   assert.equal(git('status', '--porcelain'), '')
   record('03 Compare, same-route unmounted return and reload, complete Chrome close/reopen, legitimate Today consumers', { final: final.id, independent: independent.id, peers })
-  await sourceAcceptance(final, independent, peers)
+  await sourceAcceptance(final, independent, peers, earlier)
 }
 
-async function sourceAcceptance(final, independent, peers) {
+async function sourceAcceptance(final, independent, peers, earlier) {
   const snapshot = handoff()
   const { cssOwner, requested } = final.changes[0]
   assert.equal(cssOwner.selector, dashboard)
@@ -322,6 +323,24 @@ async function sourceAcceptance(final, independent, peers) {
     const reportPath = join(root, 'source-only-report.json')
     await writeFile(reportPath, JSON.stringify({ projectId: snapshot.project.id, revision: snapshot.revision,
       sourceBasis: basisAfter, verified: [{ id: final.id, summary: `${cssOwner.file} ${dashboard} ${requested}. Dashboard and Today consumers, protected values, no preview.` }] }))
+    const beforeHead = git('rev-parse','HEAD')
+    const report = JSON.parse(await readFile(reportPath,'utf8'))
+    await writeFile(file,original.replace(expression, (_match,prefix) => prefix+'16px'))
+    try {
+      const dirty = cli('verification-basis', String(appPort))
+      assert.notEqual(dirty.digest,basisAfter.digest)
+      assert.equal(git('rev-parse','HEAD'),beforeHead)
+      assert.throws(()=>cli('complete', String(appPort), reportPath), /verified source or build output changed/i)
+      assert.deepEqual(handoff(),snapshot)
+      record('R02 same-HEAD dirty controlling source rejected',{pathReached:true,faultConfirmed:true,beforeHead,stale:basisAfter.digest,current:dirty.digest,restoredOperation:final.id})
+    } finally { await writeFile(file, original.replace(expression, (_match,prefix) => prefix+requested)) }
+    assert.deepEqual(cli('verification-basis', String(appPort)),basisAfter)
+    assert.ok(earlier.revision < snapshot.revision && earlier.operations.some(op=>op.id===final.id))
+    await writeFile(reportPath,JSON.stringify({...report,revision:earlier.revision}))
+    assert.throws(()=>cli('complete', String(appPort), reportPath), /handoff is stale/i)
+    assert.deepEqual(handoff(),snapshot)
+    record('R02 stale journal rejected',{pathReached:true,faultConfirmed:true,earlier:earlier.revision,current:snapshot.revision,restoredOperation:final.id})
+    await writeFile(reportPath,JSON.stringify(report))
     const result = cli('complete', String(appPort), reportPath)
     assert.ok(result.completed.some(entry => entry.id === final.id))
     assert.deepEqual(handoff().operations.map(item => item.id), [independent.id])
