@@ -6,7 +6,7 @@ import { effectivePreparedEdit, pendingEdits, removePendingEdit, setPreviewVisib
 export function journalSnapshot(message, journal, journalRoute, buttonSize, authoredUse = false) {
   if (!validRoute(message.route)) throw Error('Expected a route')
   const route = journalRoute(message.route)
-  const visibleEdits = journal.edits.filter(edit => edit.route === route || edit.template || edit.prepared)
+  const visibleEdits = journal.edits.filter(edit => edit.route === route || edit.template || edit.prepared || edit.cssOwner)
     .map(edit => {
       if (edit.executor !== 'authored-source') return effectivePreparedEdit(edit, journal)
       const { patch, ...sourceReceipt } = edit.sourceReceipt

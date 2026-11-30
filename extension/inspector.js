@@ -146,6 +146,7 @@
     (isCanvasExpanded?.() || !panel.hidden), editText)
   function renderSelection() {
     void inspectSelectedComponent(selection.current, currentRoute).catch(() => {})
+    checkCdpSelection(selection.current)
     renderFields()
     const node = selection.current
     const key = buttonSizeKey
@@ -164,9 +165,26 @@
   const { apply, remove, temporary, discardTemporary } = ui.createStylePreview(() => ({
     colorCatalog, spacingCatalog, textStyleCatalog,
   }))
+  const cdp = ui.createCdpPreview()
+  let cdpSelection, cdpScope
+  function checkCdpSelection(node) {
+    if (!cdp.available || cdpSelection === node) return
+    cdpSelection = node
+    cdpScope = undefined
+    if (!node) return
+    void cdp.inspect(node).then(result => {
+      if (cdpSelection !== node) return
+      cdpScope = result
+      renderFields({ keepPopup: true })
+    }, error => {
+      if (cdpSelection !== node) return
+      cdpScope = { error: error.message }
+      renderFields({ keepPopup: true })
+    })
+  }
   const recovery = ui.createPreviewRecovery({
     apply: applyRestored, remove, canEdit, readFrameState, projectTextStyles: () => textStyleDefinitions,
-    removeButtonSize: entry => changeSessionEntry(entry, false),
+    removeButtonSize: entry => changeSessionEntry(entry, false), cdp,
   })
   const fields = get('fields')
   let renderedSelection
@@ -398,7 +416,7 @@
       const sourceStateChanged = sourceRows().some(edit =>
         snapshot.pending?.find(candidate => candidate.id === edit.id)?.sourceState !== edit.sourceState)
       if (snapshot.revision === journalRevision && !sourceStateChanged) return
-      if (startedRevision !== null && recovery.matchesSnapshot(snapshot.edits.filter(edit => edit.route === snapshot.route || edit.template || edit.prepared || edit.executor === 'authored-source'))) {
+      if (startedRevision !== null && recovery.matchesSnapshot(snapshot.edits.filter(edit => edit.route === snapshot.route || edit.template || edit.prepared || edit.cssOwner || edit.executor === 'authored-source'))) {
         const changes = new Map()
         for (const edit of snapshot.edits) {
           const id = edit.group ?? edit.id
@@ -440,9 +458,12 @@
   async function applyPreviewVisibility(changes, path, version, persist) {
     const local = [...changes.keys()].some(id => recovery.hasOperation(id))
     const buttons = local && !comparing ? recovery.componentEntries() : []
-    if (buttons.length) await rewindComponentEntries(buttons, path, version, persist)
-    else await persist()
     const current = () => isCurrentRoute(path, version)
+    const save = () => buttons.length ? rewindComponentEntries(buttons, path, version, persist) : persist()
+    const css = recovery.cdpRecords()
+    if (!comparing && css.some(edit => changes.has(edit.id))) await cdp.transact(css.map(edit =>
+      changes.has(edit.id) ? { ...edit, previewHidden: changes.get(edit.id) } : edit), current, save)
+    else await save()
     if (!current()) return
     if (local) await recovery.setPreviewHidden(changes, current, comparing)
     if (current()) reportRecovery()
@@ -468,7 +489,9 @@
     const entries = recovery.componentEntries(id)
     let result
     const persist = async () => { result = await write({ type: 'removeEdit', id }, path, version) }
-    if (entries.length) await rewindComponentEntries(entries, path, version, persist)
+    const css = recovery.cdpRecords()
+    if (css.some(edit => edit.id === id)) await cdp.transact(css.filter(edit => edit.id !== id), () => isCurrentRoute(path, version), persist, { check: true })
+    else if (entries.length) await rewindComponentEntries(entries, path, version, persist)
     else await persist()
     if (!isCurrentRoute(path, version)) return
     await recovery.removeOperation(id, result.rebased ?? [], () => isCurrentRoute(path, version))
@@ -529,11 +552,12 @@
     const scope = get('prepared-scope')
     const use = authoredUse && hasSelection ? authored.binding(node) : null
     const editScope = get('authored-edit-scope')
+    if (cdp.available) editScope.setAttribute('aria-label', 'Edit scope')
     if (scopeSelection !== node) {
-      editScope.value = 'shared'
+      editScope.value = authoredUse ? 'shared' : 'selected'
       scopeSelection = node
     }
-    editScope.hidden = !authoredUse || !hasSelection
+    editScope.hidden = !(authoredUse || cdp.available) || !hasSelection
     const preparedStylesUnavailable = document.querySelector('meta[name="inspector-prepared-styles"][content="unavailable"]')
     scope.hidden = !shared.length && editScope.hidden && !(hasSelection && preparedStylesUnavailable)
     const cohort = use ? authored.members(use) : []
@@ -543,6 +567,8 @@
     try { origin = JSON.parse(node?.getAttribute('data-li-source-use')) } catch { /* Unmarked source. */ }
     const selectedHeight = selectedUseHeight && hasSelection && editScope.value === 'selected' && ui.selectedUse(node)
     const authoredLabel = actions.map(action => action === 'paint' ? 'text color' : 'fixed spacing').join(', ')
+    const cdpOwners = cdp.available && cdpSelection === node && cdpScope && Object.entries(cdpScope).flatMap(([property, result]) =>
+      result?.owner ? [property + ' · ' + result.owner.selector + ' · ' + result.owner.file + ' · ' + result.mounted + ' mounted'] : [])
     scope.textContent = [authoredUse && hasSelection && (authoredLabel
       ? 'Shared candidate source · ' + authoredLabel : 'Shared candidate source unavailable for text color and fixed spacing'),
       authoredUse && !shared.length && origin?.file && 'Selected source · ' + origin.file + ' · ' + origin.owner,
@@ -554,6 +580,9 @@
         ? (node.hasAttribute('data-li-record-scope') && node.getAttribute('data-inspector-target') ? 'One record · source handoff available for corner radius' : ui.recordContracts.available(node) ? 'One record · source handoff for corner radius and solid Fill' : selectedHeight ? 'Selected action · fixed Height handoff at ' + selectedHeight.owner : 'Selected occurrence preview · separate from source handoff')
         : contract && contract.file + ' · ' + ui.preparedPreview.membersOf(contract.revision,undefined,contract.instance).length + ' mounted'),
       hasSelection && preparedStylesUnavailable && 'Shared stylesheet controls are unavailable in this preview.',
+      cdp.available && hasSelection && (cdpOwners?.length
+        ? 'Shared CSS · all consumers · ' + cdpOwners.join(' · ')
+        : editScope.value === 'shared' && (cdpScope ? 'No verified shared CSS owner for font size or gap.' : 'Checking shared CSS owner…')),
     ].filter(Boolean).join(' · ')
     const canvasPaint = isCanvasExpanded?.() && ui.syncCanvasBackground(host, colorCatalog)
     const groupCount = selection.group.length
@@ -1101,6 +1130,32 @@
       if (tokenOptions) throw Error('The selected property cannot be edited.')
       return
     }
+    if (cdp.available && cdp.properties.includes(property) && get('authored-edit-scope').value === 'shared' && !selectionOnly &&
+        (cdpScope?.[property]?.owner || !authoredUse)) {
+      const receipt = cdpSelection === node && cdpScope?.[property]
+      if (!receipt?.owner) throw Error('A shared CSS owner is unavailable. Select the element again to check its source.')
+      if (tokenOptions || !cdp.eligibleValue(requested) || !CSS.supports(property, requested))
+        throw Error('The shared CSS declaration accepts a literal pixel value.')
+      const path = currentRoute
+      const version = activeRouteVersion
+      const before = getComputedStyle(node).getPropertyValue(property)
+      if (before === requested) return
+      const edit = {
+        id: crypto.randomUUID(), route: path, property, before, requested, observed: requested,
+        cssOwner: receipt.owner, intent: 'feature-template', restore: 'unique',
+        target: { tag: node.localName, key: null, slot: node.getAttribute('data-slot'), id: node.id || null },
+        sourceContext: ui.describeSourceContext(node), viewport: { width: innerWidth, height: innerHeight },
+      }
+      const current = () => node.isConnected && selection.current === node && isCurrentRoute(path, version)
+      const peersUnchanged = cdp.capturePeers(node, edit)
+      await cdp.transact([...recovery.cdpRecords(), edit], current, async () => {
+        if (!current() || !peersUnchanged()) throw Error('The shared CSS selection or a protected peer changed.')
+        await write({ type: 'save', record: edit }, path, version)
+      }, { anchor: node })
+      if (current()) recovery.remember(edit)
+      reportRecovery()
+      return
+    }
     const prepared = ui.preparedPreview.contract(node)
     if (authoredUse && get('authored-edit-scope').value === 'selected') selectionOnly = true
     const qualifiedPrepared = (prepared?.style === property || prepared?.styles?.includes(property)) && !tokenOptions?.pendingColor
@@ -1575,7 +1630,10 @@
     const removedPart = recovery.renderedPartEdit(id)
     const entries = recovery.componentEntries(id)
     const persist = () => write({ type: 'undo', id }, requestedRoute, version)
-    if (entries.length) await rewindComponentEntries(entries, requestedRoute, version, persist)
+    const css = recovery.cdpRecords()
+    if (css.some(edit => edit.id === id)) await cdp.transact(css.filter(edit => edit.id !== id),
+      () => isCurrentRoute(requestedRoute, version), persist, { check: true })
+    else if (entries.length) await rewindComponentEntries(entries, requestedRoute, version, persist)
     else await persist()
     if (isCurrentRoute(requestedRoute, version)) {
       const current = () => isCurrentRoute(requestedRoute,version)
@@ -1602,6 +1660,8 @@
       }
       const entries = recovery.componentEntries()
       if (entries.length) await rewindComponentEntries(entries, path, version)
+      if (!isCurrentRoute(path, version)) return
+      await cdp.project([], () => isCurrentRoute(path, version))
       if (!isCurrentRoute(path, version)) return
       comparing = true
       recovery.showOriginal()
@@ -1656,7 +1716,7 @@
             const original = await ui.componentEdits.change(target, requestedRoute, state, { overridden: false })
             reset.push({ target, original, state })
           }
-          await write({ type: 'resetAll' }, requestedRoute, version)
+          await cdp.transact([], () => isCurrentRoute(requestedRoute, version), () => write({ type: 'resetAll' }, requestedRoute, version))
           hasOlderComponentOverrides = false
         } catch (error) {
           for (const { target, original, state } of reset.reverse()) {
@@ -1727,7 +1787,7 @@
       const firstEdit = snapshot.edits.find(edit => edit.target.mount === target.mount && edit.target.field === target.field)
       return !firstEdit || firstEdit.beforeState.overridden
     })
-    recovery.load(snapshot.edits.filter(edit => edit.route === snapshot.route || edit.template || edit.prepared || edit.executor === 'authored-source'), snapshot.route)
+    recovery.load(snapshot.edits.filter(edit => edit.route === snapshot.route || edit.template || edit.prepared || edit.cssOwner || edit.executor === 'authored-source'), snapshot.route)
     return snapshot.revision
   }
   let currentRoute = route()

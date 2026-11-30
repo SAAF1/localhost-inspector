@@ -1,6 +1,7 @@
 import { constants } from 'node:fs'
 import { access } from 'node:fs/promises'
 import { featureTemplateScope, sourceContextFrom } from './source-handoff.mjs'
+import { cdpProperties, pixels, validCssOwner } from './extension/cdp-css-contract.js'
 import { preparedStyleProperties, colors, declaresVariable, journalTarget, targetFingerprint, templateFingerprint, textStyleProperties,
   validRoute, validScopedTarget, validTargetKey, validTextStyleValue, validValue, variableName } from './journal-values.mjs'
 
@@ -12,6 +13,13 @@ export function journalValidators(journalRoute) {
     const spacing = record?.spacingToken
     const pending = record?.pendingColor
     const reference = token ?? spacing
+    const cssOwner = record?.cssOwner
+    if (cssOwner !== undefined && (!validCssOwner(cssOwner) || !cdpProperties.includes(record.property) ||
+        !pixels.test(record.before) || !pixels.test(record.requested) || record.requested !== record.observed ||
+        record.intent !== featureTemplateScope || record.restore !== 'unique' ||
+        group || reference || pending || record.template || record.prepared || record.recordScope || record.selectedUse || record.frameState)) {
+      throw Error('Invalid shared CSS owner')
+    }
     const validTextStyleRequest = group && !reference && !pending &&
       textStyleProperties.includes(record?.property) && (
         pendingTextStyle
@@ -133,6 +141,7 @@ export function journalValidators(journalRoute) {
     const textStyleToken = textStyle ? { source: textStyle.source, name: textStyle.name } : undefined
     return {
       id, route: journalRoute(route), property, requested, observed, before, restore,
+      ...(cssOwner ? { cssOwner: Object.fromEntries(['file', 'entry', 'selector', 'baseline', 'revision'].map(key => [key, cssOwner[key]])) } : {}),
       ...(prepared ? { prepared: { ...(prepared.styleInput ? {styleInput:true} : {}), ...(prepared.mapping ? {mapping:prepared.mapping} : {}),
         ...(prepared.instance !== undefined ? {instance:prepared.instance} : {}), ...(prepared.authored ? {authored:prepared.authored} : {}), site: prepared.site, revision: prepared.revision, file: prepared.file, ...(field ? { field } : {}),
         ...(prepared.effect ? {effect:{property:prepared.effect.property,value:prepared.effect.value,

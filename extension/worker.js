@@ -2,6 +2,7 @@ import { inspectorModules } from './inspector-modules.js'
 import { dockFlowInspector, flowPath, isFlowChild, watchFlowFrame } from './flow-attachment.js'
 import { componentPreviewRequest, previewButtonSize } from './component-preview.js'
 import { captureEditEvidence } from './capture-evidence.js'
+import { cdpCssRequest, forgetCdpTab } from './cdp-css.js'
 
 const defaultPort = 5188
 const setting = 'helperKey'
@@ -110,6 +111,7 @@ chrome.tabs.onUpdated.addListener((tabId, change) => {
   if (change.status === 'loading') pendingCaptures.delete(tabId)
 })
 chrome.tabs.onRemoved.addListener(tabId => {
+  forgetCdpTab(tabId)
   pendingCaptures.delete(tabId)
   void chrome.storage.session.remove(['tab:' + tabId, 'flow:' + tabId])
   const id = returnScriptId(tabId)
@@ -145,6 +147,11 @@ async function handle(message, sender) {
     sender.documentLifecycle === 'active' && sender.tab.url && new URL(sender.tab.url).pathname === flowPath
   if (shell || (sender.frameId !== 0 && !authorizedChild)) {
     throw Error('Document is not attached')
+  }
+  if (['cdpCssInspect', 'cdpCssChange', 'cdpCssRollback'].includes(message.type)) {
+    return cdpCssRequest(sender, message, proof => call({
+      type: 'qualifyCssSource', ...proof, origin, expectedBindingId: grant.binding,
+    }))
   }
   if (message.type === 'complete') throw Error('Completion requires the local helper command')
   if (message.type === 'saveEvidence') throw Error('Evidence must come from the browser capture')

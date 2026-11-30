@@ -16,6 +16,7 @@ import { recheckPreparedOwners } from './prepared-requalification.mjs'
 import { buildSourceHandoff } from './source-handoff.mjs'
 import { assertAuthoredReady, authoredResult, authoredTransactions, guardAuthoredJournalOperation, requireAuthoredCandidate } from './authored-transactions.mjs'
 import { addVisualEvidence, maxEvidenceLength, removeVisualEvidence, saveVisualEvidence } from './visual-evidence.mjs'
+import { qualifyCssSource, requireCssSource } from './cdp-css-source.mjs'
 
 const exec = promisify(execFile)
 const lsofPath = process.platform === 'linux' ? '/usr/bin/lsof' : '/usr/sbin/lsof'
@@ -431,6 +432,7 @@ async function handle(message) {
     return { source: catalog.source, names: catalog.names, canCreate, canCreateDefinition: canCreate }
   }
   if (message.type === 'check') return { id: binding.id, visualEvidence: binding.visualEvidence === true }
+  if (message.type === 'qualifyCssSource') return qualifyCssSource(binding, message)
   const file = join(root, binding.id + '-changes.json')
   const journal = await read(file, { version: 2, revision: 0, binding, edits: [] })
   assertJournalBinding(journal, binding)
@@ -494,6 +496,9 @@ async function handle(message) {
     const operation = {status:'pending',changes:[message.record]}
     await recheckPreparedOwners(binding, [operation], read)
     if (operation.status !== 'pending') throw Error('The reviewed binding changed. No edit was saved.')
+  }
+  if (message.type === 'save' && message.record?.cssOwner !== undefined) {
+    await requireCssSource(binding, message.record.cssOwner, message.record.property)
   }
   if (message.type === 'savePairedPadding' && message.records?.some?.(record=>record.prepared?.mapping))
     throw Error('Reviewed bindings require individual property edits.')

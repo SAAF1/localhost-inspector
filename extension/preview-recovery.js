@@ -298,7 +298,7 @@
   )).filter(node => node instanceof HTMLElement && templateMatches(edit, node) &&
     node.getClientRects().length && getComputedStyle(node).visibility === 'visible')
   ui.templatePreview = { attribute: templateAttribute, of: templateOf, nodes: templateNodes }
-  ui.createPreviewRecovery = ({ apply, remove, canEdit, removeButtonSize, readFrameState, projectTextStyles }) => {
+  ui.createPreviewRecovery = ({ apply, remove, canEdit, removeButtonSize, readFrameState, projectTextStyles, cdp }) => {
     const saved = new Map()
     const attached = new Map()
     const inlineStacks = new WeakMap()
@@ -489,6 +489,7 @@
         },
       }
     }
+    const cdpRecords = () => [...saved.values()].filter(edit => edit.cssOwner)
     function clear() {
       stagedPrepared = []
       ui.preparedPreview.project([])
@@ -662,6 +663,7 @@
 
     async function restore(isCurrent, fromOriginal = false) {
       projectPrepared()
+      await cdp.project(cdpRecords(), isCurrent, { restoring: true })
       const exactNodes = fromOriginal ? original : new Map()
       // Retain exact references for hidden session-only edits across comparison.
       const groups = operations()
@@ -670,7 +672,7 @@
       const definitions = new Map(pendingTextStyles().map(style => [style.name, style]))
       for (const edits of groups.values()) {
         if (!isCurrent()) return
-        if (edits[0].prepared || edits[0].executor === 'authored-source' || edits[0].previewHidden) continue
+        if (edits[0].prepared || edits[0].cssOwner || edits[0].executor === 'authored-source' || edits[0].previewHidden) continue
         if (edits[0].template) {
           await restoreTemplate(edits, isCurrent)
           continue
@@ -780,6 +782,7 @@
 
     function observeMember(edit, hidden, state) {
       if (!inState(edit, state)) return { state: 'unobservable' }
+      if (edit.cssOwner) return cdp.observe(edit, hidden)
       if (edit.prepared) return ui.preparedPreview.observe(edit, visible, hidden)
       if (edit.executor === 'authored-source') {
         const latest = [...saved.values()].findLast(member => member.authoredBinding?.id === edit.authoredBinding.id)
@@ -827,6 +830,7 @@
 
     return {
       projectPrepared, stagePrepared,
+      cdpRecords,
       get hasPrepared() { return Array.from(saved.values()).some(edit => edit.prepared) },
       ownsLiveProperty(node, property) {
         const entry = inlineStacks.get(node)?.get(property)?.at(-1)
@@ -855,7 +859,9 @@
         return pending && entries.length === ui.textStyleProperties.length &&
           entries.every(entry => entry.pendingTextStyle?.name === pending.name && !lostPreview(entry)) ? pending : null
       },
-      get hasAttached() { return attached.size > 0 || Array.from(saved.values()).some(edit => edit.prepared && !edit.previewHidden && ui.preparedPreview.locate(edit)) },
+      get hasAttached() { return attached.size > 0 || Array.from(saved.values()).some(edit =>
+        edit.cssOwner ? cdp.observe(edit, edit.previewHidden).state === 'applied' :
+          edit.prepared && !edit.previewHidden && ui.preparedPreview.locate(edit)) },
       get hasAttachedButtonSize() {
         return Array.from(attached.values()).some(entry => entry.property === 'button-size')
       },
@@ -873,7 +879,7 @@
             return { state: 'unobservable' }
           if (!ui.componentEdits.equal(actual, edit.afterState)) return { ...observation, state: 'failed' }
         }
-        if (observation.node || observation.state === 'stale' || edit.prepared || edit.executor === 'authored-source' ||
+        if (observation.node || observation.state === 'stale' || edit.prepared || edit.cssOwner || edit.executor === 'authored-source' ||
             (edit.frameState && !inState(edit, readFrameState()))) return observation
         const current = () => isCurrent() && saved.get(edit.id) === edit &&
           (!edit.frameState || inState(edit, readFrameState()))
@@ -911,7 +917,7 @@
         return Array.from(operations().values(), edits => {
           const result = observeOperation(edits, false, state)
           const [edit] = edits
-          if (result.state === 'unobservable' && (edit.prepared || edit.executor === 'authored-source' || edit.route !== savedRoute)) return null
+          if (result.state === 'unobservable' && (edit.prepared || edit.cssOwner || edit.executor === 'authored-source' || edit.route !== savedRoute)) return null
           if (result.state === 'stale' && edit.prepared) return 'prepared-stale'
           if (result.state === 'stale' && edit.executor === 'authored-source') return 'authored-stale'
           return result.state
@@ -920,15 +926,17 @@
       get hasConflicts() { return [...conflicts].some(id => !saved.get(id)?.previewHidden) },
       get lastSavedId() {
         return Array.from(saved.values()).findLast(edit => edit.route === savedRoute ||
+          (edit.cssOwner && cdp.observe(edit, false).node) ||
           (edit.executor === 'authored-source' && ui.authoredUsePreview.members(edit.authoredBinding).length > 0) ||
           (edit.prepared && ui.preparedPreview.locate(edit)) ||
           (edit.template && templateNodes(edit).some(node => sameTemplateSource(edit, node) !== false)))?.id
       },
       get needsRestore() {
         if (hasStyleConflict()) return true
+        if (cdp.needsRestore(cdpRecords())) return true
         const state = currentState()
         return Array.from(operations().values()).some(edits => {
-          if (edits[0].prepared || edits[0].executor === 'authored-source' || edits[0].previewHidden) return false
+          if (edits[0].prepared || edits[0].cssOwner || edits[0].executor === 'authored-source' || edits[0].previewHidden) return false
           if (!sharedGroupValid(edits)) return edits.some(edit => attached.has(edit.id))
           if (edits[0].template) {
             return edits.some(edit => templateLayers(edit.id).some(([, entry]) =>

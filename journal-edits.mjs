@@ -1,3 +1,5 @@
+import { sameCssOwner } from './extension/cdp-css-contract.js'
+
 export function effectivePreparedEdit(edit, journal) {
   const revision = journal.preparedRevisions?.[edit.id]
   return edit.prepared && revision && revision !== edit.prepared.revision
@@ -49,6 +51,7 @@ export function setPreviewVisibility(edits, id, hidden) {
 }
 
 function sameOccurrence(a, b) {
+  if (a.cssOwner || b.cssOwner) return Boolean(sameCssOwner(a.cssOwner, b.cssOwner))
   if (a.prepared || b.prepared) return Boolean(a.prepared && a.prepared.revision === b.prepared?.revision &&
     a.prepared.instance === b.prepared.instance)
   const left = a.target
@@ -95,7 +98,7 @@ export function removePendingEdit(edits, id, preparedRevisions) {
     const effective = next => effectivePreparedEdit(next, { preparedRevisions })
     const possible = later.filter(entry => sameOccurrence(current, effective(entry)) && entry.property === edit.property)
     const guarded = next => edit.target.id || (edit.target.anchor && next.target.anchor)
-    const sameVerifiedTarget = next => edit.prepared ? sameOccurrence(current,effective(next)) : edit.template || next.template
+    const sameVerifiedTarget = next => edit.prepared || edit.cssOwner ? sameOccurrence(current,effective(next)) : edit.template || next.template
       ? Boolean(edit.template && edit.template === next.template && edit.templateSourceFingerprint === next.templateSourceFingerprint)
       : edit.frameState === next.frameState && Boolean(edit.target.key ||
       (guarded(next) && edit.target.regionFingerprint &&

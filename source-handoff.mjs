@@ -1,4 +1,5 @@
 import { effectivePreparedEdit } from './journal-edits.mjs'
+import { cssOwnerKey } from './extension/cdp-css-contract.js'
 export const featureTemplateScope = 'feature-template'
 const targetContextLimit = 6
 const childTagLimit = 4
@@ -41,6 +42,7 @@ const instructions = [
   'For a reviewed preview binding, use previewScope for the authored host and any separate invocation and declaration. Keep a selected binding specific to that authored occurrence. For shared uses, keep other consumers outside the verified scope unchanged. For padding-top, preserve each other authored side and existing conditions.',
   'For a selected-record operation, requalify the caller, component, root and record expression before source work. Keep the edit conditional on that one unique frontend record. Verify reorder, disappearance, duplicate IDs and peers. Never write entity data to change presentation.',
   'For feature-template operations, prove the narrowest existing feature-template owner and its real consumers. A click identifies an example rendered use. Apply to the shared template, including its legitimate uses after a reorder. Preserve neighboring lookalikes and unrelated features. Never introduce a one-off instance override or redefine a global token to achieve a local binding.',
+  'For a shared CSS owner, verify the existing selector and declaration in cssOwner.file and the import from cssOwner.entry. Check the full authored uses of the class and preserve other declarations. The mounted preview does not establish consumers on unopened routes.',
   'A templateSourceFingerprint identifies the CSS declaration used to scope a browser preview. A shared template can contain separately styled variants. Check the actual declaration and preserve any overriding variants when applying the change.',
   'Before writing, report any real consumers outside the demonstrated preview. If the user has not already authorized that wider scope, leave the operation pending for review. A no-effect browser preview (such as padding on a native table row) is insufficient to infer an edit to another element or property.',
   'Apply the exact declaration or named binding. affectedProperties lists the write scope, including both axes for gap. Preserve the other declarations, responsive states, theme relationships and behavior. Computed before and observed values are viewer context, not the authored source or proof that a named binding exists.',
@@ -57,13 +59,13 @@ function affectedProperties(property) {
   return property === 'gap' ? ['row-gap', 'column-gap'] : [property]
 }
 
-function operationChanges({ id, route, target, sourceContext, prepared, recordScope, selectedUse, template, templateSourceFingerprint, viewport, property, requested, before, observed, restore,
+function operationChanges({ id, route, target, sourceContext, prepared, recordScope, selectedUse, template, templateSourceFingerprint, viewport, property, requested, before, observed, restore, cssOwner,
   colorToken, spacingToken, textStyleToken, pendingColor, pendingTextStyle, pendingTextStyleName }) {
   const { tag, id: elementId, slot, key, classFingerprint } = target
   return {
     id, route, viewport, ...(selectedUse ? {selectedUse} : {}), ...(recordScope ? { recordScope } : {}), ...(prepared ? { prepared } : {}), target: { tag, id: elementId, slot, key, classFingerprint },
     sourceContext: sourceContextFrom(sourceContext), previewRestore: restore, ...(template ? { template, templateSourceFingerprint } : {}),
-    property, affectedProperties: affectedProperties(property), requested, before, observed,
+    property, affectedProperties: affectedProperties(property), requested, before, observed, ...(cssOwner ? { cssOwner } : {}),
     colorToken, spacingToken, textStyleToken, pendingColor, pendingTextStyle, pendingTextStyleName,
   }
 }
@@ -94,9 +96,10 @@ export function sourceWinners(journal) {
   const keys = new Map()
   for (const record of journal.edits) {
     // The eye temporarily hides a preview. Undo removes the design intent.
-    if ((!record.prepared && !record.recordScope && !record.selectedUse) || record.undone || record.executor === 'authored-source') continue
+    if ((!record.prepared && !record.recordScope && !record.selectedUse && !record.cssOwner) || record.undone || record.executor === 'authored-source') continue
     const edit = effectivePreparedEdit(record, journal)
-    const key = edit.selectedUse ? JSON.stringify(['selected-use',edit.route,edit.selectedUse,edit.property]) : edit.recordScope ? JSON.stringify(['selected-record',edit.recordScope.requalifiedKey ?? edit.recordScope.key,edit.property]) :
+    const key = edit.cssOwner ? cssOwnerKey(edit.cssOwner, edit.property) :
+      edit.selectedUse ? JSON.stringify(['selected-use',edit.route,edit.selectedUse,edit.property]) : edit.recordScope ? JSON.stringify(['selected-record',edit.recordScope.requalifiedKey ?? edit.recordScope.key,edit.property]) :
       JSON.stringify([edit.prepared.site, edit.prepared.revision, edit.prepared.instance, edit.prepared.field ?? edit.property])
     keys.set(edit.id, key)
     winners.set(key, { operation: edit.group ?? edit.id, member: edit.id })
@@ -109,7 +112,7 @@ export function buildSourceHandoff(binding, journal) {
   const byOperation = new Map()
   for (const edit of journal.edits) {
     if (edit.undone || edit.executor === 'authored-source') continue
-    if ((edit.prepared || edit.recordScope || edit.selectedUse) && winners.get(edit.id)?.member !== edit.id) continue
+    if ((edit.prepared || edit.recordScope || edit.selectedUse || edit.cssOwner) && winners.get(edit.id)?.member !== edit.id) continue
     const id = edit.group ?? edit.id
     if (!byOperation.has(id)) byOperation.set(id, [])
     byOperation.get(id).push(effectivePreparedEdit(edit, journal))
