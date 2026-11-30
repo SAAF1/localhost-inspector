@@ -1,0 +1,9 @@
+{
+  "viewport": {"width": 1440, "height": 900},
+  "frames": [
+    {"id":"frame-1","route":"/editor","label":"Editor","steps":[],"checkpoint":[]},
+    {"id":"frame-2","route":"/bug-report","label":"Report a bug","steps":[],"checkpoint":[]}
+  ],
+  "connections": [],
+  "gaps": []
+}
