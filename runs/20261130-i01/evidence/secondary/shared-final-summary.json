@@ -1,0 +1,311 @@
+{
+  "job": "https://github.com/SAAF1/localhost-inspector/actions/runs/46473726589/job/142042161113",
+  "observations": [
+    {
+      "name": "exact-inputs",
+      "observed": {
+        "product": "f5821df7332b859cf98eddacee860b34967ac1dd",
+        "tree": "0145de28b080797f3cacb045157af8ad0f1e2a03",
+        "extension": "82de59ab509881e5107ef3a8de56afe3082b6da1d8d41d1bd29e748bf6bc53ac",
+        "subject": "fb5ceb09a6130db7510f9fff4a7d943f3b2d80b4",
+        "subjectTree": "1817ace7605869226036865f284be6866f6a5222",
+        "lock": "6984b2a607cc793bfda577ccba5da06231636bc9973c0f396e55f946ca801bb3",
+        "clean": true
+      }
+    },
+    {
+      "name": "first-boot",
+      "observed": {
+        "browser": "Chrome/158.0.8127.18",
+        "entry": "embedded Studio",
+        "port": 5267,
+        "helperPort": 5188,
+        "document": "a457e8f04aa796dc50770f109d184aaa9b389b8429eda73d49bd7dfdb199aa9c",
+        "generation": 1796059816442.9,
+        "viewport": {
+          "outer": [
+            1480,
+            1024
+          ],
+          "inner": [
+            1480,
+            958
+          ],
+          "rect": {
+            "x": 0,
+            "y": 66,
+            "width": 1480,
+            "height": 958
+          }
+        }
+      }
+    },
+    {
+      "name": "native-pointer-location",
+      "observed": {
+        "label": "Add Note",
+        "center": {
+          "x": 1406.8125,
+          "y": 101,
+          "targetHit": true,
+          "frameHit": true,
+          "parentHit": null
+        },
+        "used": {
+          "x": 1406.8125,
+          "y": 101,
+          "targetHit": true,
+          "frameHit": true,
+          "parentHit": null
+        },
+        "modifier": false
+      }
+    },
+    {
+      "name": "native-record-created",
+      "observed": {
+        "id": "b4af87f045489055b4d5da4a4ddf4279638ab49720e629be3f79f3c44ebb4b1b",
+        "visibleArchiveActions": 1
+      }
+    },
+    {
+      "name": "native-pointer-location",
+      "observed": {
+        "label": "Add Note",
+        "center": {
+          "x": 1406.8125,
+          "y": 101,
+          "targetHit": true,
+          "frameHit": true,
+          "parentHit": null
+        },
+        "used": {
+          "x": 1406.8125,
+          "y": 101,
+          "targetHit": true,
+          "frameHit": true,
+          "parentHit": null
+        },
+        "modifier": false
+      }
+    },
+    {
+      "name": "native-record-created",
+      "observed": {
+        "id": "7024b9783a3a2df6f3fd9cda96559011bcb9e5b497cef7beb915308f76327522",
+        "visibleArchiveActions": 2
+      }
+    },
+    {
+      "name": "native-baseline",
+      "observed": {
+        "archive": [
+          "4px",
+          "4px"
+        ],
+        "edit": [
+          "4px",
+          "4px"
+        ],
+        "heading": " Notes App",
+        "sameClasses": true,
+        "nativeIds": "3fb34a4ee051d47f232b8b57360141bd1cc5526182055d980b0d6b4b3437e34d",
+        "pinnedCount": 1
+      }
+    },
+    {
+      "name": "native-pointer-location",
+      "observed": {
+        "label": "Archive selection",
+        "center": {
+          "x": 607.328125,
+          "y": 321,
+          "targetHit": false,
+          "frameHit": true,
+          "parentHit": null
+        },
+        "used": {
+          "x": 615.028125,
+          "y": 321,
+          "targetHit": true,
+          "frameHit": true,
+          "parentHit": null
+        },
+        "modifier": true
+      }
+    },
+    {
+      "name": "trusted-selection",
+      "observed": {
+        "outlineDelta": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "sharedUseCount": 2,
+        "archive": [
+          "4px",
+          "4px"
+        ],
+        "edit": [
+          "4px",
+          "4px"
+        ],
+        "heading": " Notes App"
+      }
+    },
+    {
+      "name": "saved-change",
+      "observed": {
+        "operation": "ebd8ca2541df2357d2847292144d8db5e3ccc20e9f5e3cbe70817b9548e8dcaa",
+        "status": "pending",
+        "archive": [
+          "7px",
+          "7px"
+        ],
+        "edit": [
+          "4px",
+          "4px"
+        ],
+        "heading": " Notes App"
+      }
+    },
+    {
+      "name": "restart-cleanup",
+      "observed": {
+        "closed": true,
+        "remaining": {
+          "studio": [],
+          "helper": [],
+          "browser": 0
+        },
+        "ordinaryReview": []
+      }
+    },
+    {
+      "name": "cold-boot",
+      "observed": {
+        "browser": "Chrome/158.0.8127.18",
+        "entry": "embedded Studio",
+        "port": 5267,
+        "helperPort": 5188,
+        "document": "a457e8f04aa796dc50770f109d184aaa9b389b8429eda73d49bd7dfdb199aa9c",
+        "generation": 1796059819875.6,
+        "viewport": {
+          "outer": [
+            1480,
+            1024
+          ],
+          "inner": [
+            960,
+            958
+          ],
+          "rect": {
+            "x": 280,
+            "y": 66,
+            "width": 960,
+            "height": 958
+          }
+        }
+      }
+    },
+    {
+      "name": "cold-saved-row-observation",
+      "observed": {
+        "operation": "ebd8ca2541df2357d2847292144d8db5e3ccc20e9f5e3cbe70817b9548e8dcaa",
+        "status": "pending",
+        "nativeIds": "3fb34a4ee051d47f232b8b57360141bd1cc5526182055d980b0d6b4b3437e34d",
+        "sameNativeIds": true,
+        "rowVisible": true,
+        "rowSelectedBeforeClick": false,
+        "pointerHitsRow": true,
+        "rowSelectedAfterClick": false,
+        "notice": "Shared corners are previewed at 7px on 2 elements. Inspector couldn’t identify the original element. Command-click the intended element to inspect it.",
+        "outlineWhileEdits": false,
+        "liveWhileEdits": null,
+        "designUnderNormalDesignTab": true,
+        "sharedUseCount": null,
+        "outlineInDesign": false,
+        "liveInDesign": null,
+        "archive": [
+          "7px",
+          "7px"
+        ],
+        "edit": [
+          "4px",
+          "4px"
+        ],
+        "heading": " Notes App"
+      }
+    },
+    {
+      "name": "source-review-start",
+      "observed": {
+        "operation": "ebd8ca2541df2357d2847292144d8db5e3ccc20e9f5e3cbe70817b9548e8dcaa",
+        "actualPendingRow": true,
+        "sourceClean": true
+      }
+    },
+    {
+      "name": "source-written",
+      "observed": {
+        "changedFiles": 1,
+        "changedSource": true,
+        "diffDigest": "e2bb0e9e97dbd8f219cfe7033f22d595ff8f37ac5aec6ae1f05a951fe835b149"
+      }
+    },
+    {
+      "name": "ordinary-review-open",
+      "observed": {
+        "independentOrigin": true,
+        "inspectorPresent": false,
+        "reviewPort": 39793,
+        "ownedStop": "Studio review confirmation or Studio stop"
+      }
+    },
+    {
+      "name": "ordinary-source-result",
+      "observed": {
+        "archive": [
+          "7px",
+          "7px"
+        ],
+        "edit": [
+          "4px",
+          "4px"
+        ],
+        "onePinned": true,
+        "filtered": 1,
+        "cleared": 2
+      }
+    },
+    {
+      "name": "source-accepted",
+      "observed": {
+        "operation": "ebd8ca2541df2357d2847292144d8db5e3ccc20e9f5e3cbe70817b9548e8dcaa",
+        "retired": true,
+        "finalStatus": "absent",
+        "reviewPortClosed": true,
+        "sameSourceDiff": true
+      }
+    },
+    {
+      "name": "final-cleanup",
+      "observed": {
+        "closed": true,
+        "remaining": {
+          "studio": [],
+          "helper": [],
+          "browser": 0
+        },
+        "ordinaryReview": [
+          {
+            "port": 39793,
+            "listeners": []
+          }
+        ]
+      }
+    }
+  ]
+}

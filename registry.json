@@ -2,7 +2,7 @@
   "suite_id": "localhost-inspector-studio-integration",
   "run_id": "20261130-i01",
   "protocol": "1.0",
-  "owner": "cloud-master-af3861e9c039",
+  "owner": null,
   "claim_id": "a4b14fbf-c50f-4aec-a4a0-27b8b294336b",
   "claim_parent": "df05c9d1334c742110bfb90794e38dcaf1369a0b",
   "prior_registry": "absent",
@@ -10,8 +10,8 @@
   "start": "2026-11-30T15:43:00Z",
   "deadline": "2026-12-01T03:43:00Z",
   "feature_cutoff": "2026-12-01T01:43:00Z",
-  "status": "running",
-  "latest_checkpoint": "2026-11-30T17:24:58.830788+00:00",
+  "status": "conditional",
+  "latest_checkpoint": "2026-11-30T17:31:49.643306+00:00",
   "caps_minutes": {
     "aggregate": 1440,
     "elapsed": 720,
@@ -23,14 +23,11 @@
     "W2": 0,
     "W3": 0,
     "W4": 0,
-    "W5": 100,
-    "W6": 25,
+    "W5": 0,
+    "W6": 0,
     "flex": 0
   },
-  "active_jobs": [
-    "W5 independent Notes Gui hosted proof and fresh source workers",
-    "Master evidence review and closure"
-  ],
+  "active_jobs": [],
   "record": "runs/20261130-i01/run.json",
   "ci": [
     {
@@ -56,22 +53,29 @@
     {
       "run": 46471554927,
       "stage": "second independent source-alternatives opportunity",
-      "status": "pending observation"
+      "status": "success",
+      "result": "Frozen RC11 Notes real Generate, B/A/Original, separate real Keep, two ordinary pages, exact original acceptance; first attempt 46470945436 timeout pre-request, cause undetermined."
+    },
+    {
+      "run": 46473726589,
+      "job": 142042161113,
+      "stage": "Final clean Notes shared-source transfer and cold row refusal",
+      "status": "success"
     }
   ],
   "control": "df05c9d1334c742110bfb90794e38dcaf1369a0b",
   "candidate": "f5821df7332b859cf98eddacee860b34967ac1dd",
   "candidate_tree": "0145de28b080797f3cacb045157af8ad0f1e2a03",
   "candidate_ref": "experiment/inspector-integration/20261130-i01/review",
-  "browser_lease": "No local browser; only the isolated W5 hosted workflow.",
-  "next_gate": "Both original independent endpoints verified on RC11; finish fresh heldout alternatives decision and registry closure.",
+  "browser_lease": "All released",
+  "next_gate": "Owner review for bounded use; campaign closed. Any successor must claim independently.",
   "pending_integrations": [],
   "report": "runs/20261130-i01/review.md",
   "second_qa_commitment": {
     "time": "2026-11-30T16:30:57.798696Z",
     "sha256": "2f201c1582b3550d0296135f82757091ea75dfd702c6621ea8fdc34b0de66823"
   },
-  "upper_bound_charged_minutes": 714,
+  "upper_bound_charged_minutes": 763,
   "extension_directory_digest": "82de59ab509881e5107ef3a8de56afe3082b6da1d8d41d1bd29e748bf6bc53ac",
   "digest_method": "SHA-256 of compact JSON of sorted [relative path, file SHA-256] pairs, 59 files",
   "closed_jobs": [
@@ -80,9 +84,11 @@
     "W6 recovery GUI companion",
     "W1 source authority and occurrence guard",
     "W2 earlier associated regressions",
-    "W5 independent primary T1, T2 and separate scoped removal; owned local processes closed"
+    "W5 independent primary T1, T2 and separate scoped removal; owned local processes closed",
+    "W5 secondary hosted qualification and transport concluded",
+    "Master final verification and handoff"
   ],
-  "elapsed_minutes": 102,
+  "elapsed_minutes": 109,
   "accounting_method": "Provider utilization unavailable. Conservative aggregate ceiling counts the orchestrator and every one of the six possible concurrent workers for every elapsed minute. Historical checkpoint estimates are approximate. Source child time counts against parent reservations.",
   "qa_reserve_minutes": 360,
   "protected_elapsed_final_minutes": 120,
@@ -94,7 +100,26 @@
     "concurrency": "One root and up to six concurrent workers. Clean Generate and Keep roles separate from the QA operator and product owners. Hosted Chromium used isolated run resources."
   },
   "historical_checkpoint_estimate_minutes": 510,
-  "leases": {
-    "hosted-notes": "W5 independent confirmation, run 46471554927"
-  }
+  "leases": {},
+  "ownership": "released",
+  "released_at": "2026-11-30T17:31:49.643306+00:00",
+  "completed_by": "cloud-master-af3861e9c039",
+  "qa_accounting": {
+    "protected_allocation": 360,
+    "conservative_upper_bound_minutes": 327,
+    "basis": "At most the primary examiner, secondary examiner, and one independent W5 source worker simultaneously; actual primary source workers recorded 305 seconds combined, and secondary source workers ran sequentially. Upper bound counts all three for the entire elapsed run. Public source actors were allocated to their parent lane."
+  },
+  "decisions": {
+    "O0": "VERIFIED",
+    "O1": "VERIFIED",
+    "O2": "CONDITIONAL",
+    "O3": "VERIFIED",
+    "O4": "CONDITIONAL",
+    "O5": "VERIFIED",
+    "O6": "VERIFIED",
+    "O7": "CONDITIONAL"
+  },
+  "disposition": "Bounded adoption for both workflows; exact automatic native-record/instance reopening and broad transfer remain conditional. Exact reviewed branch preserved; no main merge or deployment.",
+  "process_disposition": "Local owners verified teardown. Hosted qualification checked all per-run browser/listener processes and exited. Proposal and edit sources preserved for review. Registry metadata pushes independently trigger the repository check workflow.",
+  "owner_history": "cloud-master-af3861e9c039"
 }

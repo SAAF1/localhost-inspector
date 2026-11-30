@@ -1,0 +1,147 @@
+{
+  "artifact": "https://github.com/SAAF1/localhost-inspector/actions/runs/46471554927/artifacts/15405195149",
+  "observations": [
+    {
+      "label": "exact-inputs",
+      "observed": {
+        "product": "f5821df7332b859cf98eddacee860b34967ac1dd",
+        "tree": "0145de28b080797f3cacb045157af8ad0f1e2a03",
+        "extension": "82de59ab509881e5107ef3a8de56afe3082b6da1d8d41d1bd29e748bf6bc53ac",
+        "subject": "fb5ceb09a6130db7510f9fff4a7d943f3b2d80b4",
+        "subjectTree": "1817ace7605869226036865f284be6866f6a5222",
+        "lock": "6984b2a607cc793bfda577ccba5da06231636bc9973c0f396e55f946ca801bb3",
+        "clean": true
+      }
+    },
+    {
+      "label": "ordinary-cohort-baseline",
+      "observed": {
+        "originalStyles": [
+          {
+            "radius": "4px",
+            "tag": "SPAN",
+            "choice": null,
+            "set": null
+          },
+          {
+            "radius": "4px",
+            "tag": "SPAN",
+            "choice": null,
+            "set": null
+          }
+        ],
+        "editorBaseline": [
+          {
+            "tag": "SPAN",
+            "radius": "3.35544e+07px"
+          }
+        ],
+        "idsDigest": "930e2e4defa3f4f5f1acbade8f433c63f242e431b29f3663880ad1ab2e58bf80",
+        "filter": [
+          1,
+          2
+        ]
+      }
+    },
+    {
+      "label": "ordinary-gui-review",
+      "observed": {
+        "phase": "candidate",
+        "radius": "8px",
+        "editorPeer": [
+          {
+            "tag": "SPAN",
+            "radius": "3.35544e+07px"
+          }
+        ],
+        "filtered": [
+          1,
+          2
+        ],
+        "port": 44625,
+        "inspector": false,
+        "temporaryMarkers": 0
+      }
+    },
+    {
+      "label": "ordinary-gui-review",
+      "observed": {
+        "phase": "original",
+        "radius": "8px",
+        "editorPeer": [
+          {
+            "tag": "SPAN",
+            "radius": "3.35544e+07px"
+          }
+        ],
+        "filtered": [
+          1,
+          2
+        ],
+        "port": 34717,
+        "inspector": false,
+        "temporaryMarkers": 0
+      }
+    },
+    {
+      "label": "gui-accepted",
+      "observed": {
+        "setId": "v-22c1c4cc8f10466ca5f7b5faa45e4126",
+        "generateId": "1981956f-b4c7-4538-9ffe-6940b23369e3",
+        "keepId": "530d4a30-1a20-4ab0-945f-2b5e0b575aff",
+        "chosen": "radius-8",
+        "radius": "8px",
+        "originalChanges": 1,
+        "originalDiff": "e3d335df09ebeb05cfc8a0b1c8d8d52af57903ede8a39e07498ca810348d3e27"
+      }
+    },
+    {
+      "label": "proposal-retained",
+      "observed": {
+        "stage": "accepted ordinary original",
+        "completed": true,
+        "status": {
+          "basis": "1a3ead466a4245cb771b573b668cff867c796728",
+          "status": "accepted",
+          "setId": "v-22c1c4cc8f10466ca5f7b5faa45e4126",
+          "phase": "accepted",
+          "requestId": "530d4a30-1a20-4ab0-945f-2b5e0b575aff",
+          "chosen": "radius-8"
+        },
+        "productUrl": "http://127.0.0.1:5268/__inspector-flow/#context=1&frame=notes&page=%2F",
+        "candidateDigest": "21e74541dd6f0d1c19ab2d52745aee678e61bebd5168da542ba376b910a0876b",
+        "originalDigest": "21e74541dd6f0d1c19ab2d52745aee678e61bebd5168da542ba376b910a0876b",
+        "originalTrackedChanges": 1
+      }
+    },
+    {
+      "label": "cleanup",
+      "observed": {
+        "verified": true,
+        "remaining": [
+          {
+            "port": 34717,
+            "listeners": []
+          },
+          {
+            "port": 44625,
+            "listeners": []
+          },
+          {
+            "port": 5188,
+            "listeners": []
+          },
+          {
+            "port": 5267,
+            "listeners": []
+          },
+          {
+            "port": 5268,
+            "listeners": []
+          }
+        ],
+        "browser": 0
+      }
+    }
+  ]
+}
