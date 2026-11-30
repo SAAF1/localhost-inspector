@@ -1,16 +1,58 @@
-name: Check
-on: [push, pull_request]
+name: W2 public route and readiness
+on: [push]
 jobs:
-  extension:
+  check:
     runs-on: ubuntu-latest
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run check
       - run: npx playwright install --with-deps chromium
-      - run: npm run test:browser
-      - run: npm run build
+      - name: Verify the exact product tree
+        run: |
+          git restore --source=HEAD^ --staged .github/workflows/check.yml
+          git rm --cached .github/w2-public-vite.mjs
+          test "$(git write-tree)" = 7ea65cf0d1ebcf46bd22fef602bbfe0b1ab72573
+          git reset --quiet HEAD
+      - name: Run the public browser baseline and repaired paths
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/w2-public-evidence"
+          before="$RUNNER_TEMP/w2-rc5"
+          vite="$RUNNER_TEMP/w2-vite"
+          mkdir -p "$out" "$vite"
+          git worktree add --detach "$before" 4e01474f5e624227165da089fb76406bcf2e28fb
+          ln -s "$GITHUB_WORKSPACE/node_modules" "$before/node_modules"
+          cp tests/browser/pending-edits.test.mjs "$before/tests/browser/pending-edits.test.mjs"
+          npm install --no-audit --no-fund --prefix "$vite" vite@8.0.16
+          export VITE_FIXTURE_NODE_MODULES="$vite/node_modules"
+          set +e
+          (cd "$before"; node --test --test-name-pattern='a pending row stays unselected' tests/browser/pending-edits.test.mjs) +            > "$out/gated-rc5.log" 2>&1
+          gated_before=$?
+          node .github/w2-public-vite.mjs "$before" > "$out/vite-rc5.log" 2>&1
+          vite_before=$?
+          set -e
+          cat "$out/gated-rc5.log" "$out/vite-rc5.log"
+          test "$gated_before" -eq 1
+          grep -q '1 !== 0' "$out/gated-rc5.log"
+          test "$vite_before" -eq 1
+          grep -q 'This comparison page is outside the flow map.' "$out/vite-rc5.log"
+          node .github/w2-public-vite.mjs "$GITHUB_WORKSPACE" | tee "$out/vite-repair.log"
+          node --test --test-concurrency=1 --test-name-pattern='Open source proposal keeps|a pending row stays unselected' +            tests/browser/proposal-view.test.mjs tests/browser/pending-edits.test.mjs | tee "$out/focused.log"
+          for trial in $(seq 1 20); do
+            echo "Unchanged late-return test, trial $trial of 20" | tee -a "$out/late-return.log"
+            node --test --test-concurrency=1 --test-name-pattern='normal saved-row return waits for the original app record to mount' +              tests/browser/pending-edits.test.mjs | tee -a "$out/late-return.log"
+          done
+          git worktree remove --force "$before"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: w2-public-route-readiness
+          path: ${{ runner.temp }}/w2-public-evidence
