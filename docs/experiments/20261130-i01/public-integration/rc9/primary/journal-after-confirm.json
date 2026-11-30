@@ -1,0 +1,219 @@
+{
+  "version": 2,
+  "revision": 7,
+  "binding": {
+    "id": "d69dfd9f-501b-4bc3-9dc4-d59d36bd2f07",
+    "origin": "http://127.0.0.1:5267",
+    "source": "/home/runner/work/_temp/inspector-public-maintenance.irzr2G/primary"
+  },
+  "edits": [
+    {
+      "id": "cf58d649-f0f2-4c12-9395-322eb17a2ea8",
+      "route": "/templates",
+      "property": "padding-left",
+      "requested": "29px",
+      "observed": "29px",
+      "before": "0px",
+      "restore": "unique",
+      "target": {
+        "tag": "div",
+        "id": "semiTab1",
+        "slot": null,
+        "key": null,
+        "textFingerprint": "68da298491c38136b7663c4211bc4abf96bc6acf04f6074918150e303e22f3fa",
+        "regionFingerprint": "b584fa57ae45ce5f1724f00b617d52f237d10fe4e673648e938cb1cf7a381230",
+        "classFingerprint": "cecaecd719192c3abe609e803d73b28e3f856c9391665fa0e04e7fdb6f628e1a",
+        "contextFingerprint": "3c993e23c0fd6a060b419d60571ec492e6c85525ed4796a72988fdf92204cb55"
+      },
+      "viewport": {
+        "width": 960,
+        "height": 958
+      },
+      "intent": "feature-template",
+      "sourceContext": {
+        "ancestors": [
+          {
+            "tag": "div",
+            "role": "tablist"
+          },
+          {
+            "tag": "div"
+          },
+          {
+            "tag": "div"
+          },
+          {
+            "tag": "div"
+          },
+          {
+            "tag": "div"
+          },
+          {
+            "tag": "div"
+          }
+        ],
+        "childTags": [
+          "span"
+        ],
+        "bounds": [
+          48,
+          158,
+          137,
+          52
+        ]
+      }
+    }
+  ],
+  "sourceRequalifications": [
+    {
+      "operationId": "86a5e931-64ed-4ca4-b8eb-0d1074abab45",
+      "operationIds": [
+        "7abe8e63-a644-4fb0-b361-57cd923c89f3",
+        "86a5e931-64ed-4ca4-b8eb-0d1074abab45"
+      ],
+      "previousOwner": {
+        "site": "onlook-bbb37774079375168846",
+        "revision": "2cc07a5b3bd12dc8eb75f64a0067401c7d169ae952a71775b985adc8b2433031",
+        "file": "src/pages/Templates.jsx",
+        "tag": "div",
+        "className": "bg-gray-100 hover:translate-y-[-6px] transition-all duration-300 border rounded-md",
+        "utility": "rounded-md",
+        "sourceRoot": "a8599a186b26cc3a52cf223df34813f1380415325240006a6c6fbbf0228bde99"
+      },
+      "owner": {
+        "site": "onlook-bbb37774079375168846",
+        "revision": "e4fa2cd13e4829fa3b091885ed1054f129c4a03ca71bc739e18c813f03770493",
+        "file": "src/pages/Templates.jsx",
+        "tag": "div",
+        "className": "bg-gray-100 hover:translate-y-[-6px] transition-all duration-300 border rounded-lg",
+        "utility": "rounded-lg",
+        "sourceRoot": "a8599a186b26cc3a52cf223df34813f1380415325240006a6c6fbbf0228bde99"
+      },
+      "previousBaseline": "6px",
+      "baseline": "8px"
+    }
+  ],
+  "sourceWrites": {
+    "86a5e931-64ed-4ca4-b8eb-0d1074abab45": {
+      "version": 1,
+      "id": "2246ac90-a61a-4b18-b402-d73a19736859",
+      "state": "written",
+      "path": "src/pages/Templates.jsx",
+      "beforeHash": "e4af974f2468644e13500f6f6a790b986f9997a81f98dfb892bbec7eeca21448",
+      "afterHash": "49d08d71a956d22f4398609419505dd6901ec616201934a853d71bae2062cc07",
+      "delta": {
+        "offset": 2539,
+        "before": "bGc=",
+        "after": "WzE0cHhd"
+      },
+      "owner": {
+        "site": "onlook-bbb37774079375168846",
+        "revision": "e4fa2cd13e4829fa3b091885ed1054f129c4a03ca71bc739e18c813f03770493",
+        "file": "src/pages/Templates.jsx",
+        "tag": "div",
+        "className": "bg-gray-100 hover:translate-y-[-6px] transition-all duration-300 border rounded-lg",
+        "utility": "rounded-lg",
+        "sourceRoot": "a8599a186b26cc3a52cf223df34813f1380415325240006a6c6fbbf0228bde99"
+      },
+      "request": "14px",
+      "sourceBasis": {
+        "version": 1,
+        "root": "/home/runner/work/_temp/inspector-public-maintenance.irzr2G/primary",
+        "directoryId": "2049:8821727",
+        "digest": "2b8e78cc023806c79325a4e659176b7072f3c2f348a51c9b94517a3a2e3ac190",
+        "artifacts": [],
+        "exclude": null,
+        "originalRoot": null
+      },
+      "resultBasis": {
+        "version": 1,
+        "root": "/home/runner/work/_temp/inspector-public-maintenance.irzr2G/primary",
+        "directoryId": "2049:8821727",
+        "digest": "692d099b49ff96ce24a64dae3704c7f084e20467493bd4b6c629cc2dbd1fb994",
+        "artifacts": [],
+        "exclude": null,
+        "originalRoot": null
+      }
+    }
+  },
+  "completed": [
+    {
+      "id": "86a5e931-64ed-4ca4-b8eb-0d1074abab45",
+      "summary": "Six default cards rendered 14px in the ordinary DrawDB production build.",
+      "completedAt": "2026-11-30T16:55:49.653Z"
+    }
+  ],
+  "superseded": [
+    {
+      "id": "7abe8e63-a644-4fb0-b361-57cd923c89f3",
+      "status": "superseded",
+      "supersededBy": "86a5e931-64ed-4ca4-b8eb-0d1074abab45",
+      "completedAt": "2026-11-30T16:55:49.653Z",
+      "edits": [
+        {
+          "id": "7abe8e63-a644-4fb0-b361-57cd923c89f3",
+          "route": "/templates",
+          "property": "border-radius",
+          "requested": "10px",
+          "observed": "10px",
+          "before": "8px",
+          "restore": "unique",
+          "target": {
+            "tag": "div",
+            "id": null,
+            "slot": null,
+            "key": null,
+            "textFingerprint": "65ebdf176f1b8dccab73c088ceb42215cbaed1f77d70b28a56685cc62ef72fb2"
+          },
+          "viewport": {
+            "width": 960,
+            "height": 958
+          },
+          "intent": "feature-template",
+          "sourceContext": {
+            "ancestors": [
+              {
+                "tag": "div"
+              },
+              {
+                "tag": "div"
+              },
+              {
+                "tag": "div",
+                "role": "tabpanel"
+              },
+              {
+                "tag": "div"
+              },
+              {
+                "tag": "div"
+              },
+              {
+                "tag": "div"
+              }
+            ],
+            "childTags": [
+              "div",
+              "div"
+            ],
+            "bounds": [
+              48,
+              240,
+              412,
+              318
+            ]
+          },
+          "authoredOwner": {
+            "site": "onlook-bbb37774079375168846",
+            "revision": "e4fa2cd13e4829fa3b091885ed1054f129c4a03ca71bc739e18c813f03770493",
+            "file": "src/pages/Templates.jsx",
+            "tag": "div",
+            "className": "bg-gray-100 hover:translate-y-[-6px] transition-all duration-300 border rounded-lg",
+            "utility": "rounded-lg",
+            "sourceRoot": "a8599a186b26cc3a52cf223df34813f1380415325240006a6c6fbbf0228bde99"
+          }
+        }
+      ]
+    }
+  ]
+}

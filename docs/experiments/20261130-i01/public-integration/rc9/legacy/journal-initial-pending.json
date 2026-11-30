@@ -1,0 +1,193 @@
+{
+  "version": 2,
+  "revision": 3,
+  "binding": {
+    "id": "137d62d1-645d-470a-bb01-62ba9d216e04",
+    "origin": "http://127.0.0.1:5267",
+    "source": "/home/runner/work/_temp/drawdb"
+  },
+  "edits": [
+    {
+      "id": "70fde48c-f259-43e6-a0ac-a0017665527f",
+      "route": "/templates",
+      "property": "border-radius",
+      "requested": "10px",
+      "observed": "10px",
+      "before": "6px",
+      "restore": "unique",
+      "target": {
+        "tag": "div",
+        "id": null,
+        "slot": null,
+        "key": null,
+        "textFingerprint": "65ebdf176f1b8dccab73c088ceb42215cbaed1f77d70b28a56685cc62ef72fb2"
+      },
+      "viewport": {
+        "width": 960,
+        "height": 1024
+      },
+      "intent": "feature-template",
+      "sourceContext": {
+        "ancestors": [
+          {
+            "tag": "div"
+          },
+          {
+            "tag": "div"
+          },
+          {
+            "tag": "div",
+            "role": "tabpanel"
+          },
+          {
+            "tag": "div"
+          },
+          {
+            "tag": "div"
+          },
+          {
+            "tag": "div"
+          }
+        ],
+        "childTags": [
+          "div",
+          "div"
+        ],
+        "bounds": [
+          48,
+          210,
+          412,
+          318
+        ]
+      },
+      "authoredOwner": {
+        "site": "onlook-82ef2c5fadbd64830f93",
+        "revision": "e41eb9d5af99ddd92be9c38838a4097b29162127ab34dbe999e4c7317e21d490",
+        "file": "src/pages/Templates.jsx",
+        "tag": "div",
+        "className": "bg-gray-100 hover:translate-y-[-6px] transition-all duration-300 border rounded-md",
+        "utility": "rounded-md",
+        "sourceRoot": "0df49e7e47962788d74f9af10006ce0d2c6c3330a312943785756332650baac1"
+      }
+    },
+    {
+      "id": "c2ead26b-c47c-4311-97c0-54514ecb1fa9",
+      "route": "/templates",
+      "property": "border-radius",
+      "requested": "14px",
+      "observed": "14px",
+      "before": "10px",
+      "restore": "unique",
+      "target": {
+        "tag": "div",
+        "id": null,
+        "slot": null,
+        "key": null,
+        "textFingerprint": "65ebdf176f1b8dccab73c088ceb42215cbaed1f77d70b28a56685cc62ef72fb2"
+      },
+      "viewport": {
+        "width": 960,
+        "height": 1024
+      },
+      "intent": "feature-template",
+      "sourceContext": {
+        "ancestors": [
+          {
+            "tag": "div"
+          },
+          {
+            "tag": "div"
+          },
+          {
+            "tag": "div",
+            "role": "tabpanel"
+          },
+          {
+            "tag": "div"
+          },
+          {
+            "tag": "div"
+          },
+          {
+            "tag": "div"
+          }
+        ],
+        "childTags": [
+          "div",
+          "div"
+        ],
+        "bounds": [
+          48,
+          210,
+          412,
+          318
+        ]
+      },
+      "authoredOwner": {
+        "site": "onlook-82ef2c5fadbd64830f93",
+        "revision": "e41eb9d5af99ddd92be9c38838a4097b29162127ab34dbe999e4c7317e21d490",
+        "file": "src/pages/Templates.jsx",
+        "tag": "div",
+        "className": "bg-gray-100 hover:translate-y-[-6px] transition-all duration-300 border rounded-md",
+        "utility": "rounded-md",
+        "sourceRoot": "0df49e7e47962788d74f9af10006ce0d2c6c3330a312943785756332650baac1"
+      }
+    },
+    {
+      "id": "93f4e440-19e9-40a3-95a6-201dc2d83821",
+      "route": "/templates",
+      "property": "padding-left",
+      "requested": "29px",
+      "observed": "29px",
+      "before": "0px",
+      "restore": "unique",
+      "target": {
+        "tag": "div",
+        "id": "semiTab1",
+        "slot": null,
+        "key": null,
+        "textFingerprint": "68da298491c38136b7663c4211bc4abf96bc6acf04f6074918150e303e22f3fa",
+        "regionFingerprint": "b584fa57ae45ce5f1724f00b617d52f237d10fe4e673648e938cb1cf7a381230",
+        "classFingerprint": "cecaecd719192c3abe609e803d73b28e3f856c9391665fa0e04e7fdb6f628e1a",
+        "contextFingerprint": "ea57ec0b98d57ba9155d9c16140084d3f405fc39eb4af25be0d80d901a9472a8"
+      },
+      "viewport": {
+        "width": 960,
+        "height": 1024
+      },
+      "intent": "feature-template",
+      "sourceContext": {
+        "ancestors": [
+          {
+            "tag": "div",
+            "role": "tablist"
+          },
+          {
+            "tag": "div"
+          },
+          {
+            "tag": "div"
+          },
+          {
+            "tag": "div"
+          },
+          {
+            "tag": "div"
+          },
+          {
+            "tag": "div"
+          }
+        ],
+        "childTags": [
+          "span"
+        ],
+        "bounds": [
+          48,
+          128,
+          137,
+          52
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,774 @@
+{
+  "recordId": {
+    "id": 7,
+    "templateId": "0c11070b-be26-495b-94d7-d61601f91d2b",
+    "custom": 1,
+    "title": "Blog database schema"
+  },
+  "native": {
+    "opened": "/editor/templates/5e9e8ce8-7d7a-4b74-94d2-dad99657d5e6",
+    "final": "/editor/diagrams/347b276e-9e1d-436f-a3bd-3f6bedceed6f",
+    "savedAsTemplate": true
+  },
+  "templates": [
+    {
+      "id": 1,
+      "templateId": "5e9e8ce8-7d7a-4b74-94d2-dad99657d5e6",
+      "custom": 0,
+      "title": "Blog database schema"
+    },
+    {
+      "id": 2,
+      "templateId": "388f0e77-6bc4-4bd3-94b6-260c5ca95395",
+      "custom": 0,
+      "title": "Human resources schema"
+    },
+    {
+      "id": 3,
+      "templateId": "10e24ff6-15b1-46eb-b39c-1381dbe52967",
+      "custom": 0,
+      "title": "E-commerce schema"
+    },
+    {
+      "id": 4,
+      "templateId": "66180b23-e6ee-44e3-8f74-45819388b4b9",
+      "custom": 0,
+      "title": "Library schema"
+    },
+    {
+      "id": 5,
+      "templateId": "05c00b2f-76a4-4943-82cf-2db9690b7cb3",
+      "custom": 0,
+      "title": "Bank schema"
+    },
+    {
+      "id": 6,
+      "templateId": "8542d1ea-e7d4-409a-a6ed-84f6d506b508",
+      "custom": 0,
+      "title": "University schema"
+    },
+    {
+      "id": 7,
+      "templateId": "0c11070b-be26-495b-94d7-d61601f91d2b",
+      "custom": 1,
+      "title": "Blog database schema"
+    }
+  ],
+  "diagrams": [
+    {
+      "id": 1,
+      "diagramId": "347b276e-9e1d-436f-a3bd-3f6bedceed6f"
+    }
+  ],
+  "savedTemplate": {
+    "title": "Blog database schema",
+    "tables": [
+      {
+        "id": 0,
+        "name": "users",
+        "x": 114.92525,
+        "y": 281.2977500000002,
+        "fields": [
+          {
+            "name": "id",
+            "type": "INT",
+            "default": "",
+            "check": "",
+            "primary": true,
+            "unique": true,
+            "notNull": true,
+            "increment": true,
+            "comment": "",
+            "id": 0
+          },
+          {
+            "name": "username",
+            "type": "VARCHAR",
+            "default": "",
+            "check": "",
+            "primary": false,
+            "unique": false,
+            "notNull": false,
+            "increment": false,
+            "comment": "",
+            "id": 1,
+            "size": 255
+          },
+          {
+            "name": "password",
+            "type": "VARCHAR",
+            "default": "",
+            "check": "",
+            "primary": false,
+            "unique": false,
+            "notNull": false,
+            "increment": false,
+            "comment": "",
+            "id": 2,
+            "size": 255
+          },
+          {
+            "name": "email",
+            "type": "VARCHAR",
+            "default": "",
+            "check": "",
+            "primary": false,
+            "unique": false,
+            "notNull": false,
+            "increment": false,
+            "comment": "",
+            "id": 3,
+            "size": 255
+          },
+          {
+            "name": "last_login",
+            "type": "TIMESTAMP",
+            "default": "",
+            "check": "",
+            "primary": false,
+            "unique": false,
+            "notNull": false,
+            "increment": false,
+            "comment": "",
+            "id": 4,
+            "size": "",
+            "values": []
+          }
+        ],
+        "comment": "",
+        "indices": [],
+        "color": "#6360f7"
+      },
+      {
+        "id": 1,
+        "name": "blog_posts",
+        "x": 277.57925,
+        "y": 19.206750000000113,
+        "fields": [
+          {
+            "name": "id",
+            "type": "INT",
+            "default": "",
+            "check": "",
+            "primary": true,
+            "unique": true,
+            "notNull": true,
+            "increment": true,
+            "comment": "",
+            "id": 0
+          },
+          {
+            "name": "user_id",
+            "type": "INT",
+            "default": "",
+            "check": "",
+            "primary": false,
+            "unique": false,
+            "notNull": false,
+            "increment": false,
+            "comment": "",
+            "id": 1
+          },
+          {
+            "name": "title",
+            "type": "VARCHAR",
+            "default": "",
+            "check": "",
+            "primary": false,
+            "unique": false,
+            "notNull": false,
+            "increment": false,
+            "comment": "",
+            "id": 2,
+            "size": 255
+          },
+          {
+            "name": "content",
+            "type": "VARCHAR",
+            "default": "",
+            "check": "",
+            "primary": false,
+            "unique": false,
+            "notNull": false,
+            "increment": false,
+            "comment": "",
+            "id": 3,
+            "size": 255
+          },
+          {
+            "name": "cover",
+            "type": "VARCHAR",
+            "default": "",
+            "check": "",
+            "primary": false,
+            "unique": false,
+            "notNull": false,
+            "increment": false,
+            "comment": "",
+            "id": 4,
+            "size": 255
+          }
+        ],
+        "comment": "",
+        "indices": [],
+        "color": "#bc49c4"
+      },
+      {
+        "id": 2,
+        "name": "comments",
+        "x": 505.62112500000035,
+        "y": 341.6078750000002,
+        "fields": [
+          {
+            "name": "id",
+            "type": "INT",
+            "default": "",
+            "check": "",
+            "primary": true,
+            "unique": true,
+            "notNull": true,
+            "increment": true,
+            "comment": "",
+            "id": 0
+          },
+          {
+            "name": "blog_id",
+            "type": "INT",
+            "default": "",
+            "check": "",
+            "primary": false,
+            "unique": false,
+            "notNull": false,
+            "increment": false,
+            "comment": "",
+            "id": 1
+          },
+          {
+            "name": "user_id",
+            "type": "INT",
+            "default": "",
+            "check": "",
+            "primary": false,
+            "unique": false,
+            "notNull": false,
+            "increment": false,
+            "comment": "",
+            "id": 2
+          },
+          {
+            "name": "content",
+            "type": "VARCHAR",
+            "default": "",
+            "check": "",
+            "primary": false,
+            "unique": false,
+            "notNull": false,
+            "increment": false,
+            "comment": "",
+            "id": 3,
+            "size": 255
+          }
+        ],
+        "comment": "",
+        "indices": [],
+        "color": "#3cde7d"
+      },
+      {
+        "id": 3,
+        "name": "tags",
+        "x": 743.2832500000009,
+        "y": 318.1841250000001,
+        "fields": [
+          {
+            "name": "id",
+            "type": "INT",
+            "default": "",
+            "check": "",
+            "primary": true,
+            "unique": true,
+            "notNull": true,
+            "increment": true,
+            "comment": "",
+            "id": 0
+          },
+          {
+            "name": "name",
+            "type": "VARCHAR",
+            "default": "",
+            "check": "",
+            "primary": false,
+            "unique": false,
+            "notNull": false,
+            "increment": false,
+            "comment": "",
+            "id": 1,
+            "size": 255
+          }
+        ],
+        "comment": "",
+        "indices": [],
+        "color": "#7d9dff"
+      },
+      {
+        "id": 4,
+        "name": "blog_tag",
+        "x": 812.1175000000004,
+        "y": 131.55062500000008,
+        "fields": [
+          {
+            "name": "blog_id",
+            "type": "INT",
+            "default": "",
+            "check": "",
+            "primary": true,
+            "unique": false,
+            "notNull": false,
+            "increment": false,
+            "comment": "",
+            "id": 0
+          },
+          {
+            "name": "tag_id",
+            "type": "INT",
+            "default": "",
+            "check": "",
+            "primary": true,
+            "unique": false,
+            "notNull": false,
+            "increment": false,
+            "comment": "",
+            "id": 1
+          }
+        ],
+        "comment": "",
+        "indices": [],
+        "color": "#ffe159"
+      }
+    ],
+    "database": "generic",
+    "relationships": [
+      {
+        "startTableId": 1,
+        "startFieldId": 1,
+        "endTableId": 0,
+        "endFieldId": 0,
+        "name": "blog_posts_user_id_fk",
+        "cardinality": "many_to_one",
+        "updateConstraint": "No action",
+        "deleteConstraint": "No action",
+        "id": 0
+      },
+      {
+        "startTableId": 2,
+        "startFieldId": 1,
+        "endTableId": 1,
+        "endFieldId": 0,
+        "name": "comments_blog_id_fk",
+        "cardinality": "many_to_one",
+        "updateConstraint": "No action",
+        "deleteConstraint": "No action",
+        "id": 1
+      },
+      {
+        "startTableId": 2,
+        "startFieldId": 2,
+        "endTableId": 0,
+        "endFieldId": 0,
+        "name": "comments_user_id_fk",
+        "cardinality": "many_to_one",
+        "updateConstraint": "No action",
+        "deleteConstraint": "No action",
+        "id": 2
+      },
+      {
+        "startTableId": 4,
+        "startFieldId": 1,
+        "endTableId": 3,
+        "endFieldId": 0,
+        "name": "blog_tag_tag_id_fk",
+        "cardinality": "many_to_one",
+        "updateConstraint": "No action",
+        "deleteConstraint": "No action",
+        "id": 3
+      },
+      {
+        "startTableId": 4,
+        "startFieldId": 0,
+        "endTableId": 1,
+        "endFieldId": 0,
+        "name": "blog_tag_blog_id_fk",
+        "cardinality": "many_to_one",
+        "updateConstraint": "No action",
+        "deleteConstraint": "No action",
+        "id": 4
+      }
+    ],
+    "notes": [],
+    "subjectAreas": [],
+    "views": [],
+    "sqlHeader": "",
+    "custom": 1,
+    "templateId": "0c11070b-be26-495b-94d7-d61601f91d2b",
+    "types": [],
+    "id": 7
+  },
+  "savedDiagram": {
+    "diagramId": "347b276e-9e1d-436f-a3bd-3f6bedceed6f",
+    "database": "generic",
+    "name": "Blog database schema",
+    "gistId": "",
+    "lastModified": "2026-11-30T16:34:57.700Z",
+    "tables": [
+      {
+        "id": 0,
+        "name": "users",
+        "x": 114.92525,
+        "y": 281.2977500000002,
+        "fields": [
+          {
+            "name": "id",
+            "type": "INT",
+            "default": "",
+            "check": "",
+            "primary": true,
+            "unique": true,
+            "notNull": true,
+            "increment": true,
+            "comment": "",
+            "id": 0
+          },
+          {
+            "name": "username",
+            "type": "VARCHAR",
+            "default": "",
+            "check": "",
+            "primary": false,
+            "unique": false,
+            "notNull": false,
+            "increment": false,
+            "comment": "",
+            "id": 1,
+            "size": 255
+          },
+          {
+            "name": "password",
+            "type": "VARCHAR",
+            "default": "",
+            "check": "",
+            "primary": false,
+            "unique": false,
+            "notNull": false,
+            "increment": false,
+            "comment": "",
+            "id": 2,
+            "size": 255
+          },
+          {
+            "name": "email",
+            "type": "VARCHAR",
+            "default": "",
+            "check": "",
+            "primary": false,
+            "unique": false,
+            "notNull": false,
+            "increment": false,
+            "comment": "",
+            "id": 3,
+            "size": 255
+          },
+          {
+            "name": "last_login",
+            "type": "TIMESTAMP",
+            "default": "",
+            "check": "",
+            "primary": false,
+            "unique": false,
+            "notNull": false,
+            "increment": false,
+            "comment": "",
+            "id": 4,
+            "size": "",
+            "values": []
+          }
+        ],
+        "comment": "",
+        "indices": [],
+        "color": "#6360f7"
+      },
+      {
+        "id": 1,
+        "name": "blog_posts",
+        "x": 277.57925,
+        "y": 19.206750000000113,
+        "fields": [
+          {
+            "name": "id",
+            "type": "INT",
+            "default": "",
+            "check": "",
+            "primary": true,
+            "unique": true,
+            "notNull": true,
+            "increment": true,
+            "comment": "",
+            "id": 0
+          },
+          {
+            "name": "user_id",
+            "type": "INT",
+            "default": "",
+            "check": "",
+            "primary": false,
+            "unique": false,
+            "notNull": false,
+            "increment": false,
+            "comment": "",
+            "id": 1
+          },
+          {
+            "name": "title",
+            "type": "VARCHAR",
+            "default": "",
+            "check": "",
+            "primary": false,
+            "unique": false,
+            "notNull": false,
+            "increment": false,
+            "comment": "",
+            "id": 2,
+            "size": 255
+          },
+          {
+            "name": "content",
+            "type": "VARCHAR",
+            "default": "",
+            "check": "",
+            "primary": false,
+            "unique": false,
+            "notNull": false,
+            "increment": false,
+            "comment": "",
+            "id": 3,
+            "size": 255
+          },
+          {
+            "name": "cover",
+            "type": "VARCHAR",
+            "default": "",
+            "check": "",
+            "primary": false,
+            "unique": false,
+            "notNull": false,
+            "increment": false,
+            "comment": "",
+            "id": 4,
+            "size": 255
+          }
+        ],
+        "comment": "",
+        "indices": [],
+        "color": "#bc49c4"
+      },
+      {
+        "id": 2,
+        "name": "comments",
+        "x": 505.62112500000035,
+        "y": 341.6078750000002,
+        "fields": [
+          {
+            "name": "id",
+            "type": "INT",
+            "default": "",
+            "check": "",
+            "primary": true,
+            "unique": true,
+            "notNull": true,
+            "increment": true,
+            "comment": "",
+            "id": 0
+          },
+          {
+            "name": "blog_id",
+            "type": "INT",
+            "default": "",
+            "check": "",
+            "primary": false,
+            "unique": false,
+            "notNull": false,
+            "increment": false,
+            "comment": "",
+            "id": 1
+          },
+          {
+            "name": "user_id",
+            "type": "INT",
+            "default": "",
+            "check": "",
+            "primary": false,
+            "unique": false,
+            "notNull": false,
+            "increment": false,
+            "comment": "",
+            "id": 2
+          },
+          {
+            "name": "content",
+            "type": "VARCHAR",
+            "default": "",
+            "check": "",
+            "primary": false,
+            "unique": false,
+            "notNull": false,
+            "increment": false,
+            "comment": "",
+            "id": 3,
+            "size": 255
+          }
+        ],
+        "comment": "",
+        "indices": [],
+        "color": "#3cde7d"
+      },
+      {
+        "id": 3,
+        "name": "tags",
+        "x": 743.2832500000009,
+        "y": 318.1841250000001,
+        "fields": [
+          {
+            "name": "id",
+            "type": "INT",
+            "default": "",
+            "check": "",
+            "primary": true,
+            "unique": true,
+            "notNull": true,
+            "increment": true,
+            "comment": "",
+            "id": 0
+          },
+          {
+            "name": "name",
+            "type": "VARCHAR",
+            "default": "",
+            "check": "",
+            "primary": false,
+            "unique": false,
+            "notNull": false,
+            "increment": false,
+            "comment": "",
+            "id": 1,
+            "size": 255
+          }
+        ],
+        "comment": "",
+        "indices": [],
+        "color": "#7d9dff"
+      },
+      {
+        "id": 4,
+        "name": "blog_tag",
+        "x": 812.1175000000004,
+        "y": 131.55062500000008,
+        "fields": [
+          {
+            "name": "blog_id",
+            "type": "INT",
+            "default": "",
+            "check": "",
+            "primary": true,
+            "unique": false,
+            "notNull": false,
+            "increment": false,
+            "comment": "",
+            "id": 0
+          },
+          {
+            "name": "tag_id",
+            "type": "INT",
+            "default": "",
+            "check": "",
+            "primary": true,
+            "unique": false,
+            "notNull": false,
+            "increment": false,
+            "comment": "",
+            "id": 1
+          }
+        ],
+        "comment": "",
+        "indices": [],
+        "color": "#ffe159"
+      }
+    ],
+    "references": [
+      {
+        "startTableId": 1,
+        "startFieldId": 1,
+        "endTableId": 0,
+        "endFieldId": 0,
+        "name": "blog_posts_user_id_fk",
+        "cardinality": "many_to_one",
+        "updateConstraint": "No action",
+        "deleteConstraint": "No action",
+        "id": 0
+      },
+      {
+        "startTableId": 2,
+        "startFieldId": 1,
+        "endTableId": 1,
+        "endFieldId": 0,
+        "name": "comments_blog_id_fk",
+        "cardinality": "many_to_one",
+        "updateConstraint": "No action",
+        "deleteConstraint": "No action",
+        "id": 1
+      },
+      {
+        "startTableId": 2,
+        "startFieldId": 2,
+        "endTableId": 0,
+        "endFieldId": 0,
+        "name": "comments_user_id_fk",
+        "cardinality": "many_to_one",
+        "updateConstraint": "No action",
+        "deleteConstraint": "No action",
+        "id": 2
+      },
+      {
+        "startTableId": 4,
+        "startFieldId": 1,
+        "endTableId": 3,
+        "endFieldId": 0,
+        "name": "blog_tag_tag_id_fk",
+        "cardinality": "many_to_one",
+        "updateConstraint": "No action",
+        "deleteConstraint": "No action",
+        "id": 3
+      },
+      {
+        "startTableId": 4,
+        "startFieldId": 0,
+        "endTableId": 1,
+        "endFieldId": 0,
+        "name": "blog_tag_blog_id_fk",
+        "cardinality": "many_to_one",
+        "updateConstraint": "No action",
+        "deleteConstraint": "No action",
+        "id": 4
+      }
+    ],
+    "notes": [],
+    "areas": [],
+    "views": [],
+    "sqlHeader": "",
+    "pan": {
+      "x": 0,
+      "y": 0
+    },
+    "zoom": 1,
+    "loadedFromGistId": "",
+    "types": [],
+    "id": 1
+  }
+}

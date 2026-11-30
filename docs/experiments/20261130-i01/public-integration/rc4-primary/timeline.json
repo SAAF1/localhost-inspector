@@ -1,0 +1,1030 @@
+[
+  {
+    "at": "2026-11-30T16:32:18.209Z",
+    "step": "verified public basis",
+    "candidate": "9bb39e9b5ae270aeb3810048a1a16ed68274fcf5",
+    "tree": "6242c176d9aa4be35a108802240637076166e4f6",
+    "subject": "0d963ec24f550eb86d0947f8d4a6f1443267b057",
+    "subjectTree": "9ad3c5781a388d87b9fa1f89de10720ec775753b",
+    "node": "v24.22.3",
+    "browser": "matching Playwright Chromium",
+    "app": "/home/runner/work/_temp/inspector-public-maintenance.8KhPpB/primary",
+    "trial": "primary",
+    "initialSource": "2978fd1b61b6d346ee30ffeb97fca6540aadeba2ac256c4e5d31cd30ebc37f70",
+    "lockfile": "c793e2893337dfb24f5534d8a8cf86ef5c5abf375c2b7bb688e56fa66600b4c1",
+    "root": "/tmp/inspector-i01-w6-public-WCZZeL",
+    "studio": "http://127.0.0.1:5267/__inspector-flow/?page=%2Ftemplates",
+    "topology": "helper-backed embedded durable canvas"
+  },
+  {
+    "at": "2026-11-30T16:32:18.570Z",
+    "step": "seed ordinary source listener",
+    "label": "seed",
+    "pid": 3332,
+    "cwd": "/home/runner/work/_temp/inspector-public-maintenance.8KhPpB/primary",
+    "port": 5267,
+    "command": [
+      "/opt/hostedtoolcache/node/24.22.3/x64/bin/node",
+      "/home/runner/work/localhost-inspector/localhost-inspector/product/scripts/flow/serve.mjs",
+      "--source",
+      "/home/runner/work/_temp/inspector-public-maintenance.8KhPpB/primary",
+      "5267",
+      "/tmp/inspector-i01-w6-public-WCZZeL/capture"
+    ],
+    "stop": "kill -TERM -- -3332"
+  },
+  {
+    "at": "2026-11-30T16:32:19.322Z",
+    "step": "durable services started",
+    "boot": 1,
+    "storage": {
+      "label": "helper-1",
+      "pid": 3385,
+      "cwd": "/home/runner/work/localhost-inspector/localhost-inspector/product",
+      "port": 5188,
+      "command": [
+        "/opt/hostedtoolcache/node/24.22.3/x64/bin/node",
+        "/home/runner/work/localhost-inspector/localhost-inspector/product/local-helper.mjs",
+        "/tmp/inspector-i01-w6-public-WCZZeL/helper",
+        "serve"
+      ],
+      "stop": "kill -TERM -- -3385"
+    },
+    "original": {
+      "label": "studio-1",
+      "pid": 3400,
+      "cwd": "/home/runner/work/_temp/inspector-public-maintenance.8KhPpB/primary",
+      "port": 5267,
+      "command": [
+        "/opt/hostedtoolcache/node/24.22.3/x64/bin/node",
+        "/home/runner/work/localhost-inspector/localhost-inspector/product/scripts/flow/serve.mjs",
+        "--source",
+        "/home/runner/work/_temp/inspector-public-maintenance.8KhPpB/primary",
+        "5267",
+        "/tmp/inspector-i01-w6-public-WCZZeL/canvas"
+      ],
+      "stop": "kill -TERM -- -3400"
+    }
+  },
+  {
+    "at": "2026-11-30T16:32:29.650Z",
+    "step": "built extension installed and paired alongside the durable canvas",
+    "protocolVersion": "1.3",
+    "product": "Chrome/158.0.8127.18",
+    "revision": "@6449d9f9a6a906edff724b7b220199b3fde4615c",
+    "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+    "jsVersion": "15.8.62.9",
+    "profile": "/tmp/inspector-i01-w6-public-WCZZeL/chromium",
+    "pid": 3425,
+    "executable": "/home/runner/.cache/ms-playwright/chromium-1254/chrome-linux64/chrome",
+    "cwd": "/home/runner/work/localhost-inspector/localhost-inspector",
+    "stop": "Playwright persistent context.close()",
+    "worker": "chrome-extension://nplmemkmlepedafhmnbchppcbfpacejf/worker.js"
+  },
+  {
+    "at": "2026-11-30T16:32:29.665Z",
+    "step": "embedded browser ready",
+    "boot": 1,
+    "profile": "/tmp/inspector-i01-w6-public-WCZZeL/chromium",
+    "pids": [
+      3425,
+      3436,
+      3437,
+      3439,
+      3464,
+      3493,
+      3506,
+      3530,
+      3542,
+      3567,
+      3620
+    ],
+    "stop": "persistent context.close()"
+  },
+  {
+    "at": "2026-11-30T16:32:34.357Z",
+    "step": "native protected record and shared selection",
+    "selection": {
+      "child": "AppearanceCorner radiusSelect Parent to reach the element that owns the shared corners.",
+      "scope": "AppearanceCorner radiusShared corners · div in Templates.jsx · 6 uses",
+      "parents": 3,
+      "selected": {
+        "x": 328,
+        "y": 210,
+        "width": 412,
+        "height": 318
+      }
+    },
+    "native": {
+      "opened": "/editor/templates/993cb648-5d06-4176-808a-ba3c2e844ad0",
+      "final": "/editor/diagrams/2ec53339-ec1b-4cf1-a6d5-5613e9ba5d97",
+      "savedAsTemplate": true
+    },
+    "recordId": {
+      "id": 7,
+      "templateId": "db7cc8b4-3e31-4881-93f9-0c4f4056e152",
+      "custom": 1,
+      "title": "Blog database schema"
+    },
+    "protectedCard": {
+      "title": "Blog database schema",
+      "radius": "6px",
+      "thumbnail": "6px",
+      "owner": "700d26c5e2fa7b763092"
+    },
+    "original": [
+      {
+        "title": "Blog database schema",
+        "radius": "6px",
+        "thumbnail": "6px",
+        "owner": "424832731acd9577b94d"
+      },
+      {
+        "title": "Human resources schema",
+        "radius": "6px",
+        "thumbnail": "6px",
+        "owner": "424832731acd9577b94d"
+      },
+      {
+        "title": "E-commerce schema",
+        "radius": "6px",
+        "thumbnail": "6px",
+        "owner": "424832731acd9577b94d"
+      },
+      {
+        "title": "Library schema",
+        "radius": "6px",
+        "thumbnail": "6px",
+        "owner": "424832731acd9577b94d"
+      },
+      {
+        "title": "Bank schema",
+        "radius": "6px",
+        "thumbnail": "6px",
+        "owner": "424832731acd9577b94d"
+      },
+      {
+        "title": "University schema",
+        "radius": "6px",
+        "thumbnail": "6px",
+        "owner": "424832731acd9577b94d"
+      }
+    ],
+    "generation": {
+      "route": "/templates",
+      "generation": 1796056342945.9,
+      "viewport": [
+        960,
+        1024
+      ],
+      "outer": [
+        1480,
+        1024
+      ],
+      "theme": "light"
+    }
+  },
+  {
+    "at": "2026-11-30T16:32:35.079Z",
+    "step": "shared edit saved",
+    "px": 10,
+    "operation": {
+      "id": "46ee03b1-3cfd-4416-8908-96433a0433dc",
+      "status": "pending",
+      "scope": "feature-template",
+      "sourceOwner": {
+        "site": "onlook-424832731acd9577b94d",
+        "revision": "13c8a9322415da5e038cace57b00fd558a7580fdebc0214e5a6ab266922d76d1",
+        "file": "src/pages/Templates.jsx",
+        "tag": "div",
+        "className": "bg-gray-100 hover:translate-y-[-6px] transition-all duration-300 border rounded-md",
+        "utility": "rounded-md",
+        "sourceRoot": "50fdb671b6712a29632d84953fb01b6e1d89cdbd2acdcaff0a806b38cf1623c4"
+      },
+      "changes": [
+        {
+          "id": "46ee03b1-3cfd-4416-8908-96433a0433dc",
+          "route": "/templates",
+          "viewport": {
+            "width": 960,
+            "height": 1024
+          },
+          "target": {
+            "tag": "div",
+            "id": null,
+            "slot": null,
+            "key": null
+          },
+          "sourceContext": {
+            "ancestors": [
+              {
+                "tag": "div"
+              },
+              {
+                "tag": "div"
+              },
+              {
+                "tag": "div",
+                "role": "tabpanel"
+              },
+              {
+                "tag": "div"
+              },
+              {
+                "tag": "div"
+              },
+              {
+                "tag": "div"
+              }
+            ],
+            "childTags": [
+              "div",
+              "div"
+            ],
+            "bounds": [
+              48,
+              210,
+              412,
+              318
+            ]
+          },
+          "previewRestore": "unique",
+          "property": "border-radius",
+          "affectedProperties": [
+            "border-radius"
+          ],
+          "requested": "10px",
+          "before": "6px",
+          "observed": "10px",
+          "authoredOwner": {
+            "site": "onlook-424832731acd9577b94d",
+            "revision": "13c8a9322415da5e038cace57b00fd558a7580fdebc0214e5a6ab266922d76d1",
+            "file": "src/pages/Templates.jsx",
+            "tag": "div",
+            "className": "bg-gray-100 hover:translate-y-[-6px] transition-all duration-300 border rounded-md",
+            "utility": "rounded-md",
+            "sourceRoot": "50fdb671b6712a29632d84953fb01b6e1d89cdbd2acdcaff0a806b38cf1623c4"
+          }
+        }
+      ]
+    },
+    "observed": [
+      {
+        "title": "Blog database schema",
+        "radius": "10px",
+        "thumbnail": "6px",
+        "owner": "424832731acd9577b94d"
+      },
+      {
+        "title": "Human resources schema",
+        "radius": "10px",
+        "thumbnail": "6px",
+        "owner": "424832731acd9577b94d"
+      },
+      {
+        "title": "E-commerce schema",
+        "radius": "10px",
+        "thumbnail": "6px",
+        "owner": "424832731acd9577b94d"
+      },
+      {
+        "title": "Library schema",
+        "radius": "10px",
+        "thumbnail": "6px",
+        "owner": "424832731acd9577b94d"
+      },
+      {
+        "title": "Bank schema",
+        "radius": "10px",
+        "thumbnail": "6px",
+        "owner": "424832731acd9577b94d"
+      },
+      {
+        "title": "University schema",
+        "radius": "10px",
+        "thumbnail": "6px",
+        "owner": "424832731acd9577b94d"
+      }
+    ]
+  },
+  {
+    "at": "2026-11-30T16:32:35.641Z",
+    "step": "shared edit saved",
+    "px": 14,
+    "operation": {
+      "id": "52ac9bdc-9420-40ae-9604-61be97b4a834",
+      "status": "pending",
+      "scope": "feature-template",
+      "sourceOwner": {
+        "site": "onlook-424832731acd9577b94d",
+        "revision": "13c8a9322415da5e038cace57b00fd558a7580fdebc0214e5a6ab266922d76d1",
+        "file": "src/pages/Templates.jsx",
+        "tag": "div",
+        "className": "bg-gray-100 hover:translate-y-[-6px] transition-all duration-300 border rounded-md",
+        "utility": "rounded-md",
+        "sourceRoot": "50fdb671b6712a29632d84953fb01b6e1d89cdbd2acdcaff0a806b38cf1623c4"
+      },
+      "changes": [
+        {
+          "id": "52ac9bdc-9420-40ae-9604-61be97b4a834",
+          "route": "/templates",
+          "viewport": {
+            "width": 960,
+            "height": 1024
+          },
+          "target": {
+            "tag": "div",
+            "id": null,
+            "slot": null,
+            "key": null
+          },
+          "sourceContext": {
+            "ancestors": [
+              {
+                "tag": "div"
+              },
+              {
+                "tag": "div"
+              },
+              {
+                "tag": "div",
+                "role": "tabpanel"
+              },
+              {
+                "tag": "div"
+              },
+              {
+                "tag": "div"
+              },
+              {
+                "tag": "div"
+              }
+            ],
+            "childTags": [
+              "div",
+              "div"
+            ],
+            "bounds": [
+              48,
+              210,
+              412,
+              318
+            ]
+          },
+          "previewRestore": "unique",
+          "property": "border-radius",
+          "affectedProperties": [
+            "border-radius"
+          ],
+          "requested": "14px",
+          "before": "10px",
+          "observed": "14px",
+          "authoredOwner": {
+            "site": "onlook-424832731acd9577b94d",
+            "revision": "13c8a9322415da5e038cace57b00fd558a7580fdebc0214e5a6ab266922d76d1",
+            "file": "src/pages/Templates.jsx",
+            "tag": "div",
+            "className": "bg-gray-100 hover:translate-y-[-6px] transition-all duration-300 border rounded-md",
+            "utility": "rounded-md",
+            "sourceRoot": "50fdb671b6712a29632d84953fb01b6e1d89cdbd2acdcaff0a806b38cf1623c4"
+          }
+        }
+      ]
+    },
+    "observed": [
+      {
+        "title": "Blog database schema",
+        "radius": "14px",
+        "thumbnail": "6px",
+        "owner": "424832731acd9577b94d"
+      },
+      {
+        "title": "Human resources schema",
+        "radius": "14px",
+        "thumbnail": "6px",
+        "owner": "424832731acd9577b94d"
+      },
+      {
+        "title": "E-commerce schema",
+        "radius": "14px",
+        "thumbnail": "6px",
+        "owner": "424832731acd9577b94d"
+      },
+      {
+        "title": "Library schema",
+        "radius": "14px",
+        "thumbnail": "6px",
+        "owner": "424832731acd9577b94d"
+      },
+      {
+        "title": "Bank schema",
+        "radius": "14px",
+        "thumbnail": "6px",
+        "owner": "424832731acd9577b94d"
+      },
+      {
+        "title": "University schema",
+        "radius": "14px",
+        "thumbnail": "6px",
+        "owner": "424832731acd9577b94d"
+      }
+    ]
+  },
+  {
+    "at": "2026-11-30T16:32:36.399Z",
+    "step": "independent Q pending",
+    "id": "43d0d820-9a97-443a-95ab-fe8c8df145c5",
+    "originalQ": "0px",
+    "operation": {
+      "id": "43d0d820-9a97-443a-95ab-fe8c8df145c5",
+      "status": "pending",
+      "scope": "feature-template",
+      "sourceOwner": "unresolved",
+      "changes": [
+        {
+          "id": "43d0d820-9a97-443a-95ab-fe8c8df145c5",
+          "route": "/templates",
+          "viewport": {
+            "width": 960,
+            "height": 1024
+          },
+          "target": {
+            "tag": "div",
+            "id": "semiTab1",
+            "slot": null,
+            "key": null,
+            "classFingerprint": "cecaecd719192c3abe609e803d73b28e3f856c9391665fa0e04e7fdb6f628e1a"
+          },
+          "sourceContext": {
+            "ancestors": [
+              {
+                "tag": "div",
+                "role": "tablist"
+              },
+              {
+                "tag": "div"
+              },
+              {
+                "tag": "div"
+              },
+              {
+                "tag": "div"
+              },
+              {
+                "tag": "div"
+              },
+              {
+                "tag": "div"
+              }
+            ],
+            "childTags": [
+              "span"
+            ],
+            "bounds": [
+              48,
+              128,
+              137,
+              52
+            ]
+          },
+          "previewRestore": "unique",
+          "property": "padding-left",
+          "affectedProperties": [
+            "padding-left"
+          ],
+          "requested": "29px",
+          "before": "0px",
+          "observed": "29px"
+        }
+      ]
+    }
+  },
+  {
+    "at": "2026-11-30T16:32:45.613Z",
+    "step": "observable independent pending Q",
+    "name": "after saved entry return",
+    "usable": false,
+    "initial": {
+      "id": "semiTab1",
+      "role": "tab",
+      "owner": null,
+      "computed": "0px",
+      "inline": "",
+      "inlinePriority": "",
+      "declaration": null,
+      "href": "http://127.0.0.1:5267/templates",
+      "generation": "5d5721a5-f682-4807-a86e-33c8f3daf16a:1:1",
+      "fingerprints": {
+        "tag": "div",
+        "id": "semiTab1",
+        "key": null,
+        "slot": null,
+        "textFingerprint": "68da298491c38136b7663c4211bc4abf96bc6acf04f6074918150e303e22f3fa",
+        "regionFingerprint": "b584fa57ae45ce5f1724f00b617d52f237d10fe4e673648e938cb1cf7a381230",
+        "classFingerprint": "cecaecd719192c3abe609e803d73b28e3f856c9391665fa0e04e7fdb6f628e1a",
+        "contextFingerprint": "7a493c39acae8f1d509d682db605ada9462b561953bf6d06b90e50e8ba3f30a0"
+      }
+    },
+    "settled": {
+      "id": "semiTab1",
+      "role": "tab",
+      "owner": null,
+      "computed": "0px",
+      "inline": "",
+      "inlinePriority": "",
+      "declaration": null,
+      "href": "http://127.0.0.1:5267/templates",
+      "generation": "5d5721a5-f682-4807-a86e-33c8f3daf16a:1:1",
+      "fingerprints": {
+        "tag": "div",
+        "id": "semiTab1",
+        "key": null,
+        "slot": null,
+        "textFingerprint": "68da298491c38136b7663c4211bc4abf96bc6acf04f6074918150e303e22f3fa",
+        "regionFingerprint": "b584fa57ae45ce5f1724f00b617d52f237d10fe4e673648e938cb1cf7a381230",
+        "classFingerprint": "cecaecd719192c3abe609e803d73b28e3f856c9391665fa0e04e7fdb6f628e1a",
+        "contextFingerprint": "7a493c39acae8f1d509d682db605ada9462b561953bf6d06b90e50e8ba3f30a0"
+      }
+    }
+  },
+  {
+    "at": "2026-11-30T16:32:45.792Z",
+    "step": "original operations usable after returning to Templates",
+    "savedReturn": true,
+    "generation": {
+      "route": "/templates",
+      "generation": 1796056356777,
+      "viewport": [
+        960,
+        1024
+      ],
+      "outer": [
+        1480,
+        1024
+      ],
+      "theme": "light"
+    },
+    "ids": [
+      "46ee03b1-3cfd-4416-8908-96433a0433dc",
+      "52ac9bdc-9420-40ae-9604-61be97b4a834",
+      "43d0d820-9a97-443a-95ab-fe8c8df145c5"
+    ]
+  },
+  {
+    "at": "2026-11-30T16:32:50.806Z",
+    "step": "stopped service",
+    "label": "studio-1",
+    "pid": 3400,
+    "exit": {
+      "code": 143,
+      "signal": null
+    }
+  },
+  {
+    "at": "2026-11-30T16:32:50.810Z",
+    "step": "stopped service",
+    "label": "helper-1",
+    "pid": 3385,
+    "exit": {
+      "code": null,
+      "signal": "SIGTERM"
+    }
+  },
+  {
+    "at": "2026-11-30T16:32:51.367Z",
+    "step": "durable services started",
+    "boot": 2,
+    "storage": {
+      "label": "helper-2",
+      "pid": 3874,
+      "cwd": "/home/runner/work/localhost-inspector/localhost-inspector/product",
+      "port": 5188,
+      "command": [
+        "/opt/hostedtoolcache/node/24.22.3/x64/bin/node",
+        "/home/runner/work/localhost-inspector/localhost-inspector/product/local-helper.mjs",
+        "/tmp/inspector-i01-w6-public-WCZZeL/helper",
+        "serve"
+      ],
+      "stop": "kill -TERM -- -3874"
+    },
+    "original": {
+      "label": "studio-2",
+      "pid": 3889,
+      "cwd": "/home/runner/work/_temp/inspector-public-maintenance.8KhPpB/primary",
+      "port": 5267,
+      "command": [
+        "/opt/hostedtoolcache/node/24.22.3/x64/bin/node",
+        "/home/runner/work/localhost-inspector/localhost-inspector/product/scripts/flow/serve.mjs",
+        "--source",
+        "/home/runner/work/_temp/inspector-public-maintenance.8KhPpB/primary",
+        "5267",
+        "/tmp/inspector-i01-w6-public-WCZZeL/canvas"
+      ],
+      "stop": "kill -TERM -- -3889"
+    }
+  },
+  {
+    "at": "2026-11-30T16:32:59.000Z",
+    "step": "built extension installed and paired alongside the durable canvas",
+    "protocolVersion": "1.3",
+    "product": "Chrome/158.0.8127.18",
+    "revision": "@6449d9f9a6a906edff724b7b220199b3fde4615c",
+    "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+    "jsVersion": "15.8.62.9",
+    "profile": "/tmp/inspector-i01-w6-public-WCZZeL/chromium",
+    "pid": 3914,
+    "executable": "/home/runner/.cache/ms-playwright/chromium-1254/chrome-linux64/chrome",
+    "cwd": "/home/runner/work/localhost-inspector/localhost-inspector",
+    "stop": "Playwright persistent context.close()",
+    "worker": "chrome-extension://nplmemkmlepedafhmnbchppcbfpacejf/worker.js"
+  },
+  {
+    "at": "2026-11-30T16:32:59.015Z",
+    "step": "embedded browser ready",
+    "boot": 2,
+    "profile": "/tmp/inspector-i01-w6-public-WCZZeL/chromium",
+    "pids": [
+      3914,
+      3922,
+      3923,
+      3925,
+      3948,
+      3949,
+      3978,
+      4001,
+      4013,
+      4031,
+      4097
+    ],
+    "stop": "persistent context.close()"
+  },
+  {
+    "at": "2026-11-30T16:33:03.609Z",
+    "step": "observable independent pending Q",
+    "name": "after cold restart",
+    "usable": false,
+    "initial": {
+      "id": "semiTab1",
+      "role": "tab",
+      "owner": null,
+      "computed": "0px",
+      "inline": "",
+      "inlinePriority": "",
+      "declaration": null,
+      "href": "http://127.0.0.1:5267/templates",
+      "generation": "6eb4d0b5-d324-4248-a77f-ebc417de4bbd:1:0",
+      "fingerprints": {
+        "tag": "div",
+        "id": "semiTab1",
+        "key": null,
+        "slot": null,
+        "textFingerprint": "68da298491c38136b7663c4211bc4abf96bc6acf04f6074918150e303e22f3fa",
+        "regionFingerprint": "b584fa57ae45ce5f1724f00b617d52f237d10fe4e673648e938cb1cf7a381230",
+        "classFingerprint": "cecaecd719192c3abe609e803d73b28e3f856c9391665fa0e04e7fdb6f628e1a",
+        "contextFingerprint": "f28175de09ab1c0caf604c1e6ef8497f43c4ad33b3a16508d4624d24ab36734a"
+      }
+    },
+    "settled": {
+      "id": "semiTab1",
+      "role": "tab",
+      "owner": null,
+      "computed": "0px",
+      "inline": "",
+      "inlinePriority": "",
+      "declaration": null,
+      "href": "http://127.0.0.1:5267/templates",
+      "generation": "6eb4d0b5-d324-4248-a77f-ebc417de4bbd:1:0",
+      "fingerprints": {
+        "tag": "div",
+        "id": "semiTab1",
+        "key": null,
+        "slot": null,
+        "textFingerprint": "68da298491c38136b7663c4211bc4abf96bc6acf04f6074918150e303e22f3fa",
+        "regionFingerprint": "b584fa57ae45ce5f1724f00b617d52f237d10fe4e673648e938cb1cf7a381230",
+        "classFingerprint": "cecaecd719192c3abe609e803d73b28e3f856c9391665fa0e04e7fdb6f628e1a",
+        "contextFingerprint": "f28175de09ab1c0caf604c1e6ef8497f43c4ad33b3a16508d4624d24ab36734a"
+      }
+    }
+  },
+  {
+    "at": "2026-11-30T16:33:03.965Z",
+    "step": "same V1 V2 Q and protected app record usable after cold restart",
+    "ids": [
+      "46ee03b1-3cfd-4416-8908-96433a0433dc",
+      "52ac9bdc-9420-40ae-9604-61be97b4a834",
+      "43d0d820-9a97-443a-95ab-fe8c8df145c5"
+    ],
+    "generation": {
+      "route": "/templates",
+      "generation": 1796056371991.9,
+      "viewport": [
+        960,
+        1024
+      ],
+      "outer": [
+        1480,
+        1024
+      ],
+      "theme": "light"
+    },
+    "recordId": {
+      "id": 7,
+      "templateId": "db7cc8b4-3e31-4881-93f9-0c4f4056e152",
+      "custom": 1,
+      "title": "Blog database schema"
+    }
+  },
+  {
+    "at": "2026-11-30T16:33:04.173Z",
+    "step": "stopped service",
+    "label": "studio-2",
+    "pid": 3889,
+    "exit": {
+      "code": 143,
+      "signal": null
+    }
+  },
+  {
+    "at": "2026-11-30T16:33:04.177Z",
+    "step": "stopped service",
+    "label": "helper-2",
+    "pid": 3874,
+    "exit": {
+      "code": null,
+      "signal": "SIGTERM"
+    }
+  },
+  {
+    "at": "2026-11-30T16:33:04.235Z",
+    "step": "pre-update seed independently saved and services closed",
+    "trial": "primary",
+    "pending": [
+      "46ee03b1-3cfd-4416-8908-96433a0433dc",
+      "52ac9bdc-9420-40ae-9604-61be97b4a834",
+      "43d0d820-9a97-443a-95ab-fe8c8df145c5"
+    ]
+  },
+  {
+    "at": "2026-11-30T16:33:50.557Z",
+    "step": "durable services started",
+    "boot": 3,
+    "storage": {
+      "label": "helper-3",
+      "pid": 5052,
+      "cwd": "/home/runner/work/localhost-inspector/localhost-inspector/product",
+      "port": 5188,
+      "command": [
+        "/opt/hostedtoolcache/node/24.22.3/x64/bin/node",
+        "/home/runner/work/localhost-inspector/localhost-inspector/product/local-helper.mjs",
+        "/tmp/inspector-i01-w6-public-WCZZeL/helper",
+        "serve"
+      ],
+      "stop": "kill -TERM -- -5052"
+    },
+    "original": {
+      "label": "studio-3",
+      "pid": 5066,
+      "cwd": "/home/runner/work/_temp/inspector-public-maintenance.8KhPpB/primary",
+      "port": 5267,
+      "command": [
+        "/opt/hostedtoolcache/node/24.22.3/x64/bin/node",
+        "/home/runner/work/localhost-inspector/localhost-inspector/product/scripts/flow/serve.mjs",
+        "--source",
+        "/home/runner/work/_temp/inspector-public-maintenance.8KhPpB/primary",
+        "5267",
+        "/tmp/inspector-i01-w6-public-WCZZeL/canvas"
+      ],
+      "stop": "kill -TERM -- -5066"
+    }
+  },
+  {
+    "at": "2026-11-30T16:33:58.306Z",
+    "step": "built extension installed and paired alongside the durable canvas",
+    "protocolVersion": "1.3",
+    "product": "Chrome/158.0.8127.18",
+    "revision": "@6449d9f9a6a906edff724b7b220199b3fde4615c",
+    "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+    "jsVersion": "15.8.62.9",
+    "profile": "/tmp/inspector-i01-w6-public-WCZZeL/chromium",
+    "pid": 5090,
+    "executable": "/home/runner/.cache/ms-playwright/chromium-1254/chrome-linux64/chrome",
+    "cwd": "/home/runner/work/localhost-inspector/localhost-inspector",
+    "stop": "Playwright persistent context.close()",
+    "worker": "chrome-extension://nplmemkmlepedafhmnbchppcbfpacejf/worker.js"
+  },
+  {
+    "at": "2026-11-30T16:33:58.317Z",
+    "step": "embedded browser ready",
+    "boot": 3,
+    "profile": "/tmp/inspector-i01-w6-public-WCZZeL/chromium",
+    "pids": [
+      5090,
+      5098,
+      5099,
+      5101,
+      5123,
+      5127,
+      5144,
+      5171,
+      5183,
+      5198,
+      5238
+    ],
+    "stop": "persistent context.close()"
+  },
+  {
+    "at": "2026-11-30T16:34:06.667Z",
+    "step": "observable independent pending Q",
+    "name": "after the disjoint Git update",
+    "usable": false,
+    "initial": {
+      "id": "semiTab1",
+      "role": "tab",
+      "owner": null,
+      "computed": "0px",
+      "inline": "",
+      "inlinePriority": "",
+      "declaration": null,
+      "href": "http://127.0.0.1:5267/templates",
+      "generation": "a4f29154-e092-4a24-b2cb-a8e572b0f3c7:1:0",
+      "fingerprints": {
+        "tag": "div",
+        "id": "semiTab1",
+        "key": null,
+        "slot": null,
+        "textFingerprint": "68da298491c38136b7663c4211bc4abf96bc6acf04f6074918150e303e22f3fa",
+        "regionFingerprint": "b584fa57ae45ce5f1724f00b617d52f237d10fe4e673648e938cb1cf7a381230",
+        "classFingerprint": "cecaecd719192c3abe609e803d73b28e3f856c9391665fa0e04e7fdb6f628e1a",
+        "contextFingerprint": "88a3843be543e3c08f35f76c822d9357e61a523a7e1dd846056934402ff99e1e"
+      }
+    },
+    "settled": {
+      "id": "semiTab1",
+      "role": "tab",
+      "owner": null,
+      "computed": "0px",
+      "inline": "",
+      "inlinePriority": "",
+      "declaration": null,
+      "href": "http://127.0.0.1:5267/templates",
+      "generation": "a4f29154-e092-4a24-b2cb-a8e572b0f3c7:1:0",
+      "fingerprints": {
+        "tag": "div",
+        "id": "semiTab1",
+        "key": null,
+        "slot": null,
+        "textFingerprint": "68da298491c38136b7663c4211bc4abf96bc6acf04f6074918150e303e22f3fa",
+        "regionFingerprint": "b584fa57ae45ce5f1724f00b617d52f237d10fe4e673648e938cb1cf7a381230",
+        "classFingerprint": "cecaecd719192c3abe609e803d73b28e3f856c9391665fa0e04e7fdb6f628e1a",
+        "contextFingerprint": "88a3843be543e3c08f35f76c822d9357e61a523a7e1dd846056934402ff99e1e"
+      }
+    }
+  },
+  {
+    "at": "2026-11-30T16:34:06.831Z",
+    "step": "disjoint incoming Git update kept original V1 V2 Q usable",
+    "commit": "e07959b39688400492374bd6c395d65f46d1d5ad",
+    "ids": [
+      "46ee03b1-3cfd-4416-8908-96433a0433dc",
+      "52ac9bdc-9420-40ae-9604-61be97b4a834",
+      "43d0d820-9a97-443a-95ab-fe8c8df145c5"
+    ]
+  },
+  {
+    "at": "2026-11-30T16:34:15.023Z",
+    "step": "observable independent pending Q",
+    "name": "after the controlling Git update",
+    "usable": false,
+    "initial": {
+      "id": "semiTab1",
+      "role": "tab",
+      "owner": null,
+      "computed": "0px",
+      "inline": "",
+      "inlinePriority": "",
+      "declaration": null,
+      "href": "http://127.0.0.1:5267/templates",
+      "generation": "069cee99-8a85-4c6b-a7cf-d095d1df97b3:1:0",
+      "fingerprints": {
+        "tag": "div",
+        "id": "semiTab1",
+        "key": null,
+        "slot": null,
+        "textFingerprint": "68da298491c38136b7663c4211bc4abf96bc6acf04f6074918150e303e22f3fa",
+        "regionFingerprint": "b584fa57ae45ce5f1724f00b617d52f237d10fe4e673648e938cb1cf7a381230",
+        "classFingerprint": "cecaecd719192c3abe609e803d73b28e3f856c9391665fa0e04e7fdb6f628e1a",
+        "contextFingerprint": "d0290c5561e3bd830fb1ffa8c0c02e781aecaae29417ba8d31979d4dcf46a1b3"
+      }
+    },
+    "settled": {
+      "id": "semiTab1",
+      "role": "tab",
+      "owner": null,
+      "computed": "0px",
+      "inline": "",
+      "inlinePriority": "",
+      "declaration": null,
+      "href": "http://127.0.0.1:5267/templates",
+      "generation": "069cee99-8a85-4c6b-a7cf-d095d1df97b3:1:0",
+      "fingerprints": {
+        "tag": "div",
+        "id": "semiTab1",
+        "key": null,
+        "slot": null,
+        "textFingerprint": "68da298491c38136b7663c4211bc4abf96bc6acf04f6074918150e303e22f3fa",
+        "regionFingerprint": "b584fa57ae45ce5f1724f00b617d52f237d10fe4e673648e938cb1cf7a381230",
+        "classFingerprint": "cecaecd719192c3abe609e803d73b28e3f856c9391665fa0e04e7fdb6f628e1a",
+        "contextFingerprint": "d0290c5561e3bd830fb1ffa8c0c02e781aecaae29417ba8d31979d4dcf46a1b3"
+      }
+    }
+  },
+  {
+    "at": "2026-11-30T16:34:15.186Z",
+    "step": "compatible controlling change reached the ordinary live app before revalidation",
+    "commit": "b7f75a1a7639aa5d882d40262c0e1250645a39ff",
+    "updated": [
+      {
+        "title": "Blog database schema",
+        "radius": "8px",
+        "thumbnail": "6px",
+        "owner": "424832731acd9577b94d"
+      },
+      {
+        "title": "Human resources schema",
+        "radius": "8px",
+        "thumbnail": "6px",
+        "owner": "424832731acd9577b94d"
+      },
+      {
+        "title": "E-commerce schema",
+        "radius": "8px",
+        "thumbnail": "6px",
+        "owner": "424832731acd9577b94d"
+      },
+      {
+        "title": "Library schema",
+        "radius": "8px",
+        "thumbnail": "6px",
+        "owner": "424832731acd9577b94d"
+      },
+      {
+        "title": "Bank schema",
+        "radius": "8px",
+        "thumbnail": "6px",
+        "owner": "424832731acd9577b94d"
+      },
+      {
+        "title": "University schema",
+        "radius": "8px",
+        "thumbnail": "6px",
+        "owner": "424832731acd9577b94d"
+      }
+    ]
+  },
+  {
+    "at": "2026-11-30T16:34:15.590Z",
+    "step": "public observer stopped",
+    "stage": "actual incoming Git updates and explicit normal revalidation",
+    "error": "AssertionError [ERR_ASSERTION]: The input did not match the regular expression /Shared corners.*6 uses/. Input:\n\n'AppearanceCorner radius'\n\n    at selectCard (file:///home/runner/work/localhost-inspector/localhost-inspector/driver/tests/pilots/studio-integration/drawdb.mjs:99:10)\n    at async revalidateIncoming (file:///home/runner/work/localhost-inspector/localhost-inspector/driver/tests/pilots/studio-integration/maintenance.mjs:44:3)\n    at async observe (file:///home/runner/work/localhost-inspector/localhost-inspector/driver/tests/pilots/studio-integration/public-shared.mjs:302:20)\n    at async file:///home/runner/work/localhost-inspector/localhost-inspector/driver/tests/pilots/studio-integration/public-shared.mjs:322:3",
+    "pageErrors": [
+      {
+        "stage": "navigate away and return through saved edit",
+        "error": "Network Error"
+      }
+    ]
+  },
+  {
+    "at": "2026-11-30T16:34:15.761Z",
+    "step": "stopped service",
+    "label": "studio-3",
+    "pid": 5066,
+    "exit": {
+      "code": 143,
+      "signal": null
+    }
+  },
+  {
+    "at": "2026-11-30T16:34:15.771Z",
+    "step": "stopped service",
+    "label": "helper-3",
+    "pid": 5052,
+    "exit": {
+      "code": null,
+      "signal": "SIGTERM"
+    }
+  },
+  {
+    "at": "2026-11-30T16:34:15.821Z",
+    "step": "cleanup",
+    "cleanup": [
+      {
+        "status": "fulfilled"
+      },
+      {
+        "status": "fulfilled"
+      }
+    ],
+    "remainingBrowser": [],
+    "previewPorts": []
+  }
+]

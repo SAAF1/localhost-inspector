@@ -1,0 +1,190 @@
+{
+  "version": 2,
+  "revision": 7,
+  "binding": {
+    "id": "9de186d5-6e36-4350-a7a1-79bd4cf47cd9",
+    "origin": "http://127.0.0.1:5267",
+    "source": "/home/runner/work/_temp/drawdb"
+  },
+  "edits": [
+    {
+      "id": "53a1b27e-47f3-4dfa-b431-5ed823b94d97",
+      "route": "/templates",
+      "property": "padding-left",
+      "requested": "29px",
+      "observed": "29px",
+      "before": "0px",
+      "restore": "unique",
+      "target": {
+        "tag": "div",
+        "id": "semiTab1",
+        "slot": null,
+        "key": null,
+        "textFingerprint": "68da298491c38136b7663c4211bc4abf96bc6acf04f6074918150e303e22f3fa",
+        "regionFingerprint": "b584fa57ae45ce5f1724f00b617d52f237d10fe4e673648e938cb1cf7a381230",
+        "classFingerprint": "cecaecd719192c3abe609e803d73b28e3f856c9391665fa0e04e7fdb6f628e1a",
+        "contextFingerprint": "d7d884ee6f6cf0b743359343a154def7e745d90164cae113ef4b3299474717ce"
+      },
+      "viewport": {
+        "width": 960,
+        "height": 1024
+      },
+      "intent": "feature-template",
+      "sourceContext": {
+        "ancestors": [
+          {
+            "tag": "div",
+            "role": "tablist"
+          },
+          {
+            "tag": "div"
+          },
+          {
+            "tag": "div"
+          },
+          {
+            "tag": "div"
+          },
+          {
+            "tag": "div"
+          },
+          {
+            "tag": "div"
+          }
+        ],
+        "childTags": [
+          "span"
+        ],
+        "bounds": [
+          48,
+          128,
+          137,
+          52
+        ]
+      }
+    }
+  ],
+  "sourceWrites": {
+    "d63c3b99-949b-478f-895a-2d8f80c325d0": {
+      "version": 1,
+      "id": "0ea92180-beb0-4cc1-9b6e-b25fbd123125",
+      "state": "written",
+      "path": "src/pages/Templates.jsx",
+      "beforeHash": "2978fd1b61b6d346ee30ffeb97fca6540aadeba2ac256c4e5d31cd30ebc37f70",
+      "afterHash": "49d08d71a956d22f4398609419505dd6901ec616201934a853d71bae2062cc07",
+      "delta": {
+        "offset": 2539,
+        "before": "bWQ=",
+        "after": "WzE0cHhd"
+      },
+      "owner": {
+        "site": "onlook-82ef2c5fadbd64830f93",
+        "revision": "e41eb9d5af99ddd92be9c38838a4097b29162127ab34dbe999e4c7317e21d490",
+        "file": "src/pages/Templates.jsx",
+        "tag": "div",
+        "className": "bg-gray-100 hover:translate-y-[-6px] transition-all duration-300 border rounded-md",
+        "utility": "rounded-md",
+        "sourceRoot": "0df49e7e47962788d74f9af10006ce0d2c6c3330a312943785756332650baac1"
+      },
+      "request": "14px",
+      "sourceBasis": {
+        "version": 1,
+        "root": "/home/runner/work/_temp/drawdb",
+        "directoryId": "2049:8779017",
+        "digest": "5da4ae4187d74c04e79f0737a3f682807c97f7b8107efab7ba915a70df47393d",
+        "artifacts": [],
+        "exclude": null,
+        "originalRoot": null
+      },
+      "resultBasis": {
+        "version": 1,
+        "root": "/home/runner/work/_temp/drawdb",
+        "directoryId": "2049:8779017",
+        "digest": "80e964ff3b01a9496666dc17d4a95b8466948e07fdc21aba5cdbcfb75bbca277",
+        "artifacts": [],
+        "exclude": null,
+        "originalRoot": null
+      }
+    }
+  },
+  "completed": [
+    {
+      "id": "d63c3b99-949b-478f-895a-2d8f80c325d0",
+      "summary": "Six default cards rendered 14px in the ordinary DrawDB production build.",
+      "completedAt": "2026-11-30T16:35:14.996Z"
+    }
+  ],
+  "superseded": [
+    {
+      "id": "7970a885-c1bf-4ab0-8519-e8c0168040d9",
+      "status": "superseded",
+      "supersededBy": "d63c3b99-949b-478f-895a-2d8f80c325d0",
+      "completedAt": "2026-11-30T16:35:14.996Z",
+      "edits": [
+        {
+          "id": "7970a885-c1bf-4ab0-8519-e8c0168040d9",
+          "route": "/templates",
+          "property": "border-radius",
+          "requested": "10px",
+          "observed": "10px",
+          "before": "6px",
+          "restore": "unique",
+          "target": {
+            "tag": "div",
+            "id": null,
+            "slot": null,
+            "key": null,
+            "textFingerprint": "65ebdf176f1b8dccab73c088ceb42215cbaed1f77d70b28a56685cc62ef72fb2"
+          },
+          "viewport": {
+            "width": 960,
+            "height": 1024
+          },
+          "intent": "feature-template",
+          "sourceContext": {
+            "ancestors": [
+              {
+                "tag": "div"
+              },
+              {
+                "tag": "div"
+              },
+              {
+                "tag": "div",
+                "role": "tabpanel"
+              },
+              {
+                "tag": "div"
+              },
+              {
+                "tag": "div"
+              },
+              {
+                "tag": "div"
+              }
+            ],
+            "childTags": [
+              "div",
+              "div"
+            ],
+            "bounds": [
+              48,
+              210,
+              412,
+              318
+            ]
+          },
+          "authoredOwner": {
+            "site": "onlook-82ef2c5fadbd64830f93",
+            "revision": "e41eb9d5af99ddd92be9c38838a4097b29162127ab34dbe999e4c7317e21d490",
+            "file": "src/pages/Templates.jsx",
+            "tag": "div",
+            "className": "bg-gray-100 hover:translate-y-[-6px] transition-all duration-300 border rounded-md",
+            "utility": "rounded-md",
+            "sourceRoot": "0df49e7e47962788d74f9af10006ce0d2c6c3330a312943785756332650baac1"
+          }
+        }
+      ]
+    }
+  ]
+}

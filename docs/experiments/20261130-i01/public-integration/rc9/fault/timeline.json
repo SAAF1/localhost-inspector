@@ -1,0 +1,713 @@
+[
+  {
+    "at": "2026-11-30T16:57:04.468Z",
+    "step": "verified public basis",
+    "candidate": "8b7ccc9f99e7dcd2959f610ca71c347576bd6638",
+    "tree": "6ef8748beede5ded83433efddad66ee3b6c7e6e6",
+    "extensionBuild": "f23ff8e9d44f2d22632f33c10b696f53c05dcbbc83677ccf52e98849be8526d3",
+    "productLockfile": "d43acbe638a9749ea8a069d782345d7370fb4cded19b0faae1e6e8bcf941a868",
+    "subject": "0d963ec24f550eb86d0947f8d4a6f1443267b057",
+    "subjectTree": "9ad3c5781a388d87b9fa1f89de10720ec775753b",
+    "node": "v24.22.3",
+    "browser": "matching Playwright Chromium",
+    "app": "/home/runner/work/_temp/drawdb",
+    "trial": "fault",
+    "initialSource": "2978fd1b61b6d346ee30ffeb97fca6540aadeba2ac256c4e5d31cd30ebc37f70",
+    "lockfile": "c793e2893337dfb24f5534d8a8cf86ef5c5abf375c2b7bb688e56fa66600b4c1",
+    "root": "/tmp/inspector-i01-w6-public-O5jIKr",
+    "studio": "http://127.0.0.1:5267/__inspector-flow/?page=%2Ftemplates",
+    "topology": "helper-backed embedded durable canvas"
+  },
+  {
+    "at": "2026-11-30T16:57:04.824Z",
+    "step": "seed ordinary source listener",
+    "label": "seed",
+    "pid": 7060,
+    "cwd": "/home/runner/work/_temp/drawdb",
+    "port": 5267,
+    "command": [
+      "/opt/hostedtoolcache/node/24.22.3/x64/bin/node",
+      "/home/runner/work/localhost-inspector/localhost-inspector/product/scripts/flow/serve.mjs",
+      "--source",
+      "/home/runner/work/_temp/drawdb",
+      "5267",
+      "/tmp/inspector-i01-w6-public-O5jIKr/capture"
+    ],
+    "stop": "kill -TERM -- -7060"
+  },
+  {
+    "at": "2026-11-30T16:57:05.714Z",
+    "step": "durable services started",
+    "boot": 1,
+    "product": "8b7ccc9f99e7dcd2959f610ca71c347576bd6638",
+    "storage": {
+      "label": "helper-1",
+      "pid": 7110,
+      "cwd": "/home/runner/work/localhost-inspector/localhost-inspector/product",
+      "port": 5188,
+      "command": [
+        "/opt/hostedtoolcache/node/24.22.3/x64/bin/node",
+        "/home/runner/work/localhost-inspector/localhost-inspector/product/local-helper.mjs",
+        "/tmp/inspector-i01-w6-public-O5jIKr/helper",
+        "serve"
+      ],
+      "stop": "kill -TERM -- -7110"
+    },
+    "original": {
+      "label": "studio-1",
+      "pid": 7124,
+      "cwd": "/home/runner/work/_temp/drawdb",
+      "port": 5267,
+      "command": [
+        "/opt/hostedtoolcache/node/24.22.3/x64/bin/node",
+        "/home/runner/work/localhost-inspector/localhost-inspector/product/scripts/flow/serve.mjs",
+        "--source",
+        "/home/runner/work/_temp/drawdb",
+        "5267",
+        "/tmp/inspector-i01-w6-public-O5jIKr/canvas"
+      ],
+      "stop": "kill -TERM -- -7124"
+    }
+  },
+  {
+    "at": "2026-11-30T16:57:13.621Z",
+    "step": "built extension installed and paired alongside the durable canvas",
+    "protocolVersion": "1.3",
+    "product": "Chrome/158.0.8127.18",
+    "revision": "@6449d9f9a6a906edff724b7b220199b3fde4615c",
+    "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+    "jsVersion": "15.8.62.9",
+    "profile": "/tmp/inspector-i01-w6-public-O5jIKr/chromium",
+    "pid": 7148,
+    "executable": "/home/runner/.cache/ms-playwright/chromium-1254/chrome-linux64/chrome",
+    "cwd": "/home/runner/work/localhost-inspector/localhost-inspector",
+    "stop": "Playwright persistent context.close()",
+    "worker": "chrome-extension://nplmemkmlepedafhmnbchppcbfpacejf/worker.js"
+  },
+  {
+    "at": "2026-11-30T16:57:13.643Z",
+    "step": "embedded browser ready",
+    "boot": 1,
+    "profile": "/tmp/inspector-i01-w6-public-O5jIKr/chromium",
+    "pids": [
+      7148,
+      7156,
+      7157,
+      7159,
+      7183,
+      7185,
+      7202,
+      7236,
+      7246,
+      7272,
+      7299
+    ],
+    "stop": "persistent context.close()"
+  },
+  {
+    "at": "2026-11-30T16:57:20.009Z",
+    "step": "native protected record and shared selection",
+    "selection": {
+      "child": "AppearanceCorner radiusSelect Parent to reach the element that owns the shared corners.",
+      "scope": "AppearanceCorner radiusShared corners · div in Templates.jsx · 6 uses",
+      "parents": 3,
+      "selected": {
+        "x": 328,
+        "y": 306,
+        "width": 412,
+        "height": 318
+      }
+    },
+    "native": {
+      "opened": "/editor/templates/de14237f-3a3b-4799-b5ed-8ea267f6724e",
+      "final": "/editor/diagrams/510c3893-336a-4815-a835-db10575e3e19",
+      "savedAsTemplate": true
+    },
+    "recordId": {
+      "id": 7,
+      "templateId": "a55748f0-52fa-4922-8ac5-6562621b98d8",
+      "custom": 1,
+      "title": "Blog database schema"
+    },
+    "protectedCard": {
+      "title": "Blog database schema",
+      "radius": "6px",
+      "thumbnail": "6px",
+      "owner": "321e1b4b82ef7a0b6a54"
+    },
+    "original": [
+      {
+        "title": "Blog database schema",
+        "radius": "6px",
+        "thumbnail": "6px",
+        "owner": "82ef2c5fadbd64830f93"
+      },
+      {
+        "title": "Human resources schema",
+        "radius": "6px",
+        "thumbnail": "6px",
+        "owner": "82ef2c5fadbd64830f93"
+      },
+      {
+        "title": "E-commerce schema",
+        "radius": "6px",
+        "thumbnail": "6px",
+        "owner": "82ef2c5fadbd64830f93"
+      },
+      {
+        "title": "Library schema",
+        "radius": "6px",
+        "thumbnail": "6px",
+        "owner": "82ef2c5fadbd64830f93"
+      },
+      {
+        "title": "Bank schema",
+        "radius": "6px",
+        "thumbnail": "6px",
+        "owner": "82ef2c5fadbd64830f93"
+      },
+      {
+        "title": "University schema",
+        "radius": "6px",
+        "thumbnail": "6px",
+        "owner": "82ef2c5fadbd64830f93"
+      }
+    ],
+    "generation": {
+      "route": "/templates",
+      "generation": 1796057826502.4,
+      "viewport": [
+        960,
+        958
+      ],
+      "outer": [
+        1480,
+        1024
+      ],
+      "theme": "light"
+    }
+  },
+  {
+    "at": "2026-11-30T16:57:20.778Z",
+    "step": "shared edit saved",
+    "px": 10,
+    "operation": {
+      "id": "50d7256b-6c55-4def-ae5c-6f1d4da3a1bc",
+      "status": "pending",
+      "scope": "feature-template",
+      "sourceOwner": {
+        "site": "onlook-82ef2c5fadbd64830f93",
+        "revision": "e41eb9d5af99ddd92be9c38838a4097b29162127ab34dbe999e4c7317e21d490",
+        "file": "src/pages/Templates.jsx",
+        "tag": "div",
+        "className": "bg-gray-100 hover:translate-y-[-6px] transition-all duration-300 border rounded-md",
+        "utility": "rounded-md",
+        "sourceRoot": "0df49e7e47962788d74f9af10006ce0d2c6c3330a312943785756332650baac1"
+      },
+      "changes": [
+        {
+          "id": "50d7256b-6c55-4def-ae5c-6f1d4da3a1bc",
+          "route": "/templates",
+          "viewport": {
+            "width": 960,
+            "height": 958
+          },
+          "target": {
+            "tag": "div",
+            "id": null,
+            "slot": null,
+            "key": null
+          },
+          "sourceContext": {
+            "ancestors": [
+              {
+                "tag": "div"
+              },
+              {
+                "tag": "div"
+              },
+              {
+                "tag": "div",
+                "role": "tabpanel"
+              },
+              {
+                "tag": "div"
+              },
+              {
+                "tag": "div"
+              },
+              {
+                "tag": "div"
+              }
+            ],
+            "childTags": [
+              "div",
+              "div"
+            ],
+            "bounds": [
+              48,
+              240,
+              412,
+              318
+            ]
+          },
+          "previewRestore": "unique",
+          "property": "border-radius",
+          "affectedProperties": [
+            "border-radius"
+          ],
+          "requested": "10px",
+          "before": "6px",
+          "observed": "10px",
+          "authoredOwner": {
+            "site": "onlook-82ef2c5fadbd64830f93",
+            "revision": "e41eb9d5af99ddd92be9c38838a4097b29162127ab34dbe999e4c7317e21d490",
+            "file": "src/pages/Templates.jsx",
+            "tag": "div",
+            "className": "bg-gray-100 hover:translate-y-[-6px] transition-all duration-300 border rounded-md",
+            "utility": "rounded-md",
+            "sourceRoot": "0df49e7e47962788d74f9af10006ce0d2c6c3330a312943785756332650baac1"
+          }
+        }
+      ]
+    },
+    "observed": [
+      {
+        "title": "Blog database schema",
+        "radius": "10px",
+        "thumbnail": "6px",
+        "owner": "82ef2c5fadbd64830f93"
+      },
+      {
+        "title": "Human resources schema",
+        "radius": "10px",
+        "thumbnail": "6px",
+        "owner": "82ef2c5fadbd64830f93"
+      },
+      {
+        "title": "E-commerce schema",
+        "radius": "10px",
+        "thumbnail": "6px",
+        "owner": "82ef2c5fadbd64830f93"
+      },
+      {
+        "title": "Library schema",
+        "radius": "10px",
+        "thumbnail": "6px",
+        "owner": "82ef2c5fadbd64830f93"
+      },
+      {
+        "title": "Bank schema",
+        "radius": "10px",
+        "thumbnail": "6px",
+        "owner": "82ef2c5fadbd64830f93"
+      },
+      {
+        "title": "University schema",
+        "radius": "10px",
+        "thumbnail": "6px",
+        "owner": "82ef2c5fadbd64830f93"
+      }
+    ]
+  },
+  {
+    "at": "2026-11-30T16:57:21.416Z",
+    "step": "shared edit saved",
+    "px": 14,
+    "operation": {
+      "id": "02afad18-291a-4d3b-9fef-ad33ca124931",
+      "status": "pending",
+      "scope": "feature-template",
+      "sourceOwner": {
+        "site": "onlook-82ef2c5fadbd64830f93",
+        "revision": "e41eb9d5af99ddd92be9c38838a4097b29162127ab34dbe999e4c7317e21d490",
+        "file": "src/pages/Templates.jsx",
+        "tag": "div",
+        "className": "bg-gray-100 hover:translate-y-[-6px] transition-all duration-300 border rounded-md",
+        "utility": "rounded-md",
+        "sourceRoot": "0df49e7e47962788d74f9af10006ce0d2c6c3330a312943785756332650baac1"
+      },
+      "changes": [
+        {
+          "id": "02afad18-291a-4d3b-9fef-ad33ca124931",
+          "route": "/templates",
+          "viewport": {
+            "width": 960,
+            "height": 958
+          },
+          "target": {
+            "tag": "div",
+            "id": null,
+            "slot": null,
+            "key": null
+          },
+          "sourceContext": {
+            "ancestors": [
+              {
+                "tag": "div"
+              },
+              {
+                "tag": "div"
+              },
+              {
+                "tag": "div",
+                "role": "tabpanel"
+              },
+              {
+                "tag": "div"
+              },
+              {
+                "tag": "div"
+              },
+              {
+                "tag": "div"
+              }
+            ],
+            "childTags": [
+              "div",
+              "div"
+            ],
+            "bounds": [
+              48,
+              240,
+              412,
+              318
+            ]
+          },
+          "previewRestore": "unique",
+          "property": "border-radius",
+          "affectedProperties": [
+            "border-radius"
+          ],
+          "requested": "14px",
+          "before": "10px",
+          "observed": "14px",
+          "authoredOwner": {
+            "site": "onlook-82ef2c5fadbd64830f93",
+            "revision": "e41eb9d5af99ddd92be9c38838a4097b29162127ab34dbe999e4c7317e21d490",
+            "file": "src/pages/Templates.jsx",
+            "tag": "div",
+            "className": "bg-gray-100 hover:translate-y-[-6px] transition-all duration-300 border rounded-md",
+            "utility": "rounded-md",
+            "sourceRoot": "0df49e7e47962788d74f9af10006ce0d2c6c3330a312943785756332650baac1"
+          }
+        }
+      ]
+    },
+    "observed": [
+      {
+        "title": "Blog database schema",
+        "radius": "14px",
+        "thumbnail": "6px",
+        "owner": "82ef2c5fadbd64830f93"
+      },
+      {
+        "title": "Human resources schema",
+        "radius": "14px",
+        "thumbnail": "6px",
+        "owner": "82ef2c5fadbd64830f93"
+      },
+      {
+        "title": "E-commerce schema",
+        "radius": "14px",
+        "thumbnail": "6px",
+        "owner": "82ef2c5fadbd64830f93"
+      },
+      {
+        "title": "Library schema",
+        "radius": "14px",
+        "thumbnail": "6px",
+        "owner": "82ef2c5fadbd64830f93"
+      },
+      {
+        "title": "Bank schema",
+        "radius": "14px",
+        "thumbnail": "6px",
+        "owner": "82ef2c5fadbd64830f93"
+      },
+      {
+        "title": "University schema",
+        "radius": "14px",
+        "thumbnail": "6px",
+        "owner": "82ef2c5fadbd64830f93"
+      }
+    ]
+  },
+  {
+    "at": "2026-11-30T16:57:22.308Z",
+    "step": "independent Q pending",
+    "id": "9a1fead7-c49d-4ebb-b0c7-cb2325b0256a",
+    "originalQ": "0px",
+    "operation": {
+      "id": "9a1fead7-c49d-4ebb-b0c7-cb2325b0256a",
+      "status": "pending",
+      "scope": "feature-template",
+      "sourceOwner": "unresolved",
+      "changes": [
+        {
+          "id": "9a1fead7-c49d-4ebb-b0c7-cb2325b0256a",
+          "route": "/templates",
+          "viewport": {
+            "width": 960,
+            "height": 958
+          },
+          "target": {
+            "tag": "div",
+            "id": "semiTab1",
+            "slot": null,
+            "key": null,
+            "classFingerprint": "cecaecd719192c3abe609e803d73b28e3f856c9391665fa0e04e7fdb6f628e1a"
+          },
+          "sourceContext": {
+            "ancestors": [
+              {
+                "tag": "div",
+                "role": "tablist"
+              },
+              {
+                "tag": "div"
+              },
+              {
+                "tag": "div"
+              },
+              {
+                "tag": "div"
+              },
+              {
+                "tag": "div"
+              },
+              {
+                "tag": "div"
+              }
+            ],
+            "childTags": [
+              "span"
+            ],
+            "bounds": [
+              48,
+              158,
+              137,
+              52
+            ]
+          },
+          "previewRestore": "unique",
+          "property": "padding-left",
+          "affectedProperties": [
+            "padding-left"
+          ],
+          "requested": "29px",
+          "before": "0px",
+          "observed": "29px"
+        }
+      ]
+    },
+    "actual": {
+      "id": "semiTab1",
+      "role": "tab",
+      "owner": null,
+      "computed": "29px",
+      "inline": "29px",
+      "inlinePriority": "",
+      "declaration": "padding-left: 29px;",
+      "href": "http://127.0.0.1:5267/templates",
+      "generation": "81afcdc0-8b8a-4f9e-864e-d8de6bb081ed:1:7",
+      "fingerprints": {
+        "tag": "div",
+        "id": "semiTab1",
+        "key": null,
+        "slot": null,
+        "textFingerprint": "68da298491c38136b7663c4211bc4abf96bc6acf04f6074918150e303e22f3fa",
+        "regionFingerprint": "b584fa57ae45ce5f1724f00b617d52f237d10fe4e673648e938cb1cf7a381230",
+        "classFingerprint": "cecaecd719192c3abe609e803d73b28e3f856c9391665fa0e04e7fdb6f628e1a",
+        "contextFingerprint": "3c993e23c0fd6a060b419d60571ec492e6c85525ed4796a72988fdf92204cb55"
+      },
+      "occurrenceContext": "[[0,[[\"data-tabkey\",\"semiTab1\"]]]]"
+    }
+  },
+  {
+    "at": "2026-11-30T16:57:23.948Z",
+    "step": "physical write refused before source mutation",
+    "failureReceipt": {
+      "ok": false,
+      "error": "EACCES: permission denied, open '/home/runner/work/_temp/drawdb/src/pages/.Templates.jsx.inspector-34731001-ada8-47c4-b948-3565778b0d48'",
+      "code": "WRITE_REJECTED"
+    },
+    "ids": [
+      "50d7256b-6c55-4def-ae5c-6f1d4da3a1bc",
+      "02afad18-291a-4d3b-9fef-ad33ca124931",
+      "9a1fead7-c49d-4ebb-b0c7-cb2325b0256a"
+    ],
+    "sha": "2978fd1b61b6d346ee30ffeb97fca6540aadeba2ac256c4e5d31cd30ebc37f70"
+  },
+  {
+    "at": "2026-11-30T16:57:37.328Z",
+    "step": "ordinary app and source diff verified",
+    "url": "http://127.0.0.1:39603/templates",
+    "realCards": [
+      {
+        "title": "Blog database schema",
+        "radius": "14px",
+        "thumbnail": "6px",
+        "owner": null
+      },
+      {
+        "title": "Human resources schema",
+        "radius": "14px",
+        "thumbnail": "6px",
+        "owner": null
+      },
+      {
+        "title": "E-commerce schema",
+        "radius": "14px",
+        "thumbnail": "6px",
+        "owner": null
+      },
+      {
+        "title": "Library schema",
+        "radius": "14px",
+        "thumbnail": "6px",
+        "owner": null
+      },
+      {
+        "title": "Bank schema",
+        "radius": "14px",
+        "thumbnail": "6px",
+        "owner": null
+      },
+      {
+        "title": "University schema",
+        "radius": "14px",
+        "thumbnail": "6px",
+        "owner": null
+      }
+    ],
+    "realProtected": {
+      "title": "Blog database schema",
+      "radius": "6px",
+      "thumbnail": "6px",
+      "owner": null
+    },
+    "realFork": {
+      "opened": "/editor/templates/838d690e-7f8e-4b29-b1e9-6ff6f71122b1",
+      "final": "/editor/diagrams/c585bba9-4350-48af-b221-d4e007fec8ff",
+      "savedAsTemplate": true
+    },
+    "sha": "49d08d71a956d22f4398609419505dd6901ec616201934a853d71bae2062cc07"
+  },
+  {
+    "at": "2026-11-30T16:57:39.710Z",
+    "step": "ordinary source confirmation retired V1 and V2, preserving Q",
+    "v1": "50d7256b-6c55-4def-ae5c-6f1d4da3a1bc",
+    "v2": "02afad18-291a-4d3b-9fef-ad33ca124931",
+    "independent": "9a1fead7-c49d-4ebb-b0c7-cb2325b0256a",
+    "revision": 7
+  },
+  {
+    "at": "2026-11-30T16:57:43.836Z",
+    "step": "observable independent pending Q",
+    "name": "after verified source confirmation and Studio reload",
+    "usable": true,
+    "initial": {
+      "id": "semiTab1",
+      "role": "tab",
+      "owner": null,
+      "computed": "29px",
+      "inline": "29px",
+      "inlinePriority": "",
+      "declaration": "padding-left: 29px;",
+      "href": "http://127.0.0.1:5267/templates",
+      "generation": "06b440fe-3445-4155-89bf-2b0578163a55:1:0",
+      "fingerprints": {
+        "tag": "div",
+        "id": "semiTab1",
+        "key": null,
+        "slot": null,
+        "textFingerprint": "68da298491c38136b7663c4211bc4abf96bc6acf04f6074918150e303e22f3fa",
+        "regionFingerprint": "b584fa57ae45ce5f1724f00b617d52f237d10fe4e673648e938cb1cf7a381230",
+        "classFingerprint": "cecaecd719192c3abe609e803d73b28e3f856c9391665fa0e04e7fdb6f628e1a",
+        "contextFingerprint": "3c993e23c0fd6a060b419d60571ec492e6c85525ed4796a72988fdf92204cb55"
+      },
+      "occurrenceContext": "[[0,[[\"data-tabkey\",\"semiTab1\"]]]]"
+    },
+    "settled": {
+      "id": "semiTab1",
+      "role": "tab",
+      "owner": null,
+      "computed": "29px",
+      "inline": "29px",
+      "inlinePriority": "",
+      "declaration": "padding-left: 29px;",
+      "href": "http://127.0.0.1:5267/templates",
+      "generation": "06b440fe-3445-4155-89bf-2b0578163a55:1:0",
+      "fingerprints": {
+        "tag": "div",
+        "id": "semiTab1",
+        "key": null,
+        "slot": null,
+        "textFingerprint": "68da298491c38136b7663c4211bc4abf96bc6acf04f6074918150e303e22f3fa",
+        "regionFingerprint": "b584fa57ae45ce5f1724f00b617d52f237d10fe4e673648e938cb1cf7a381230",
+        "classFingerprint": "cecaecd719192c3abe609e803d73b28e3f856c9391665fa0e04e7fdb6f628e1a",
+        "contextFingerprint": "3c993e23c0fd6a060b419d60571ec492e6c85525ed4796a72988fdf92204cb55"
+      },
+      "occurrenceContext": "[[0,[[\"data-tabkey\",\"semiTab1\"]]]]"
+    }
+  },
+  {
+    "at": "2026-11-30T16:57:44.134Z",
+    "step": "same protected native record after settled-source reopen",
+    "recordId": {
+      "id": 7,
+      "templateId": "a55748f0-52fa-4922-8ac5-6562621b98d8",
+      "custom": 1,
+      "title": "Blog database schema"
+    },
+    "restored": {
+      "title": "Blog database schema",
+      "radius": "6px",
+      "thumbnail": "6px",
+      "owner": "321e1b4b82ef7a0b6a54"
+    }
+  },
+  {
+    "at": "2026-11-30T16:57:44.476Z",
+    "step": "post-confirm source and native record observed",
+    "route": "/templates",
+    "remaining": "9a1fead7-c49d-4ebb-b0c7-cb2325b0256a"
+  },
+  {
+    "at": "2026-11-30T16:57:44.595Z",
+    "step": "stopped service",
+    "label": "studio-1",
+    "pid": 7124,
+    "exit": {
+      "code": 143,
+      "signal": null
+    }
+  },
+  {
+    "at": "2026-11-30T16:57:44.605Z",
+    "step": "stopped service",
+    "label": "helper-1",
+    "pid": 7110,
+    "exit": {
+      "code": null,
+      "signal": "SIGTERM"
+    }
+  },
+  {
+    "at": "2026-11-30T16:57:44.791Z",
+    "step": "cleanup",
+    "cleanup": [
+      {
+        "status": "fulfilled"
+      },
+      {
+        "status": "fulfilled"
+      }
+    ],
+    "remainingBrowser": [],
+    "previewPorts": [
+      39603
+    ]
+  }
+]

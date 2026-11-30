@@ -1,0 +1,186 @@
+{
+  "version": 2,
+  "revision": 3,
+  "binding": {
+    "id": "29e14f84-a56d-4a48-acd4-967818a70523",
+    "origin": "http://127.0.0.1:5267",
+    "source": "/home/runner/work/_temp/drawdb"
+  },
+  "edits": [
+    {
+      "id": "62d27aec-c363-4237-97ba-60086bbdf985",
+      "route": "/templates",
+      "property": "border-radius",
+      "requested": "10px",
+      "observed": "10px",
+      "before": "6px",
+      "restore": "unique",
+      "target": {
+        "tag": "div",
+        "id": null,
+        "slot": null,
+        "key": null,
+        "textFingerprint": "65ebdf176f1b8dccab73c088ceb42215cbaed1f77d70b28a56685cc62ef72fb2"
+      },
+      "viewport": {
+        "width": 960,
+        "height": 1024
+      },
+      "intent": "feature-template",
+      "sourceContext": {
+        "ancestors": [
+          {
+            "tag": "div"
+          },
+          {
+            "tag": "div"
+          },
+          {
+            "tag": "div",
+            "role": "tabpanel"
+          },
+          {
+            "tag": "div"
+          },
+          {
+            "tag": "div"
+          },
+          {
+            "tag": "div"
+          }
+        ],
+        "childTags": [
+          "div",
+          "div"
+        ],
+        "bounds": [
+          48,
+          210,
+          412,
+          318
+        ]
+      },
+      "authoredOwner": {
+        "site": "onlook-82ef2c5fadbd64830f93",
+        "revision": "e41eb9d5af99ddd92be9c38838a4097b29162127ab34dbe999e4c7317e21d490",
+        "file": "src/pages/Templates.jsx",
+        "tag": "div",
+        "className": "bg-gray-100 hover:translate-y-[-6px] transition-all duration-300 border rounded-md",
+        "utility": "rounded-md",
+        "sourceRoot": "0df49e7e47962788d74f9af10006ce0d2c6c3330a312943785756332650baac1"
+      }
+    },
+    {
+      "id": "3ca66cd7-3842-44ad-806c-4d27e68c1e6c",
+      "route": "/templates",
+      "property": "border-radius",
+      "requested": "14px",
+      "observed": "14px",
+      "before": "10px",
+      "restore": "unique",
+      "target": {
+        "tag": "div",
+        "id": null,
+        "slot": null,
+        "key": null,
+        "textFingerprint": "65ebdf176f1b8dccab73c088ceb42215cbaed1f77d70b28a56685cc62ef72fb2"
+      },
+      "viewport": {
+        "width": 960,
+        "height": 1024
+      },
+      "intent": "feature-template",
+      "sourceContext": {
+        "ancestors": [
+          {
+            "tag": "div"
+          },
+          {
+            "tag": "div"
+          },
+          {
+            "tag": "div",
+            "role": "tabpanel"
+          },
+          {
+            "tag": "div"
+          },
+          {
+            "tag": "div"
+          },
+          {
+            "tag": "div"
+          }
+        ],
+        "childTags": [
+          "div",
+          "div"
+        ],
+        "bounds": [
+          48,
+          210,
+          412,
+          318
+        ]
+      },
+      "authoredOwner": {
+        "site": "onlook-82ef2c5fadbd64830f93",
+        "revision": "e41eb9d5af99ddd92be9c38838a4097b29162127ab34dbe999e4c7317e21d490",
+        "file": "src/pages/Templates.jsx",
+        "tag": "div",
+        "className": "bg-gray-100 hover:translate-y-[-6px] transition-all duration-300 border rounded-md",
+        "utility": "rounded-md",
+        "sourceRoot": "0df49e7e47962788d74f9af10006ce0d2c6c3330a312943785756332650baac1"
+      }
+    },
+    {
+      "id": "ad1f9d12-07f4-447a-aa8c-6b8246bf707e",
+      "route": "/templates",
+      "property": "font-size",
+      "requested": "29px",
+      "observed": "29px",
+      "before": "24px",
+      "restore": "ambiguous",
+      "target": {
+        "tag": "div",
+        "id": null,
+        "slot": null,
+        "key": null
+      },
+      "viewport": {
+        "width": 960,
+        "height": 1024
+      },
+      "intent": "feature-template",
+      "sourceContext": {
+        "ancestors": [
+          {
+            "tag": "div"
+          },
+          {
+            "tag": "div"
+          },
+          {
+            "tag": "div"
+          },
+          {
+            "tag": "div"
+          },
+          {
+            "tag": "div"
+          },
+          {
+            "tag": "body"
+          }
+        ],
+        "childTags": [],
+        "bounds": [
+          48,
+          60,
+          864,
+          32
+        ]
+      }
+    }
+  ]
+}

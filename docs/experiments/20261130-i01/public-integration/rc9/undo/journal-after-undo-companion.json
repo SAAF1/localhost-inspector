@@ -1,0 +1,96 @@
+{
+  "version": 2,
+  "revision": 6,
+  "binding": {
+    "id": "4cc591f5-f2dd-4140-8caa-5aaf98ab5943",
+    "origin": "http://127.0.0.1:5267",
+    "source": "/home/runner/work/_temp/inspector-public-maintenance.irzr2G/undo"
+  },
+  "edits": [
+    {
+      "id": "51a28d2a-feea-4f4c-b547-696f1a4c8db2",
+      "route": "/templates",
+      "property": "padding-left",
+      "requested": "29px",
+      "observed": "29px",
+      "before": "0px",
+      "restore": "unique",
+      "target": {
+        "tag": "div",
+        "id": "semiTab1",
+        "slot": null,
+        "key": null,
+        "textFingerprint": "68da298491c38136b7663c4211bc4abf96bc6acf04f6074918150e303e22f3fa",
+        "regionFingerprint": "b584fa57ae45ce5f1724f00b617d52f237d10fe4e673648e938cb1cf7a381230",
+        "classFingerprint": "cecaecd719192c3abe609e803d73b28e3f856c9391665fa0e04e7fdb6f628e1a",
+        "contextFingerprint": "3c993e23c0fd6a060b419d60571ec492e6c85525ed4796a72988fdf92204cb55"
+      },
+      "viewport": {
+        "width": 960,
+        "height": 958
+      },
+      "intent": "feature-template",
+      "sourceContext": {
+        "ancestors": [
+          {
+            "tag": "div",
+            "role": "tablist"
+          },
+          {
+            "tag": "div"
+          },
+          {
+            "tag": "div"
+          },
+          {
+            "tag": "div"
+          },
+          {
+            "tag": "div"
+          },
+          {
+            "tag": "div"
+          }
+        ],
+        "childTags": [
+          "span"
+        ],
+        "bounds": [
+          48,
+          181,
+          137,
+          52
+        ]
+      }
+    }
+  ],
+  "sourceRequalifications": [
+    {
+      "operationId": "c5723c5d-ce6f-4e65-8c68-56d0565fb8b2",
+      "operationIds": [
+        "5baf6031-9776-4c2a-bce1-f02cab4c8d35",
+        "c5723c5d-ce6f-4e65-8c68-56d0565fb8b2"
+      ],
+      "previousOwner": {
+        "site": "onlook-e7a01de0230a1c098554",
+        "revision": "17ea3aa2dfe9135cea7f0b51bef28eb82719d2959ccd4d16db34a6c7566eeed4",
+        "file": "src/pages/Templates.jsx",
+        "tag": "div",
+        "className": "bg-gray-100 hover:translate-y-[-6px] transition-all duration-300 border rounded-md",
+        "utility": "rounded-md",
+        "sourceRoot": "155ba60772d041774673e2948ba3f28acab773924c7317ce714454d44880b286"
+      },
+      "owner": {
+        "site": "onlook-e7a01de0230a1c098554",
+        "revision": "e7378a10c07667bb88e5d4026abe872bcd55515f497dd00b267a82caa2fa4e92",
+        "file": "src/pages/Templates.jsx",
+        "tag": "div",
+        "className": "bg-gray-100 hover:translate-y-[-6px] transition-all duration-300 border rounded-lg",
+        "utility": "rounded-lg",
+        "sourceRoot": "155ba60772d041774673e2948ba3f28acab773924c7317ce714454d44880b286"
+      },
+      "previousBaseline": "6px",
+      "baseline": "8px"
+    }
+  ]
+}
