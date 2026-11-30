@@ -83,4 +83,4 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-# Use the existing Node filesystem event observer for the isolated retry.
+# Repeat precondition and semantic observations under the actual app theme.
