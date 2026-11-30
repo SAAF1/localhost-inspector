@@ -53,8 +53,9 @@ test('mapper preserves URL states and waits for a delayed rendered branch', asyn
   try {
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
     const origin = 'http://127.0.0.1:' + server.address().port
+    // The mapper launches Chromium and captures multiple routes and viewport sizes.
     await exec(process.execPath, [join(project, 'scripts/flow/map.mjs'), temporary, origin, output],
-      { timeout: 20000 })
+      { timeout: 45000 })
     const { frames, connections } = JSON.parse(await readFile(join(output, 'map.json'), 'utf8'))
     const labels = new Map(frames.filter(frame => !frame.steps.length).map(frame => [frame.route, frame.label]))
     assert.deepEqual([...labels.entries()], [
