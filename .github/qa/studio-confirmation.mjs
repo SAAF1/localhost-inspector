@@ -175,15 +175,39 @@ async function panel(selector, use = false) {
 
 const clickPanel = selector => until(() => panel(selector, true), 'Studio control unavailable: ' + selector)
 
+async function nativeClick(label, control, options) {
+  try { await control.click(options) }
+  catch (error) {
+    const rect = await control.boundingBox().catch(() => null)
+    const parentHit = rect && await page.evaluate(({ x, y, width, height }) => {
+      const hit = document.elementFromPoint(x + width / 2, y + height / 2)
+      return hit && { tag: hit.tagName, id: hit.id, role: hit.getAttribute('role'), label: hit.getAttribute('aria-label') }
+    }, rect)
+    const childHit = await control.evaluate(node => {
+      const rect = node.getBoundingClientRect()
+      const hit = node.ownerDocument.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)
+      return { targetTag: node.tagName, pointerEvents: getComputedStyle(node).pointerEvents, hitTag: hit?.tagName,
+        hitWithinTarget: node.contains(hit), hitLabel: hit?.getAttribute('aria-label'), hitTitle: hit?.title }
+    }).catch(() => null)
+    const hints = ['intercepts pointer events', 'not stable', 'not visible', 'not enabled', 'outside viewport', 'was detached', 'subtree']
+    const actionability = hints.filter(hint => error.message.includes(hint))
+    record('native-click-unavailable', { label, rect, parentHit, childHit, actionability })
+    throw error
+  }
+}
+
 async function addNote(title, tag) {
-  await frame.getByRole('button', { name: 'Add Note', exact: true }).click()
-  await frame.getByPlaceholder('Title', { exact: true }).fill(title)
+  await nativeClick('Add Note', frame.getByRole('button', { name: 'Add Note', exact: true }))
+  const titleInput = frame.getByPlaceholder('Title', { exact: true })
+  await titleInput.fill(title)
   await frame.getByPlaceholder('Take a note...').fill('Hosted browser confirmation')
   const tags = frame.getByPlaceholder('Add tag and press Enter')
   await tags.fill(tag)
   await tags.press('Enter')
-  await frame.getByRole('button', { name: 'Save Note', exact: true }).click()
-  return until(async () => (await notes()).find(note => note.title === title && note.id), 'Native record not persisted')
+  await nativeClick('Save Note', frame.getByRole('button', { name: 'Save Note', exact: true }))
+  const item = await until(async () => (await notes()).find(note => note.title === title && note.id), 'Native record not persisted')
+  record('native-record-created', { id: createHashOf(item.id), visibleArchiveActions: await archive().count() })
+  return item
 }
 
 async function userCheck(name, callback) {
@@ -212,7 +236,7 @@ try {
   await start(true)
   const first = await addNote('Field observations', 'field')
   const second = await addNote('Paper reminders', 'paper')
-  await frame.getByTitle('Pin', { exact: true }).first().click()
+  await nativeClick('Pin', frame.getByTitle('Pin', { exact: true }).first())
   await frame.getByTitle('Unpin', { exact: true }).first().waitFor()
   const classes = loc => loc.evaluateAll(nodes => nodes.map(node => node.className))
   assert.equal(await archive().count(), 2)
@@ -220,7 +244,7 @@ try {
     nativeIds: idsDigest([first, second]), pinnedCount: await frame.getByTitle('Unpin', { exact: true }).count() })
   stage = 'trusted selection and radius'
   await archive().first().hover()
-  await archive().first().click({ modifiers: ['Meta'] })
+  await nativeClick('Archive selection', archive().first(), { modifiers: ['Meta'] })
   await page.locator('#localhost-inspector-dock[data-inspector-open]').waitFor()
   const outline = frame.locator('#localhost-inspector-outlines #outline')
   await outline.waitFor({ state: 'visible' })
@@ -243,7 +267,7 @@ try {
   record('native-new-record', { ...await nativeSnapshot(), nativeIds: idsDigest(await notes()), recordCount: (await notes()).length })
   await userCheck('native-edit', async () => {
     await edit().first().hover()
-    await edit().first().click()
+    await nativeClick('Edit', edit().first())
     const title = frame.getByPlaceholder('Title', { exact: true })
     await title.fill('Updated browser note')
     await frame.getByRole('button', { name: /^(save|update)( note)?$/i }).click()
@@ -269,7 +293,7 @@ try {
   })
   stage = 'native archive and restore'
   await archive().first().hover()
-  await archive().first().click()
+  await nativeClick('Archive', archive().first())
   const beforeView = await nativeView()
   const archived = await until(async () => (await notes()).find(note => note.archived && note.id), 'Archive did not persist')
   await frame.locator('nav').getByRole('button', { name: 'Archive', exact: true }).click()
@@ -277,7 +301,7 @@ try {
   const restore = frame.getByTitle('Unarchive', { exact: true })
   await restore.first().hover()
   const archivedSnapshot = { awayURLSame: away.url === beforeView.url, archiveRecordKnown: [first.id, second.id, third.id].includes(archived.id), restoreRadius: await style(restore) }
-  await restore.first().click()
+  await nativeClick('Unarchive', restore.first())
   await frame.locator('nav').getByRole('button', { name: 'All Notes', exact: true }).click()
   await until(async () => (await archive().count()) === 3, 'Restoring did not return three visible notes')
   record('native-archive-and-restore', { ...archivedSnapshot, archiveCleared: !(await notes()).some(note => note.id === archived.id && note.archived),
