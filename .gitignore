@@ -1,3 +1,5 @@
 node_modules/
 dist/
 output/
+/extension/retune/donor.js
+/extension/retune/NOTICE.txt

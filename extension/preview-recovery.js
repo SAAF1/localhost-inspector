@@ -455,8 +455,8 @@
     let stagedPrepared = []
     function projectPrepared(extra) {
       const records = Array.from(saved.values()).filter(edit => edit.prepared)
-      if (extra) records.push(...(Array.isArray(extra)?extra:[extra]))
-      ui.preparedPreview.project([...records, ...stagedPrepared])
+      const provisional = extra ? (Array.isArray(extra) ? extra : [extra]) : []
+      ui.preparedPreview.project([...records, ...provisional, ...stagedPrepared], new Set(provisional.map(edit => edit.id)))
     }
     function stagePrepared(transitions) {
       const checks = transitions.map(transition => {

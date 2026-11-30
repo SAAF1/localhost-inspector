@@ -1,0 +1,420 @@
+import assert from 'node:assert/strict'
+import { execFileSync, spawn } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { once } from 'node:events'
+import { readFile, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
+import { pathToFileURL } from 'node:url'
+
+const repo = process.env.INSPECTOR_CHECKOUT
+const work = process.env.PILOT_WORK_DIR
+const evidence = process.env.PILOT_EVIDENCE_DIR
+const subject = join(work, 'Tasker', 'tasker-web')
+const preparedSource = join(work, 'Tasker-B', 'tasker-web')
+const from = file => import(pathToFileURL(join(repo, file)).href)
+const { availablePort, launchOrdinary, openInstalled, waitFor } = await from('tests/pilots/durable/native-queue-host.mjs')
+const { installedControls } = await from('tests/pilots/durable/installed-controls.mjs')
+const { heading, nav, seed } = await from('tests/pilots/blind/tasker/fixtures.mjs')
+const { candidateHandoff } = await from('scripts/proposal-journal.mjs')
+
+const origin = port => 'http://127.0.0.1:' + port
+const services = new Set()
+const results = []
+const record = (stage, details = {}) => {
+  const event = { timestamp: new Date().toISOString(), stage, ...details }
+  results.push(event)
+  console.log(JSON.stringify(event))
+}
+const sha = bytes => createHash('sha256').update(bytes).digest('hex')
+const git = (directory, ...args) => execFileSync('git', ['-C', directory, ...args], { encoding: 'utf8' }).trim()
+const tree = directory => git(directory, 'rev-parse', 'HEAD^{tree}')
+const listening = port => fetch(origin(port), { signal: AbortSignal.timeout(900) }).then(() => true, () => false)
+const snapshot = (session, name) => session.page.screenshot({ path: join(evidence, name + '.png'), animations: 'disabled' })
+
+function start(label, command, args, cwd, env = process.env) {
+  const processHandle = spawn(command, args, { cwd, env, detached: true, stdio: ['ignore', 'pipe', 'pipe'] })
+  const service = { label, processHandle, output: '', exit: once(processHandle, 'close').then(([code, signal]) => ({ code, signal })) }
+  services.add(service)
+  const append = chunk => { service.output = (service.output + chunk).slice(-8000) }
+  processHandle.stdout.on('data', append)
+  processHandle.stderr.on('data', append)
+  record('process started', { label, pid: processHandle.pid, cwd, stop: 'kill -TERM -- -' + processHandle.pid })
+  return service
+}
+
+async function stop(service) {
+  if (!services.delete(service)) return
+  const signal = name => {
+    try { process.kill(-service.processHandle.pid, name) }
+    catch (error) { if (error.code !== 'ESRCH') throw error }
+  }
+  signal('SIGTERM')
+  let result = await Promise.race([service.exit, delay(4000, null, { ref: false })])
+  if (!result) {
+    signal('SIGKILL')
+    result = await service.exit
+  }
+  record('process exited', { label: service.label, ...result })
+}
+
+async function panelValue(session, selector) {
+  const panelOrigin = new URL(session.page.url()).origin
+  return session.worker.evaluate(async ({ panelOrigin, selector }) => {
+    const [tab] = await chrome.tabs.query({ url: panelOrigin + '/__inspector-flow/*' })
+    const [{ result }] = await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      func: selector => {
+        const host = document.querySelector('#localhost-inspector')
+        const node = host && chrome.dom.openOrClosedShadowRoot(host)?.querySelector(selector)
+        return node?.value ?? node?.textContent ?? null
+      },
+      args: [selector],
+    })
+    return result
+  }, { panelOrigin, selector })
+}
+
+async function select(session, target) {
+  await target.click({ modifiers: ['Meta'] })
+  await session.panel('#design-tab')
+  assert.equal(await panelValue(session, '#authored-edit-scope'), 'shared')
+  return panelValue(session, '#prepared-scope')
+}
+
+async function enter(session, pixels) {
+  const startTime = performance.now()
+  await session.panel('#control-font-size')
+  await session.page.keyboard.press('Control+a')
+  await session.page.keyboard.type(String(pixels))
+  assert.equal(await panelValue(session, '#control-font-size'), String(pixels))
+  await session.page.keyboard.press('Enter')
+  return startTime
+}
+
+const donorRules = view => view.locator('html').evaluate(() => document.adoptedStyleSheets.flatMap(sheet =>
+  Array.from(sheet.cssRules, rule => rule.cssText)).filter(css => css.includes('--li-render-') && css.includes('!important')))
+const styles = (view, selector) => view.locator(selector).evaluateAll(nodes => nodes.map(node => getComputedStyle(node).fontSize))
+const calendar = '.calendar-monthbar__title'
+const calendarPeers = '.view-title, .calendar-monthbar__meta'
+const title = view => view.locator(calendar)
+const calendarControls = async (view, after) => {
+  const current = await title(view).innerText()
+  for (const action of ['Next', 'Previous', 'Previous', 'Current month']) {
+    const before = await title(view).innerText()
+    await view.getByRole('button', { name: action, exact: true }).click()
+    await waitFor(async () => await title(view).innerText() !== before, 'Month did not change: ' + action)
+    await after?.()
+  }
+  assert.equal(await title(view).innerText(), current)
+}
+
+async function open(studioDir, name, route) {
+  const studio = JSON.parse(await readFile(join(studioDir, 'studio.json')))
+  const design = studio.versions.find(item => item.id === 'a')
+  const url = new URL('/__inspector-flow/', design.origin)
+  url.searchParams.set('page', route)
+  url.searchParams.set('editor', 'extension')
+  const session = await openInstalled(repo, studioDir, join(work, name), record, url.href)
+  session.frame = session.page.frameLocator('#app-preview')
+  session.panel = installedControls(session.page, session.worker).panel
+  record('opened installed inspector', { route, url: url.href, profile: join(work, name), candidate: design.directory, helperPort: studio.helperPort })
+  return session
+}
+
+async function trial(id, route, source, capture, check) {
+  const dir = join(work, 'studio-' + id)
+  const args = [join(repo, 'scripts/preview-studio.mjs'), dir, source, capture]
+  const startTime = performance.now()
+  const env = { ...process.env, INSPECTOR_AUTHORED_USE: '1', INSPECTOR_SOURCE_BOUNDARY: 'src',
+    INSPECTOR_SHARED_BINDING_MAP: join(repo, 'tests/pilots/blind/tasker/binding-b.json') }
+  const service = start('Studio ' + id, process.execPath, args, repo, env)
+  let session, ports
+  try {
+    await waitFor(() => service.output.includes('Studio ready') || service.processHandle.exitCode !== null,
+      'Studio startup failed: ' + id, 75000)
+    assert.ok(service.output.includes('Studio ready'), service.output)
+    const studio = JSON.parse(await readFile(join(dir, 'studio.json')))
+    const design = studio.versions.find(item => item.id === 'a')
+    ports = [studio.helperPort, ...studio.versions.map(item => item.port)]
+    const manifest = await readFile(join(design.directory, 'prepared.json'))
+    const digest = sha(manifest)
+    const basis = tree(join(design.directory, 'app'))
+    record('prepared candidate', { id, preparationMilliseconds: Math.round(performance.now() - startTime), digest, basis, ports })
+    assert.equal(candidateHandoff(design.directory).operations.length, 0)
+    session = await open(dir, 'profile-' + id, route)
+    return await check(session, design.directory, dir)
+  } catch (error) {
+    record('trial incomplete', { id, error: error.message, output: service.output })
+    await (session && snapshot(session, id + '-first-issue').catch(() => {}))
+    throw error
+  } finally {
+    await session?.context.close()
+    await stop(service)
+    if (ports) {
+      await waitFor(async () => (await Promise.all(ports.map(listening))).every(value => !value), 'Studio still listening')
+      record('Studio ports closed', { id, ports })
+    }
+  }
+}
+
+async function dashboard(session, candidate) {
+  const { frame } = session
+  await heading(frame, 'Personal operating system').waitFor()
+  const labels = () => styles(frame, '.stat__label')
+  const values = () => styles(frame, '.stat__value')
+  const before = await labels()
+  const protectedValues = await values()
+  const app = join(candidate, 'app')
+  const sourceBefore = tree(app)
+  assert.deepEqual(before, ['12px', '12px', '12px', '12px'])
+  assert.deepEqual(protectedValues, ['24px', '24px', '24px', '24px'])
+  await snapshot(session, '03-baseline')
+  const scope = await select(session, frame.getByText('completed today', { exact: true }))
+  for (const size of [13, 15]) {
+    const startTime = await enter(session, size)
+    let notice
+    await waitFor(async () => (notice = await panelValue(session, '#status'))?.includes('Shared source is unavailable'),
+      'Expected shared refusal from installed Inspector')
+    const observed = await labels()
+    assert.deepEqual(observed, before)
+    assert.deepEqual(await values(), protectedValues)
+    assert.equal(candidateHandoff(candidate).operations.length, 0)
+    record('03 shared request refused', { requested: size + 'px', observed, notice, scope, milliseconds: Math.round(performance.now() - startTime) })
+    await snapshot(session, '03-refused-' + size)
+  }
+  await nav(frame, 'Calendar')
+  await title(frame).waitFor()
+  assert.deepEqual(await styles(frame, '.view-description'), ['15px'])
+  assert.equal(tree(app), sourceBefore)
+  assert.equal(git(app, 'status', '--porcelain'), '')
+  record('03 protected Calendar and source unchanged', { sourceBefore, sourceAfter: tree(app), operations: 0, protectedValues })
+}
+
+/* Each trial starts with its own clean Studio and installed profile. */
+async function monthTitle(session, candidate, studioDir) {
+  const { frame } = session
+  await title(frame).waitFor()
+  const before = await styles(frame, calendar)
+  const peers = await styles(frame, calendarPeers)
+  const app = join(candidate, 'app')
+  const sourceBefore = tree(app)
+  assert.deepEqual(before, ['28px'])
+  assert.deepEqual(peers, ['30px', '12px'])
+  const observed = async pixels => {
+    await waitFor(async () => (await styles(frame, calendar))[0] === pixels + 'px', 'Calendar title did not reach ' + pixels)
+    assert.deepEqual(await styles(frame, calendarPeers), peers)
+  }
+  await snapshot(session, '09-baseline')
+  const scope = await select(session, title(frame))
+  assert.match(scope, /font-size/)
+  for (const pixels of [24, 26]) {
+    const startTime = await enter(session, pixels)
+    await observed(pixels)
+    const visibleMs = Math.round(performance.now() - startTime)
+    const operation = await waitFor(() => candidateHandoff(candidate).operations.find(item =>
+      item.status === 'pending' && item.changes.some(change => change.property === 'font-size' && change.requested === pixels + 'px')),
+      'Calendar edit did not reach durable source handoff: ' + pixels)
+    record('09 shared Calendar save', { actor: await donorRules(frame), requested: pixels + 'px', visibleMs, savedMs: Math.round(performance.now() - startTime),
+      operation: operation.id, scope: operation.scope, previewScope: operation.previewScope, source: operation.sourceHint ?? null })
+  }
+  const sameFinal = () => candidateHandoff(candidate).operations.find(item =>
+    item.changes.some(change => change.property === 'font-size' && change.requested === '26px'))
+  const final = sameFinal()
+  await snapshot(session, '09-saved')
+  await calendarControls(frame, () => observed(26))
+  await select(session, title(frame))
+  await session.panel('#edits-tab')
+  await session.panel('.li-pending-open', '26px')
+  await session.panel('#clear')
+  await observed(28)
+  await snapshot(session, '09-compare-before')
+  await session.panel('#clear')
+  await observed(26)
+  await nav(frame, 'Dashboard')
+  await heading(frame, 'Personal operating system').waitFor()
+  await nav(frame, 'Calendar')
+  await observed(26)
+  await session.page.reload()
+  await observed(26)
+  assert.equal(sameFinal().id, final.id)
+  await session.context.close()
+  const cold = await open(studioDir, 'profile-09-cold', '/#/calendar')
+  try {
+    await waitFor(async () => (await styles(cold.frame, calendar))[0] === '26px', 'Cold return did not restore the Calendar title')
+    assert.deepEqual(await styles(cold.frame, calendarPeers), peers)
+    assert.equal(sameFinal().id, final.id)
+    await snapshot(cold, '09-cold-return')
+    record('09 same durable operation survived month controls, Compare, return, reload and fresh browser profile', { operation: final.id, before, peers })
+  } finally {
+    await cold.context.close()
+  }
+  assert.equal(tree(app), sourceBefore)
+  assert.equal(git(app, 'status', '--porcelain'), '')
+  record('09 source handoff offer, serving source retained', { operation: final.id, sourceBefore, sourceAfter: tree(app), status: final.status })
+}
+
+async function ruleRecovery(session, candidate) {
+  const { frame } = session
+  const counts = '.calendar-day__count'
+  const protectedTargets = '.calendar-day__number, .calendar-monthbar__title'
+  const count = frame.locator(counts).first()
+  await count.waitFor()
+  const baseline = await styles(frame, counts)
+  const peers = await styles(frame, protectedTargets)
+  assert.ok(baseline.length > 30 && baseline.every(value => value === '11px'), JSON.stringify(baseline))
+  const search = async size => candidateHandoff(candidate).operations.find(item => item.status === 'pending' &&
+    item.changes.some(change => change.property === 'font-size' && change.requested === size))
+  const apply = async size => {
+    await enter(session, size)
+    const operation = await waitFor(() => search(size + 'px'), 'No durable count edit for ' + size)
+    assert.deepEqual(await styles(frame, counts), baseline.map(() => size + 'px'))
+    assert.deepEqual(await styles(frame, protectedTargets), peers)
+    return operation
+  }
+  const baselineSheets = await donorRules(frame)
+  assert.deepEqual(baselineSheets, [])
+  const scope = await select(session, count)
+  const a = await apply(13)
+  const aRules = await donorRules(frame)
+  assert.ok(aRules.some(rule => rule.includes('.calendar-day__count') && rule.includes('13px !important')), JSON.stringify(aRules))
+  record('retune scoped class cohort', { requested: '13px', scope, owner: a.scope, operation: a.id, cohort: baseline.length,
+    before: baseline, after: await styles(frame, counts), peers, rules: aRules, fallbackUsed: false })
+
+  const frameInjection = task => session.worker.evaluate(async ({ pageOrigin, task }) => {
+    const [tab] = await chrome.tabs.query({ url: pageOrigin + '/__inspector-flow/*' })
+    const results = await chrome.scripting.executeScript({
+      target: { tabId: tab.id, allFrames: true },
+      func: task => {
+        const count = document.querySelector('.calendar-day__count')
+        if (!count) return
+        if (task === 'watch') {
+          window.a6Fault = []
+          const original = CSSStyleSheet.prototype.insertRule
+          CSSStyleSheet.prototype.insertRule = function (rule, ...args) {
+            if (rule.includes('.calendar-day__count') && /--li-render-[a-f0-9]+:\s*15px\s*!important/.test(rule)) {
+              const previous = Array.from(this.cssRules, css => css.cssText)
+              try { return original.call(this, '}', ...args) }
+              catch (error) {
+                window.a6Fault.push({ rule, previous, error: error.name, message: error.message })
+                throw error
+              }
+            }
+            return original.call(this, rule, ...args)
+          }
+          window.a6Reset = () => { CSSStyleSheet.prototype.insertRule = original }
+          return { watching: true }
+        }
+        if (task === 'restore') window.a6Reset?.()
+        return window.a6Fault
+      },
+      args: [task],
+    })
+    return results.find(row => row.result !== undefined)?.result
+  }, { pageOrigin: new URL(session.page.url()).origin, task })
+  assert.deepEqual(await frameInjection('watch'), { watching: true })
+  await enter(session, 15)
+  const notice = await waitFor(async () => {
+    const notice = await panelValue(session, '#status')
+    return notice?.includes('Retune did not install') && notice
+  }, 'Expected Retune insertion error was not observed')
+  const fault = await frameInjection('restore')
+  assert.equal(fault.length, 1)
+  assert.equal(fault[0].error, 'SyntaxError')
+  assert.equal(fault[0].previous.some(rule => rule.includes('.calendar-day__count')), false)
+  assert.deepEqual(await donorRules(frame), aRules)
+  assert.deepEqual(await styles(frame, counts), baseline.map(() => '13px'))
+  assert.deepEqual(await styles(frame, protectedTargets), peers)
+  assert.equal(await search('15px'), undefined)
+  assert.equal((await search('13px')).id, a.id)
+  record('actual Retune insertRule fault, prior preview restored and replacement unacknowledged', { fault, notice,
+    preFaultState: aRules, postFaultState: await donorRules(frame), priorOperation: a.id, replacementAcknowledged: false })
+  await snapshot(session, 'actual-insert-fault')
+  const b = await apply(15)
+  record('retry acknowledged and visible', { operation: b.id, rules: await donorRules(frame), values: await styles(frame, counts) })
+
+  // The normal month action gives fresh calendar records. Then replace the
+  // selected node at its exact coordinates to exercise the upstream witness.
+  const old = await count.elementHandle()
+  await frame.getByRole('button', { name: 'Next', exact: true }).click()
+  await waitFor(() => old.evaluate(node => !node.isConnected), 'Prior record still mounted')
+  await select(session, count)
+  assert.deepEqual(await styles(frame, counts), baseline.map(() => '15px'))
+  await count.evaluate(node => node.replaceWith(node.cloneNode(true)))
+  await select(session, count)
+  await apply(16)
+  record('newly selected mounted nodes verified', { live: await styles(frame, counts), rules: await donorRules(frame) })
+
+  await session.panel('#edits-tab')
+  await session.panel('#clear')
+  assert.deepEqual(await styles(frame, counts), baseline)
+  assert.deepEqual(await donorRules(frame), [])
+  await session.panel('#clear')
+  assert.deepEqual(await styles(frame, counts), baseline.map(() => '16px'))
+  const original = await count.getAttribute('class')
+  await count.evaluate(node => { node.className = 'retired-class' })
+  await waitFor(async () => (await donorRules(frame)).length === 0, 'Stale cohort remained adopted')
+  assert.deepEqual(await styles(frame, counts), baseline.slice(1))
+  assert.ok(await search('16px'))
+  record('stale scope detached; pending intent retained', { changed: 'removed owner class on one saved cohort member',
+    rules: await donorRules(frame), live: await styles(frame, counts), pending: (await search('16px')).id })
+  await frame.locator('.retired-class').evaluate((node, original) => { node.className = original }, original)
+  await waitFor(async () => (await styles(frame, counts)).every(value => value === '16px'), 'Requalified cohort did not restore')
+  await snapshot(session, 'requalified-cohort')
+}
+
+const allPorts = [8788]
+let rows
+try {
+  assert.equal(await listening(8788), false, 'Tasker API port is occupied')
+  const apiInspectorPort = await availablePort()
+  const webPort = await availablePort()
+  allPorts.push(apiInspectorPort, webPort)
+  record('ordinary ports', { allPorts })
+  start('Tasker API', 'npm', ['run', 'dev:api', '--', '--inspector-port', String(apiInspectorPort)], subject)
+  start('Tasker Vite', 'npm', ['run', 'dev', '--', '--host', '127.0.0.1', '--port', String(webPort), '--strictPort'], subject)
+  await waitFor(async () => fetch(origin(webPort) + '/api/sections').then(response => response.ok, () => false), 'Tasker API and Vite startup failed', 75000)
+  rows = await seed(origin(webPort))
+  const apiSnapshot = async () => Promise.all(rows.map(({ id }) => fetch(origin(webPort) + '/api/tasks/' + id).then(response => response.json()).then(result => result.data)))
+  const ordinaryData = await apiSnapshot()
+  record('seeded historical public setup fixture', { rows, sha256: sha(JSON.stringify(ordinaryData)) })
+  let capture = process.env.PUBLIC_TASKER_CAPTURE
+  if (!capture) {
+    capture = join(work, 'public-capture')
+    const mapper = start('real Tasker mapper', process.execPath, [join(repo, 'scripts/flow/map.mjs'), subject, origin(webPort) + '/', capture], repo)
+    const exit = await Promise.race([mapper.exit, delay(180000, null, { ref: false })])
+    assert.equal(exit?.code, 0, mapper.output)
+    services.delete(mapper)
+    record('process exited', { label: mapper.label, ...exit })
+  }
+  const map = await readFile(join(capture, 'map.json'))
+  record('capture read', { sha256: sha(map), routes: JSON.parse(map).frames.map(frame => frame.route),
+    provenance: process.env.PUBLIC_TASKER_CAPTURE ? 'supplied public capture' : 'regenerated from historical public recipe' })
+  for (const [id, route, check] of [['03', '/', dashboard], ['09', '/#/calendar', monthTitle], ['rule-recovery', '/#/calendar', ruleRecovery]]) {
+    try { await trial(id, route, preparedSource, capture, check) }
+    catch { process.exitCode = 1 }
+  }
+  await launchOrdinary(origin(webPort), async view => {
+    await heading(view, 'Personal operating system').waitFor()
+    assert.deepEqual(await styles(view, '.stat__label'), ['12px', '12px', '12px', '12px'])
+    await nav(view, 'Calendar')
+    await title(view).waitFor()
+    assert.deepEqual(await styles(view, calendar), ['28px'])
+    assert.deepEqual(await styles(view, calendarPeers), ['30px', '12px'])
+    await calendarControls(view)
+    assert.equal(await view.locator('[data-li-contract], [data-li-revision], #localhost-inspector').count(), 0)
+  })
+  assert.deepEqual(await apiSnapshot(), ordinaryData)
+  assert.equal(git(subject, 'status', '--porcelain'), '')
+  record('ordinary source-only control and backend fixture unchanged', { tree: tree(subject), sha256: sha(JSON.stringify(ordinaryData)) })
+} catch (error) {
+  record('harness incomplete', { error: error.stack ?? error.message,
+    processOutput: [...services].map(({ label, output }) => ({ label, output })) })
+  process.exitCode = 1
+} finally {
+  const remaining = [...services].reverse()
+  for (const service of remaining) await stop(service)
+  await waitFor(async () => (await Promise.all(allPorts.map(listening))).every(value => !value), 'Ordinary process still listening')
+  record('remaining owned processes and ports closed', { ports: allPorts })
+  await writeFile(join(evidence, 'result.json'), JSON.stringify(results, null, 2) + '\n')
+}

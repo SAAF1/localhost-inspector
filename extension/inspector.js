@@ -1864,6 +1864,8 @@
       ))) renderFields({ keepPopup: true })
     }
     if (!recovery.hasRecords) return
+    if (records.some(record => !host.contains(record.target) && (record.type !== 'attributes' ||
+      ['class', 'style', 'data-theme', 'data-li-revision', 'data-li-render-revision'].includes(record.attributeName)))) refreshRetune()
     if (!busy && !loadingRoute && (sourceRows().length || recovery.hasPrepared) && records.some(record =>
       (record.type === 'childList' && document.body.contains(record.target) && !host.contains(record.target)) ||
       record.attributeName === authored.attribute || record.attributeName === 'data-li-revision' ||
@@ -1875,6 +1877,10 @@
   }).observe(document.documentElement, {
     childList: true, subtree: true, characterData: true, attributes: true,
   })
+  function refreshRetune() {
+    if (!busy && !loadingRoute && !comparing && ui.preparedPreview.refreshRetune()) reportRecovery()
+  }
+  window.addEventListener('resize', refreshRetune)
   function refreshResponsiveSpacing() {
     const node = selection.current
     if (!node || busy || loadingRoute) return

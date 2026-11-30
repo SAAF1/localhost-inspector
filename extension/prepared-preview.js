@@ -267,6 +267,8 @@
   let sheet
   let declarations = new Map()
   let inputs = new Map()
+  const retune = ui.retunePreview
+  let retuneEdits = new Map(), retuneUnavailable = new Set()
   function contract(node, forInput = false) {
     try {
       const separate = forInput && node.hasAttribute('data-li-input-revision')
@@ -344,18 +346,48 @@
   function supportedDeclaration(edit) {
     return !/[;{}]/.test(edit.requested) && CSS.supports(edit.property, edit.requested)
   }
-  function project(records) {
+  function projectRetune(edits, provisional = new Set()) {
+    const rules = new Map(), unavailable = new Set()
+    for (const edit of edits.values()) {
+      const { part, revision } = edit.prepared
+      const members = membersOf(revision)
+      if (!members.length && !provisional.has(edit.id)) continue
+      if (!members.length || stale(edit) || part.cascade !== cascadeReceipt(edit.property) ||
+          !members.every(node => samePart(contract(node)?.parts?.[edit.property], part) && retune.ownerMatches(edit, node))) {
+        unavailable.add(part.id + ':' + revision)
+        if (provisional.has(edit.id)) throw Error('The class stylesheet owner changed or cannot be verified. No change was saved.')
+        continue
+      }
+      const rule = retune.target(edit, revisionSelector(revision))
+      rules.set(retune.address(rule), rule)
+    }
+    const installed = retune.project(rules, [...edits.values()].some(edit => provisional.has(edit.id)))
+    if (!installed) for (const { prepared: { part, revision } } of edits.values())
+      unavailable.add(part.id + ':' + revision)
+    const changed = unavailable.size !== retuneUnavailable.size || [...unavailable].some(key => !retuneUnavailable.has(key))
+    retuneUnavailable = unavailable
+    return changed
+  }
+  function refreshRetune() {
+    return retuneEdits.size > 0 && projectRetune(retuneEdits)
+  }
+  function project(records, provisional = new Set()) {
     const next = new Map()
     const rules = []
     const placements = new Map()
-    declarations = new Map()
+    const nextDeclarations = new Map(), nextRetune = new Map()
     for (const edit of records) {
       if (!edit.prepared || edit.previewHidden) continue
       const { revision, field, instance } = edit.prepared
       if (!/^[a-f0-9]{64}$/.test(revision)) continue
       if (field) next.set(revision + ':' + field, edit)
       else if (supportedDeclaration(edit)) {
-        declarations.set(declarationAddress(revision,instance,edit.property), edit)
+        const address = declarationAddress(revision,instance,edit.property)
+        nextDeclarations.set(address, edit)
+        if (retune.supports(edit)) {
+          nextRetune.set(address, edit)
+          continue
+        }
         let selector = '[data-li-revision="' + revision + '"]'
         if (edit.prepared.mapping === 'selected') {
           const address = placementAddress(revision,instance)
@@ -395,6 +427,11 @@
         )
       }
     }
+    // A rejected provisional donor change leaves the entire previous
+    // projection readable by both the browser and Inspector.
+    projectRetune(nextRetune, provisional)
+    retuneEdits = nextRetune
+    declarations = nextDeclarations
     placementObserver?.disconnect()
     attachPlacements(placements)
     if (placements.size) {
@@ -452,6 +489,7 @@
         .getPropertyValue('--li-known-' + edit.prepared.part.id).trim() !== '1') return {state:'stale',node}
     if (edit.prepared.part && (!edit.prepared.part.cascade ||
         edit.prepared.part.cascade !== cascadeReceipt(edit.property))) return {state:'stale',node}
+    if (edit.prepared.part && retuneUnavailable.has(edit.prepared.part.id + ':' + revision)) return {state:'stale',node}
     const contracts = members.map(member=>contract(member, Boolean(field)))
     if (contracts.some(c => !c || c.site !== site)) return { state: 'stale' }
     if (!field && !supportedDeclaration(edit)) return { state: 'failed', node }
@@ -468,5 +506,5 @@
     const edit = revision && declarations.get(declarationAddress(revision,instanceOf(node),property))
     return edit?.property === property ? edit.requested : undefined
   }
-  ui.preparedPreview = { cascadeReceipt, cohortReceipt, choiceBackgroundToken, withdrawnBackground, receivesChoice, choiceFields, choiceValues, membersOf, samePart, contract, project, locate, waitForMember, authored, shows, read, showsEffect, observe }
+  ui.preparedPreview = { cascadeReceipt, cohortReceipt, choiceBackgroundToken, withdrawnBackground, receivesChoice, choiceFields, choiceValues, membersOf, samePart, contract, project, refreshRetune, locate, waitForMember, authored, shows, read, showsEffect, observe }
 })()
