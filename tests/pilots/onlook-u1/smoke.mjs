@@ -187,19 +187,20 @@ try {
     const y = (top + bottom) / 2
     const x = [left + 0.5, right - 0.5].find(edge => document.elementFromPoint(edge, y) === node)
     if (x === undefined) throw Error('Could not find an actual hit point on the card border')
-    document.addEventListener('click', event => {
+    window.addEventListener('click', event => {
       window.__a2SmokeClick = { tag: event.target.localName, className: event.target.getAttribute('class'),
         revision: event.target.getAttribute('data-li-revision'), oid: event.target.getAttribute('data-oid'), meta: event.metaKey }
     }, { capture: true, once: true })
-    return { x, y }
+    return { x, y, oid: node.getAttribute('data-oid') }
   })
+  assert.equal(hit.oid, baseline.cards[0].oid)
   await page.keyboard.down('Meta')
   try { await page.mouse.click(hit.x, hit.y) }
   finally { await page.keyboard.up('Meta') }
   const selected = await page.evaluate(() => window.__a2SmokeClick)
-  assert.equal(selected.oid, baseline.cards[0].oid)
-  assert.ok(selected.meta && selected.revision)
   record('normal occurrence selection hit the annotated outer card', { selected, hit })
+  assert.equal(selected?.oid, baseline.cards[0].oid)
+  assert.ok(selected.meta && selected.revision)
   const field = '#control-border-radius'
   await ui.click(field)
   await page.keyboard.press('Control+a')
