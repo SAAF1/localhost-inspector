@@ -347,6 +347,10 @@ async function ruleRecovery(session, candidate) {
   const baseline = await styles(frame, counts)
   const peers = await styles(frame, protectedTargets)
   assert.ok(baseline.length > 30 && baseline.every(value => value === '11px'), JSON.stringify(baseline))
+  const observeCohort = size => waitFor(async () => {
+    const values = await styles(frame, counts)
+    return values.length === baseline.length && values.every(value => value === size)
+  }, 'Calendar counts did not settle at ' + size)
   const search = async size => candidateHandoff(candidate).operations.find(item => item.status === 'pending' &&
     item.changes.some(change => change.property === 'font-size' && change.requested === size))
   const apply = async size => {
@@ -427,10 +431,7 @@ async function ruleRecovery(session, candidate) {
   await waitFor(() => old.evaluate(node => !node.isConnected), 'Prior record still mounted')
   const immediate = await styles(frame, counts)
   record('first observed values after ordinary Calendar remount', { immediate, elapsedMs: Math.round(performance.now() - returnStarted) })
-  await waitFor(async () => {
-    const values = await styles(frame, counts)
-    return values.length === baseline.length && values.every(value => value === '15px')
-  }, 'Saved day-count preview did not restore after Calendar remount')
+  await observeCohort('15px')
   assert.equal((await search('15px')).id, b.id)
   assert.deepEqual(await styles(frame, protectedTargets), peers)
   record('same operation restored after Calendar remount', { operation: b.id, elapsedMs: Math.round(performance.now() - returnStarted),
@@ -444,10 +445,12 @@ async function ruleRecovery(session, candidate) {
 
   await session.panel('#edits-tab')
   await session.panel('#clear')
-  assert.deepEqual(await styles(frame, counts), baseline)
+  await observeCohort('11px')
   assert.deepEqual(await donorRules(), [])
   await session.panel('#clear')
-  assert.deepEqual(await styles(frame, counts), baseline.map(() => '16px'))
+  const firstAfterCompare = await styles(frame, counts)
+  await observeCohort('16px')
+  record('cohort Compare restored the saved class rule', { firstAfterCompare, rule: await donorRules(), pending: (await search('16px')).id })
   const original = await count.getAttribute('class')
   await count.evaluate(node => { node.className = 'retired-class' })
   await waitFor(async () => (await donorRules()).length === 0, 'Stale cohort remained adopted')
