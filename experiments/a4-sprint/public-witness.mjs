@@ -92,7 +92,7 @@ const canvas = view => view.frameLocator("iframe").first();
 const review = view => view.getByRole("link", { name: "Review", exact: true });
 const checkIn = view => view.getByRole("link", { name: "Daily Check-in", exact: true });
 const status = view => view.getByRole("status");
-const variantField = view => view.getByTitle("Button variant", { exact: true });
+const variantField = view => view.locator('select[title="Button variant"]:visible');
 
 async function roleVariant(scope, name, value) {
   const link = name === "Review" ? review(scope) : checkIn(scope);
@@ -111,7 +111,7 @@ async function roleVariant(scope, name, value) {
       buttonBackground: style.backgroundColor, buttonBorder: style.borderTopStyle,
       bodyFont: body.fontFamily, interLoaded: doc.fonts.check("600 16px Inter") && [...doc.fonts].some(font => font.family === "Inter" && font.status === "loaded"),
       emotionStyleTags: doc.head.querySelectorAll("style[data-emotion]").length,
-      mirrorStyleTags: doc.head.querySelectorAll("[data-puck-mirror]").length,
+      mirrorStyleTags: doc.head.querySelectorAll("[data-puck-style-mirror]").length,
     };
   });
 }
