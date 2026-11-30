@@ -1,0 +1,88 @@
+import assert from 'node:assert/strict'
+import { until } from '../studio-foundation/host.mjs'
+
+export const templateCard = target => target.locator('div.bg-gray-100.border:visible')
+  .filter({ has: target.locator('button .fa-code-fork') })
+export const templateTitle = target => target.getByText('Database schema templates', { exact: true })
+export const defaultTemplates = target => target.getByRole('tab', { name: 'Default templates' })
+export const customTemplates = target => target.getByRole('tab', { name: 'Your templates' })
+
+export async function snapshots(target) {
+  return templateCard(target).evaluateAll(cards => cards.map(element => ({
+    title: element.querySelector('.font-bold')?.textContent,
+    radius: getComputedStyle(element).borderRadius,
+    thumbnail: getComputedStyle(element.querySelector('.h-48 > svg')).borderRadius,
+    owner: element.getAttribute('data-oid'),
+  })))
+}
+
+export async function expectCards(target, count, radius) {
+  return until(async () => {
+    const cards = await snapshots(target)
+    return cards.length === count && cards.every(card => card.radius === radius && card.thumbnail === '6px') && cards
+  }, 'Expected ' + count + ' cards at ' + radius + ' and unchanged 6px thumbnails', 25_000)
+}
+
+export async function nativeFork(top, target, { saveAsTemplate = false } = {}) {
+  const popup = top.waitForEvent('popup', { timeout: 30_000 })
+  await templateCard(target).first().locator('button').filter({ has: target.locator('.fa-code-fork') }).click()
+  const editor = await popup
+  try {
+    await editor.waitForURL(/\/editor\/(templates|diagrams)\/[^/]+/)
+    const opened = new URL(editor.url()).pathname
+    const file = editor.getByText('File', { exact: true }).first()
+    await file.waitFor({ timeout: 45_000 })
+    if (saveAsTemplate) {
+      await file.click()
+      await editor.getByText('Save as template', { exact: true }).click()
+      await editor.getByText('Template saved!', { exact: true }).waitFor()
+    }
+    return { opened, final: new URL(editor.url()).pathname, savedAsTemplate: saveAsTemplate }
+  } finally { await editor.close() }
+}
+
+export async function databaseIdentity(target) {
+  return templateTitle(target).evaluate(async () => {
+    const database = await new Promise((resolve, reject) => {
+      const request = indexedDB.open('drawDB')
+      request.onerror = () => reject(request.error)
+      request.onsuccess = () => resolve(request.result)
+    })
+    try {
+      return await new Promise((resolve, reject) => {
+        const transaction = database.transaction(['templates', 'diagrams'], 'readonly')
+        const templates = transaction.objectStore('templates').getAll()
+        const diagrams = transaction.objectStore('diagrams').getAll()
+        transaction.onerror = () => reject(transaction.error)
+        transaction.oncomplete = () => resolve({ templates: templates.result.map(({ id, templateId, custom, title }) => ({ id, templateId, custom, title })),
+          diagrams: diagrams.result.map(({ id, diagramId, title }) => ({ id, diagramId, title })) })
+      })
+    } finally { database.close() }
+  })
+}
+
+export async function selectCard(target, panel, page) {
+  const card = templateCard(target).first()
+  const title = card.getByText('users', { exact: true })
+  await title.click({ modifiers: ['Meta'] })
+  await page.locator('#localhost-inspector-dock[data-inspector-open]').waitFor()
+  const child = await panel.read('.li-appearance-section')
+  const field = await panel.read('#control-border-radius')
+  assert.ok(!field || field.disabled, 'Unqualified child must not silently expose shared radius edits')
+  let parents = 0
+  let scope
+  while (parents < 5) {
+    await panel.click('#parent')
+    parents++
+    scope = await panel.read('.li-appearance-section')
+    if (scope?.text.includes('Shared corners') && scope.text.includes('6 uses')) break
+  }
+  assert.match(scope?.text ?? '', /Shared corners.*6 uses/)
+  assert.equal((await panel.read('#control-border-radius')).disabled, false)
+  const outline = target.locator('#localhost-inspector-outlines #outline')
+  await outline.waitFor()
+  const [selected, actual] = await Promise.all([outline.boundingBox(), card.boundingBox()])
+  for (const key of ['x', 'y', 'width', 'height']) assert.ok(Math.abs(selected[key] - actual[key]) < 3,
+    JSON.stringify({ key, selected, actual }))
+  return { child: child?.text, scope: scope.text, parents, selected }
+}

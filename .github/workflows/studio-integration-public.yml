@@ -1,0 +1,73 @@
+name: Public Studio shared source trial (20261130-i01)
+
+on:
+  push:
+    branches: [experiment/inspector-integration/20261130-i01/w6-public]
+    paths:
+      - .github/workflows/studio-integration-public.yml
+      - tests/pilots/studio-integration/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  public-studio:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    env:
+      INSPECTOR_W6_COMMIT: 24f95454174c58ab346b9dd33efad674369bf631
+      INSPECTOR_W6_TREE: e0ce7ae90f72d4fcada314cc428550dc28bed553
+    steps:
+      - name: Reserve public evidence directory
+        run: |
+          echo "PUBLIC_STUDIO_EVIDENCE=$RUNNER_TEMP/public-studio" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/public-studio"
+      - uses: actions/checkout@v4
+        with:
+          path: driver
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 24f95454174c58ab346b9dd33efad674369bf631
+          path: product
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: driver/package-lock.json
+      - name: Provision locked browser, product and public app
+        run: |
+          set -o pipefail
+          (
+            set -e
+            test "$(git -C product rev-parse HEAD)" = "$INSPECTOR_W6_COMMIT"
+            test "$(git -C product rev-parse HEAD^{tree})" = "$INSPECTOR_W6_TREE"
+            if ! command -v lsof; then
+              sudo apt-get update
+              sudo apt-get install -y lsof
+            fi
+            if ! test -x /usr/sbin/lsof; then
+              sudo ln -s "$(command -v lsof)" /usr/sbin/lsof
+            fi
+            npm ci --prefix driver
+            npm ci --prefix product
+            npm --prefix product run build
+            (cd driver && npx playwright install --with-deps chromium)
+            git clone --filter=blob:none --no-checkout https://github.com/drawdb-io/drawdb.git "$RUNNER_TEMP/drawdb"
+            git -C "$RUNNER_TEMP/drawdb" checkout --detach 0d963ec24f550eb86d0947f8d4a6f1443267b057
+            HUSKY=0 npm ci --prefix "$RUNNER_TEMP/drawdb"
+          ) 2>&1 | tee "$PUBLIC_STUDIO_EVIDENCE/setup.log"
+      - name: Use normal durable Studio to reach ordinary source
+        run: |
+          set -o pipefail
+          node driver/tests/pilots/studio-integration/public-shared.mjs \
+            product "$RUNNER_TEMP/drawdb" "$PUBLIC_STUDIO_EVIDENCE" 2>&1 | tee "$PUBLIC_STUDIO_EVIDENCE/observer.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: public-studio-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ env.PUBLIC_STUDIO_EVIDENCE }}
+          if-no-files-found: error
+          retention-days: 14
