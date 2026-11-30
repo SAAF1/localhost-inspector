@@ -16,7 +16,7 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - name: Verify the exact product tree
         run: |
-          git restore --source=HEAD^ --staged .github/workflows/check.yml
+          git restore --source=3dadd47f329d9a0a8aeaba7334b1a113f7d096dd --staged .github/workflows/check.yml
           git rm --cached .github/w2-public-vite.mjs
           test "$(git write-tree)" = 7ea65cf0d1ebcf46bd22fef602bbfe0b1ab72573
           git reset --quiet HEAD
@@ -34,7 +34,7 @@ jobs:
           npm install --no-audit --no-fund --prefix "$vite" vite@8.0.16
           export VITE_FIXTURE_NODE_MODULES="$vite/node_modules"
           set +e
-          (cd "$before"; node --test --test-name-pattern='a pending row stays unselected' tests/browser/pending-edits.test.mjs) +            > "$out/gated-rc5.log" 2>&1
+          (cd "$before"; node --test --test-name-pattern='a pending row stays unselected' tests/browser/pending-edits.test.mjs) > "$out/gated-rc5.log" 2>&1
           gated_before=$?
           node .github/w2-public-vite.mjs "$before" > "$out/vite-rc5.log" 2>&1
           vite_before=$?
@@ -45,10 +45,10 @@ jobs:
           test "$vite_before" -eq 1
           grep -q 'This comparison page is outside the flow map.' "$out/vite-rc5.log"
           node .github/w2-public-vite.mjs "$GITHUB_WORKSPACE" | tee "$out/vite-repair.log"
-          node --test --test-concurrency=1 --test-name-pattern='Open source proposal keeps|a pending row stays unselected' +            tests/browser/proposal-view.test.mjs tests/browser/pending-edits.test.mjs | tee "$out/focused.log"
+          node --test --test-concurrency=1 --test-name-pattern='Open source proposal keeps|a pending row stays unselected' tests/browser/proposal-view.test.mjs tests/browser/pending-edits.test.mjs | tee "$out/focused.log"
           for trial in $(seq 1 20); do
             echo "Unchanged late-return test, trial $trial of 20" | tee -a "$out/late-return.log"
-            node --test --test-concurrency=1 --test-name-pattern='normal saved-row return waits for the original app record to mount' +              tests/browser/pending-edits.test.mjs | tee -a "$out/late-return.log"
+            node --test --test-concurrency=1 --test-name-pattern='normal saved-row return waits for the original app record to mount' tests/browser/pending-edits.test.mjs | tee -a "$out/late-return.log"
           done
           git worktree remove --force "$before"
       - uses: actions/upload-artifact@v4
