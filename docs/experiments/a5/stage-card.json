@@ -1,0 +1,30 @@
+{
+  "run": "20261130-r01",
+  "arm": "A5",
+  "phase": "P2",
+  "subject": "public Tasker Calendar, historical Calibration 09",
+  "contract": "shared-build source alternatives in the installed Inspector live-workspace toolbar",
+  "primary": {
+    "normal_entry": "Pair the built extension and helper with the serving Tasker source root, then Command-click the real viewing-month heading.",
+    "product_request": "Open Alternatives, enter the user's request and capture the generated source-agent JSON.",
+    "activation": "Register the two names and IDs, then use the toolbar switcher. Independent observer confirms selected option, actual data-gui-variant, computed style and public Calendar heading.",
+    "interaction": "Use the Calendar month controls, retain its filter and neighbor appearance, and create a disposable task from the actual form.",
+    "reload": "Reload the same workspace while the server and original set remain live. Check the active option and real owner. A fresh profile starts on Original.",
+    "keep": "Request Keep through the verified selection. Verify cleanup and run an ordinary Tasker build without Inspector, markers, protocol storage or runtime overrides.",
+    "source_reach": "Pre-authored demonstration and clean source-worker observations are separate; independent transfer remains unvisited in P2.",
+    "scope": "One current app source, one tracked owner, two alternatives and the original."
+  },
+  "fault_and_companion": {
+    "initial_and_later_switch_fault": "After a real storage write and event, make the real app's selection read return the previous variant. Prove requested, stored, event, returned ID, displayed ID and restored acknowledgment.",
+    "switch_horizon_ms": 3000,
+    "responsiveness_threshold_ms": 10000,
+    "shared_build_fault": "One temporary source syntax error must produce a real Vite transform failure. No affirmative choice or Keep until recovered through bounded discard.",
+    "undo_action": "Discard alternatives, then confirm.",
+    "undo_unit": "Restore the one registered tracked source file only when its prepared bytes, mode, Git HEAD and source checkout identity still agree.",
+    "action_count": 1,
+    "preserved_work": "Keep a disjoint edit on disk; refuse a later owner edit. Cancel the conflict in the installed dialog and verify no writes.",
+    "restart": "Restart the owned Vite workspace process on the same origin and profile; expect the app choice and source to survive and the control/checkpoint to be missing."
+  },
+  "unsupported": ["persistent variant-specific Inspector knobs", "independent runtime/build", "post-promotion undo", "automatic full process restart recovery", "upstream source migration"],
+  "deferred": ["independent subject transfer", "capture race", "separate helper-only restart", "P4 maintenance"]
+}
