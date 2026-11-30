@@ -9,7 +9,7 @@ const state = { phase: 'ready', enabled: true, revision: 2, sourceDigest: 'prepa
     { id: 'original', name: 'Original' }, { id: 'bordered', name: 'Bordered' }, { id: 'muted', name: 'Muted' },
   ] }
 
-function documentSurface({ storage = new Map(), delay = 10 } = {}) {
+function documentSurface({ storage = new Map(), delay = 10, onRender } = {}) {
   const window = new EventTarget()
   const watch = new Set()
   let choice = 'original'
@@ -28,6 +28,7 @@ function documentSurface({ storage = new Map(), delay = 10 } = {}) {
     if (detail.set !== state.setId) return
     const render = () => {
       choice = detail.variant
+      onRender?.(choice)
       for (const callback of watch) callback()
     }
     if (detail.variant === 'muted') setTimeout(render, delay)
@@ -37,10 +38,14 @@ function documentSurface({ storage = new Map(), delay = 10 } = {}) {
 }
 
 function panel(surface, initialChoice) {
-  let preview = { frame: state.frame, route: state.route, generation: '1', document: surface.document }
+  let preview = { frame: state.frame, route: state.route, sourceGeneration: '1', document: surface.document }
   let shown
   const relay = createGuiVariationRelay(() => preview, value => { shown = value }, initialChoice)
-  return { relay, shown: () => shown, replace: (overrides, record = state) => { preview = { ...preview, ...overrides }; relay.connect(record) } }
+  const updatePreview = overrides => { preview = { ...preview, ...overrides } }
+  return { relay, shown: () => shown, updatePreview, replace(overrides, record = state) {
+    updatePreview(overrides)
+    relay.connect(record)
+  } }
 }
 
 test('a delayed B render clears A acknowledgement and retry verifies the actual choice', async () => {
@@ -70,7 +75,7 @@ test('a new document and source generation cannot inherit render acknowledgement
   assert.equal(relay.check(), null)
   assert.equal(shown().available, false)
   const reopened = documentSurface({ storage: surface.storage })
-  replace({ document: reopened.document, route: state.route, generation: '2' })
+  replace({ document: reopened.document, route: state.route, sourceGeneration: '2' })
   assert.equal(relay.check(), null)
   await new Promise(resolve => setImmediate(resolve))
   assert.equal(relay.check()?.choiceId, 'bordered')
@@ -84,7 +89,7 @@ test('refresh carries the saved choice despite stale acknowledgement and checks 
   const { relay, replace } = panel(original)
   relay.connect(state)
   await relay.activate('muted')
-  replace({ generation: 'stale' }, { ...state, stale: true })
+  replace({ sourceGeneration: 'stale' }, { ...state, stale: true })
   assert.equal(relay.check(), null)
   const stored = requestedGuiChoice(original.document.defaultView, { ...state, stale: true })
   assert.deepEqual(stored, { setId: state.setId, choiceId: 'muted' })
@@ -94,14 +99,14 @@ test('refresh carries the saved choice despite stale acknowledgement and checks 
   const successor = documentSurface()
   const next = panel(successor, stored)
   const afterRefresh = { ...state, sourceDigest: 'successor-digest' }
-  next.replace({ generation: 'successor' }, afterRefresh)
+  next.replace({ sourceGeneration: 'successor' }, afterRefresh)
   assert.equal(next.relay.check(), null)
   await waitForChoice(next.relay, 'muted')
   assert.equal(next.relay.check().sourceDigest, 'successor-digest')
   assert.equal(next.relay.check().generation, 'successor')
 
   const reopened = panel(documentSurface({ storage: successor.storage }), { ...stored, choiceId: 'bordered' })
-  reopened.replace({ generation: 'fresh-document' }, afterRefresh)
+  reopened.replace({ sourceGeneration: 'fresh-document' }, afterRefresh)
   await waitForChoice(reopened.relay, 'muted')
   assert.equal(reopened.relay.check().generation, 'fresh-document')
 
@@ -141,3 +146,45 @@ async function waitForChoice(relay, id) {
   }
   assert.equal(relay.check()?.choiceId, id)
 }
+
+test('a rendered alternative can change the selected owner class without superseding the switch', async () => {
+  let selectionVersion = 0
+  let className = 'original-title'
+  const surface = documentSurface({ onRender(choice) {
+    className = choice + '-title'
+    selectionVersion++
+  } })
+  const getPreview = () => ({ document: surface.document, frame: state.frame, route: state.route,
+    sourceGeneration: 'current-document-source', selection: { generation: 'current-selection-' + selectionVersion },
+  })
+  let shown
+  const relay = createGuiVariationRelay(getPreview, value => { shown = value })
+  relay.connect(state)
+  await relay.activate('bordered')
+  assert.equal(className, 'bordered-title')
+  assert.equal(relay.check()?.generation, 'current-document-source')
+  assert.equal(shown.note, 'Showing Bordered.')
+  await relay.activate('muted')
+  assert.equal(className, 'muted-title')
+  assert.equal(relay.check()?.choiceId, 'muted')
+  assert.equal(shown.switching, false)
+})
+
+test('an abandoned switch stops waiting even if the host has not announced route replacement', async () => {
+  const surface = documentSurface({ delay: 125 })
+  const { relay, replace, updatePreview, shown } = panel(surface)
+  relay.connect(state)
+  await waitForChoice(relay, 'original')
+  const switching = relay.activate('muted')
+  updatePreview({ route: '/records/elsewhere' })
+  await switching
+  assert.equal(relay.check(), null)
+  assert.equal(shown().available, false)
+  assert.equal(shown().switching, false)
+  assert.equal(shown().note, '')
+  const reopened = documentSurface({ storage: surface.storage })
+  replace({ document: reopened.document, sourceGeneration: 'returned-document', route: state.route })
+  assert.equal(relay.check(), null)
+  await waitForChoice(relay, 'muted')
+  assert.equal(relay.check().generation, 'returned-document')
+})

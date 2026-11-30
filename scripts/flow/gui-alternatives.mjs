@@ -113,9 +113,11 @@ export function mountGuiAlternatives(toolbar, { getPreview, endpoint = './gui-al
     render()
   }, initialChoice)
   function selection() {
-    const { document, route, frame, generation, selection } = getPreview() ?? {}
-    if (selection?.node?.ownerDocument !== document || !selection?.node?.isConnected) return null
-    return { route, frame, generation, target: selection.target, authoredOwner: selection.authoredOwner }
+    const { document, route, frame, sourceGeneration, selection } = getPreview() ?? {}
+    if (!sourceGeneration || !selection?.generation || !selection.node?.isConnected ||
+        selection.node.ownerDocument !== document) return null
+    return { route, frame, generation: sourceGeneration + ':' + selection.generation,
+      target: selection.target, authoredOwner: selection.authoredOwner }
   }
 
   function render() {

@@ -40,7 +40,7 @@ function sourcePreview() {
   const doc = preview.contentDocument
   const frame = currentFrame()
   if (!frame || !doc || doc.URL === 'about:blank') return null
-  return { document: doc, route: nativeRoute(doc.location), frame: frame.id, generation: [documentVersions.get(doc), doc.defaultView.localhostInspectorGeneration?.()].join(':'),
+  return { document: doc, route: nativeRoute(doc.location), frame: frame.id, sourceGeneration: documentVersions.get(doc),
     selection: doc.defaultView.localhostInspectorSelection?.() }
 }
 if (data.sharedSource) {

@@ -2,7 +2,7 @@ import {
   CHOICE_ATTRIBUTE, ORIGINAL, SET_ATTRIBUTE, renderedVariation, storedVariation, waitForVariation, writeVariation,
 } from './gui-variation-protocol.mjs'
 
-const samePreview = (a, b) => a?.document === b?.document && a?.generation === b?.generation &&
+const samePreview = (a, b) => a?.document === b?.document && a?.sourceGeneration === b?.sourceGeneration &&
   a?.route === b?.route && a?.frame === b?.frame
 const stateIdentity = state => [state?.setId, state?.revision, state?.sourceDigest, state?.stale, state?.enabled].join('/')
 
@@ -18,7 +18,7 @@ export function createGuiVariationRelay(getPreview, changed, initialChoice) {
 
   function usable(preview) {
     return state?.phase === 'ready' && state.enabled && !state.stale && preview?.document?.defaultView &&
-      preview.frame === state.frame && preview.route === state.route && Boolean(preview.generation)
+      preview.frame === state.frame && preview.route === state.route && Boolean(preview.sourceGeneration)
   }
 
   function report() {
@@ -48,6 +48,10 @@ export function createGuiVariationRelay(getPreview, changed, initialChoice) {
 
   async function activate(id) {
     if (!usable(context) || !state.choices.some(choice => choice.id === id)) return
+    if (!samePreview(context, getPreview())) {
+      connect()
+      return
+    }
     const version = ++sequence
     const preview = context
     const { setId } = state
@@ -62,7 +66,7 @@ export function createGuiVariationRelay(getPreview, changed, initialChoice) {
       await waitForVariation(preview.document, setId, id, current, state.target)
       if (!current()) return
       if (matches(preview, id)) {
-        ack = { choiceId: id, frame: preview.frame, route: preview.route, generation: preview.generation,
+        ack = { choiceId: id, frame: preview.frame, route: preview.route, generation: preview.sourceGeneration,
           sourceDigest: state.sourceDigest }
         note = 'Showing ' + state.choices.find(choice => choice.id === id).name + '.'
       } else {
@@ -73,7 +77,8 @@ export function createGuiVariationRelay(getPreview, changed, initialChoice) {
     } finally {
       if (version === sequence) {
         switching = false
-        report()
+        if (samePreview(preview, getPreview())) report()
+        else connect()
       }
     }
   }
