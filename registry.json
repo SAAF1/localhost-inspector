@@ -12,7 +12,7 @@
       "owner_claim_id": "b9a53e7c-1c98-44eb-a5ae-55d9c1097deb",
       "claim_parent_commit": null,
       "claimed_at": "2026-11-30T10:49:14Z",
-      "last_checkpoint_at": "2026-11-30T11:05:33.026Z",
+      "last_checkpoint_at": "2026-11-30T11:09:41.275Z",
       "owner_released_at": null,
       "release_reason": null,
       "campaign_started_at": "2026-11-30T10:46:00Z",
@@ -156,7 +156,42 @@
           "charged_minutes": 14,
           "unused_released": 11
         }
-      ]
+      ],
+      "b1_sha": "24cd8ffa3434f2733db1629f1fa6ac0d8ea9770c",
+      "b1_control": {
+        "sha": "4c0de6bf9b7c47fc3ea9523cb22c0a5be78fca26",
+        "tree": "e3420f33900e30a0e5c62baed3e2159c4f4ca0f8",
+        "product_parent": "24cd8ffa3434f2733db1629f1fa6ac0d8ea9770c",
+        "pilot_parent": "3fde9df204ab67120987e9b4f8333b1fbdb7a8bb"
+      },
+      "a3_preflight_url": "https://drive.google.com/file/d/1fd8_NZ32_veKPg8EBqzmY5yw3EnbOqFX/view",
+      "qa_u1_packet_url": "https://drive.google.com/file/d/1rvSe0rqJtTXcgt-8oYwNGyWm1b6cse9u/view",
+      "shared_public_subject_prep_url": "https://drive.google.com/file/d/1RpJcw9V_yDL4bi6Z1SLwblJr2QZc7UgY/view",
+      "readiness": {
+        "at": "2026-11-30T11:09:41.275Z",
+        "scope": "P2 construction admitted, U1/U2 candidate scoring gated on immutable freeze and case-specific prepared state/harness.",
+        "owned": true,
+        "baseline_run": 46403867468,
+        "hosted_calibration_runs": [
+          46405413029,
+          46405751530,
+          46406313081
+        ],
+        "positive_observer": "Incorrect app value and protected peer each rejected in installed UI. Primary, distinct Undo and sterile resets observed in 46406313081. Its fault trial did not attach; no R01 recovery credit.",
+        "downstream_fault": "R02/R03 changed source at real completion boundary and after journal staging, prior journal retained; successful fresh completion. R01 remains separate until verified.",
+        "b1_runs": [
+          46405644919,
+          46406334949
+        ],
+        "known_regression_run": 46405551021,
+        "shared_state": "Serialized disposable prepared states within each run, never sharing browser/helper/DB/ports across hosted VMs. Fresh profiles/ports and reset readbacks mandatory for each candidate.",
+        "u1_ordinary": 46404832389,
+        "qa_u1_hash": "38adc72ea87cea144db6e081171257f561b5b9fc3b890ab30d1c2b33116c356b",
+        "qa_u2": "Preselected by independent QA before candidate outcomes. Qualification requires completed reservation and ordinary baseline.",
+        "routing": "Explicit gpt-6.2-sol high + fork none for all children. Provider serving ID/billing opaque. No stronger matched worker assumption.",
+        "timings": "Precommitted file 03; 10s ordinary; 30s A3 timeout; 5min AI source; real transitions only. Per-host cards QA-frozen; refine entry/history details before scoring, preserve row.",
+        "funded": "Seven 21-minute minimum QA blocks before optional repeats; separate matched endpoint/control or no comparative U2 claim."
+      }
     }
   ]
 }
