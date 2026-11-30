@@ -1,5 +1,6 @@
 import { allowWarmup, finishWarmup } from './variant-warmup.mjs'
 import { positionOnCanvas } from './render-frames.mjs'
+import { flowPathname } from './page-state.mjs'
 
 // A proposal runs on its own loopback origin. Its app and Inspector stay in the
 // same origin as each other while review and Undo remain separate from the original.
@@ -30,10 +31,14 @@ function compatiblePage(route, page, origin = location.origin) {
   if (!page?.startsWith('/')) return false
   const basis = new URL(route, origin)
   const target = new URL(page, origin)
-  if (target.origin !== origin || target.pathname !== basis.pathname) return false
+  if (target.origin !== origin || flowPathname(target.pathname) !== flowPathname(basis.pathname)) return false
   const [baseHash, baseQuery] = basis.hash.split('?')
   const [targetHash, targetQuery] = target.hash.split('?')
-  const includesQuery = (next, prior) => [...prior].every(([name, value]) => next.getAll(name).includes(value))
+  const includesQuery = (next, prior) => [...new Set(prior.keys())].every(name => {
+    const expected = prior.getAll(name)
+    const actual = next.getAll(name)
+    return actual.length === expected.length && expected.every((value, index) => actual[index] === value)
+  })
   return targetHash === baseHash && includesQuery(target.searchParams, basis.searchParams) &&
     includesQuery(new URLSearchParams(targetQuery), new URLSearchParams(baseQuery))
 }

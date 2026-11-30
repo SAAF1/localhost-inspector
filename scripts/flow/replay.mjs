@@ -54,9 +54,10 @@ export function matchesCheckpoint(doc, frame, surfaces) {
 }
 
 export async function replayFrame(app, frame, current) {
+  const route = flowRoute(new URL(frame.route, app.ownerDocument.location.origin))
   const doc = await waitFor(() => {
     const loaded = app.contentDocument
-    return loaded && flowRoute(loaded.location) === frame.route && loaded.readyState !== 'loading' &&
+    return loaded && flowRoute(loaded.location) === route && loaded.readyState !== 'loading' &&
       loaded.body?.innerText.trim() && loaded
   }, current, () => app.contentDocument)
   for (const step of frame.steps) {

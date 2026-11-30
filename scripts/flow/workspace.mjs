@@ -152,7 +152,8 @@ function layout() {
 }
 const updateSharpPreviews = createSharpPreviews(cards)
 const framesById = new Map(data.frames.map(frame => [frame.id, frame]))
-const scenarioRoutes = new Set(data.frames.filter(frame => frame.steps.length).map(frame => frame.route))
+const routeKey = route => flowRoute(new URL(route, location.origin))
+const scenarioRoutes = new Set(data.frames.filter(frame => frame.steps.length).map(frame => routeKey(frame.route)))
 function mappedRoute(route) {
   if (!route || framesByRoute.has(route)) return route
   const address = new URL(route, location.origin)
@@ -160,17 +161,17 @@ function mappedRoute(route) {
   address.hash = address.hash.split('?')[0]
   return flowRoute(address)
 }
-const framesByRoute = Map.groupBy(data.frames, frame => frame.route)
-const frameStates = new Map(await Promise.all(data.frames.filter(frame => scenarioRoutes.has(frame.route)).map(async frame => {
+const framesByRoute = Map.groupBy(data.frames, frame => routeKey(frame.route))
+const frameStates = new Map(await Promise.all(data.frames.filter(frame => scenarioRoutes.has(routeKey(frame.route))).map(async frame => {
   const state = new TextEncoder().encode(JSON.stringify(frame.steps.length
     ? [frame.steps, frame.checkpoint] : [frame.route, frame.heading, frame.checkpoint]))
   const bytes = await crypto.subtle.digest('SHA-256', state)
   return [frame.id, Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('')]
 })))
-const routeOf = frame => {
+const routeOf = (frame, read = flowRoute) => {
   try {
     const address = frame.contentWindow.location
-    return address.origin === location.origin ? flowRoute(address) : null
+    return address.origin === location.origin ? read(address) : null
   } catch { return null }
 }
 const panSensitivity = 2
@@ -254,7 +255,7 @@ async function changeView(change) {
       iframe.style.visibility = 'hidden'
       setActive(null)
       resizing = false
-      const base = hiddenControl && data.frames.find(item => item.route === frame.route && !item.steps.length)
+      const base = hiddenControl && framesByRoute.get(routeKey(frame.route))?.find(item => !item.steps.length)
       if (base || !hiddenControl) await activate(base || frame)
     }
   } finally {
@@ -764,9 +765,6 @@ function currentFrame() {
   const doc = preview.contentDocument
   if (!route || !doc?.body?.innerText.trim()) return
   const onRoute = framesByRoute.get(mappedRoute(route)) ?? []
-  if (!onRoute.length && route.includes('?')) {
-    return data.frames.find(frame => frame.route === route.split('?')[0] && !frame.steps.length)
-  }
   const surfaces = observeSurfaces(doc)
   const exact = onRoute.filter(frame => frame.steps.length && matchesCheckpoint(doc, frame, surfaces))
   if (exact.length === 1) return exact[0]
@@ -780,7 +778,7 @@ function verifiedFrameState(frame) {
   const doc = frame.contentDocument
   if (!doc?.body) return 'unverified'
   const surfaces = observeSurfaces(doc)
-  const onRoute = data.frames.filter(item => item.route === route)
+  const onRoute = framesByRoute.get(route) ?? []
   const scenarios = onRoute.filter(item => item.steps.length)
   const matches = scenarios.filter(item => matchesCheckpoint(doc, item, surfaces))
   // An empty checkpoint can only distinguish a scenario by a different heading.
@@ -904,7 +902,7 @@ async function activate(frame, expectedState, hoverOnly = false) {
   if (!hoverOnly) pendingInspectTarget = null
   clearHoverTimers()
   navigationHover = null
-  if (!expectedState && frame.id === active && !preview.style.visibility && routeOf(preview) === frame.route &&
+  if (!expectedState && frame.id === active && !preview.style.visibility && routeOf(preview) === routeKey(frame.route) &&
       (!frame.destination || nativeRoute(preview.contentDocument.location) === frame.destination) &&
       matchesCheckpoint(preview.contentDocument, frame) &&
       (frame.steps.length || (currentFrame()?.id === frame.id && observeSurfaces(preview.contentDocument).every(surface =>
@@ -1468,7 +1466,8 @@ map.addEventListener('pointerout', event => {
 
 function comparisonContext() {
   const frame = currentFrame()
-  return { frame, route: routeOf(preview), expanded, variant: focusedVariant?.id === frame?.id ? focusedVariant?.variant : undefined }
+  return { frame, route: routeOf(preview, nativeRoute), expanded,
+    variant: focusedVariant?.id === frame?.id ? focusedVariant?.variant : undefined }
 }
 
 let stopContextTracking
@@ -1629,7 +1628,7 @@ function watchLiveFrame(frame) {
 function auditPage() {
   const route = routeOf(preview)
   if (!route) return null
-  const base = data.frames.find(item => item.route === route && !item.steps.length)
+  const base = framesByRoute.get(route)?.find(item => !item.steps.length)
   const current = currentFrame()
   return { id: route, label: base?.label || preview.contentDocument.title || route, frameId: current?.id }
 }
@@ -1705,7 +1704,7 @@ function showLinkedFrame() {
   const saved = comparison.context
   const frame = saved?.frame ? resolveProposalFrame(data.frames, saved.frame, saved.page, location.origin) : currentFrame()
   if (!frame) return
-  linkedFrame = addLinkedFrame(map, comparison, frame, saved?.page || routeOf(preview) || frame.route, frameGap, selected => {
+  linkedFrame = addLinkedFrame(map, comparison, frame, saved?.page || routeOf(preview, nativeRoute) || frame.route, frameGap, selected => {
     if (selected) {
       clearCanvasSelection()
       flowFrameId = frame.id

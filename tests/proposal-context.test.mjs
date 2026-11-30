@@ -25,3 +25,16 @@ test('a conflicting frame ID, ambiguous page or another origin cannot silently c
   assert.throws(() => proposalContext({ ...map, frames: [list, { ...list, id: 'duplicate' }] }, '/records?q=a'))
   assert.throws(() => proposalContext(map, candidate + '/records'))
 })
+
+test('proposal context admits the mapped directory path while retaining the exact native record URL', () => {
+  const records = { ...list, route: '/app/records/?record=one' }
+  const other = { ...list, id: 'other', route: '/app/records?record=two' }
+  const scopedMap = { ...map, frames: [records, other] }
+  const native = '/app/records/?record=one&filter=recent'
+  assert.equal(proposalContext(scopedMap, original + native).page, native)
+  const opened = proposalContext(scopedMap, original + '/app/records?record=one&filter=recent')
+  assert.equal(opened.frame, records.id)
+  assert.equal(opened.page, '/app/records?record=one&filter=recent')
+  assert.throws(() => proposalContext(scopedMap, original + '/__inspector-flow/?frame=first&page=%2Fapp%2Frecords%2F%3Frecord%3Dtwo'))
+  assert.throws(() => proposalContext(scopedMap, original + '/app/records/?record=one&record=two'))
+})

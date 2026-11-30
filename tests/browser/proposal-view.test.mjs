@@ -177,3 +177,56 @@ test('linked proposals share one canvas while retaining app content, filters and
   })
   assert.deepEqual(errors, [])
 })
+
+test('Open source proposal keeps the native directory route and current record query', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'inspector-proposal-route-'))
+  t.after(() => rm(directory, { recursive: true, force: true }))
+  const [originalPort, proposalPort] = [await port(), await port()]
+  const origin = value => 'http://127.0.0.1:' + value
+  const workspace = '/__inspector-flow/'
+  const entry = '/app'
+  const current = '/app/records/?record=original'
+  const frame = (id, route, heading) => ({ id, route, label: heading, heading, steps: [], checkpoint: [] })
+  await writeFile(join(directory, 'map.json'), JSON.stringify({
+    origin: origin(originalPort), viewport: { width: 1000, height: 700 }, connections: [],
+    frames: [frame('start', entry, 'Start'), frame('records', '/app/records', 'Records')],
+  }))
+  await writeFile(join(directory, 'proposal-preview.json'), JSON.stringify({
+    originalOrigin: origin(originalPort), proposalOrigin: origin(proposalPort),
+    context: { frame: 'start', page: entry, expanded: false },
+  }))
+  for (const [side, hostPort, comparison] of [['Original', originalPort, []],
+    ['Proposal', proposalPort, ['--original-port', String(originalPort)]]]) {
+    const app = join(directory, side)
+    await mkdir(app)
+    await writeFile(join(app, 'index.html'), `<main><h1>Start</h1>
+      <a href="${current}">Open original record</a><p></p></main><script>
+      if (location.pathname.startsWith('/app/records')) {
+        document.querySelector('h1').textContent = 'Records'
+        document.querySelector('p').textContent = '${side}: ' + new URLSearchParams(location.search).get('record')
+      }</script>`)
+    const child = spawn(process.execPath, ['scripts/flow/serve.mjs', app, String(hostPort), directory, ...comparison])
+    t.after(() => child.kill())
+    await Promise.race([once(child.stdout, 'data'), once(child, 'exit').then(([code]) => {
+      throw Error('Preview host exited ' + code)
+    })])
+  }
+  const browser = await chromium.launch({ executablePath: process.env.INSPECTOR_BROWSER })
+  t.after(() => browser.close())
+  const page = await browser.newPage()
+  const state = new URLSearchParams({ context: '1', frame: 'start', page: entry })
+  await page.goto(origin(originalPort) + workspace + '#' + state)
+  const app = page.frameLocator('#app-preview')
+  await app.getByRole('link', { name: 'Open original record' }).click()
+  await app.getByText('Original: original', { exact: true }).waitFor()
+  const newPage = page.context().waitForEvent('page')
+  await page.getByRole('button', { name: 'Open source proposal' }).click()
+  const opened = await newPage
+  await opened.waitForURL(url => url.origin === origin(proposalPort))
+  const context = new URLSearchParams(new URL(opened.url()).hash.slice(1))
+  assert.equal(context.get('frame'), 'records')
+  assert.equal(context.get('page'), current)
+  const proposalApp = opened.frameLocator('#app-preview')
+  await proposalApp.getByText('Proposal: original', { exact: true }).waitFor()
+  assert.equal(await proposalApp.locator('body').evaluate(() => location.pathname + location.search), current)
+})
