@@ -19,7 +19,7 @@
       "elapsed_deadline": "2026-11-30T22:46:00Z",
       "latest_checkpoint_url": null,
       "candidate_manifest_url": null,
-      "aggregate_minutes_spent": 4,
+      "aggregate_minutes_spent": 12,
       "qa_minutes_spent": 0,
       "outstanding_assignment_reservations": [
         {
@@ -53,9 +53,23 @@
           "stop": "receipt or allocation, whichever comes first",
           "routing": "gpt-6.2-sol/high",
           "history": "none"
+        },
+        {
+          "owner": "pilot-observer",
+          "minutes": 45,
+          "pool": "common",
+          "stop": "calibration or 45 minutes",
+          "routing": "gpt-6.2-sol/high",
+          "history": "none"
         }
       ],
-      "live_worker_or_job_ids": [],
+      "live_worker_or_job_ids": [
+        "qa_reserve",
+        "supplementary",
+        "native_readiness",
+        "common_regressions",
+        "actions/46403867468"
+      ],
       "process_ledger_url": null,
       "closed_reason": null,
       "final_report_url": null
