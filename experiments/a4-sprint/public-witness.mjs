@@ -93,6 +93,7 @@ const review = view => view.getByRole("link", { name: "Review", exact: true });
 const checkIn = view => view.getByRole("link", { name: "Daily Check-in", exact: true });
 const regionBar = view => view.getByRole("navigation", { name: "Saved region" });
 const status = view => regionBar(view).getByRole("status");
+const saveControl = view => view.locator(".Puck").getByText("Save", { exact: true });
 const variantField = view => view.locator('select[title="Button variant"]:visible');
 
 async function roleVariant(scope, name, value) {
@@ -136,7 +137,7 @@ async function edit(view, value) {
 async function save(view, expected = 200) {
   const [response] = await Promise.all([
     view.waitForResponse(result => result.url().endsWith("/api/document") && result.request().method() === "POST"),
-    view.getByRole("button", { name: "Save", exact: true }).click(),
+    saveControl(view).click(),
   ]);
   const data = await response.json();
   report("save_response", { http: response.status(), boundary: data.boundary, error: data.error, versions: data.variants?.map(({ id, revision }) => ({ id, revision })) });
@@ -202,7 +203,7 @@ try {
   await roleVariant(canvas(editor), "Review", "text");
   await editor.getByRole("button", { name: "Compare with initial region" }).click();
   await roleVariant(editor.getByRole("region", { name: "Initial region comparison" }), "Review", "outlined");
-  assert.equal(await editor.getByRole("button", { name: "Save", exact: true }).isVisible(), false);
+  assert.equal(await saveControl(editor).isVisible(), false);
   await editor.getByRole("button", { name: "Return to editing" }).click();
   await roleVariant(canvas(editor), "Review", "text");
   await editor.reload();
@@ -251,15 +252,19 @@ try {
   await undoPicker.selectOption("original");
   await edit(undo, "contained");
   await save(undo);
+  // Puck records one history entry for changes within its 250 ms debounce.
+  // Keep the two companion gestures in distinct settled entries.
+  await delay(300);
   await edit(undo, "text");
   await save(undo);
+  await delay(300);
   await undo.getByTitle("undo", { exact: true }).click();
   await roleVariant(canvas(undo), "Review", "contained");
   expectVariant(dataIn(undoState, "original"), "text");
   await save(undo);
   expectVariant(dataIn(undoState, "original"), "contained");
   assert.deepEqual(dataIn(undoState, neighborId), neighborBefore);
-  report("native_undo_companion", { historyUnit: "one field edit", before: "text", draftAfterUndo: "contained", durability: "only after separate Save", protectedAlternative: neighborId });
+  report("native_undo_companion", { historyUnit: "one settled field edit, after 250 ms Puck coalescing", before: "text", draftAfterUndo: "contained", durability: "only after separate Save", protectedAlternative: neighborId });
   await stop(companion);
 
   const probeState = join(evidencePath, "probe-state");
