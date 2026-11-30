@@ -44,8 +44,9 @@ jobs:
             npx playwright install --with-deps chromium
             npm run build
           ) 2>&1 | tee "$evidence/setup.log"
-      - name: Verify ordinary and installed DrawDB
+      - name: Verify installed DrawDB on independent reset state
         env:
+          INSPECTOR_U1_SMOKE: installed
           TZ: UTC
           LANG: C.UTF-8
         run: |

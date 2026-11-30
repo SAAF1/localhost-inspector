@@ -38,7 +38,8 @@ export async function bankDiagram(page, waitFor) {
 
 export async function observeDrawdb(target) {
   return target.locator('html').evaluate(async () => {
-    await document.fonts.ready
+    const fontDeadline = new Promise(resolve => setTimeout(resolve, 8000))
+    await Promise.race([document.fonts.ready, fontDeadline])
     const databases = await indexedDB.databases()
     const database = databases.find(item => item.name === 'drawDB')
     const stores = database && await new Promise((ok, fail) => {

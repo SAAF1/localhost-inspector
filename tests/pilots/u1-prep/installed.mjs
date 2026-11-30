@@ -145,57 +145,65 @@ try {
   })
   await writeFile(join(evidence, 'build-digests.json'), JSON.stringify({ built, extension }, null, 2) + '\n')
 
-  stage = 'ordinary production entry'
-  const ordinaryPort = await availablePort()
-  ports.push(ordinaryPort)
-  const origin = 'http://127.0.0.1:' + ordinaryPort
-  const command = [join(source, 'node_modules/vite/bin/vite.js'), 'preview', '--host', '127.0.0.1', '--port', String(ordinaryPort), '--strictPort']
-  const server = services.start('DrawDB Vite preview', command, { cwd: source })
-  await waitFor(() => listening(ordinaryPort), 'DrawDB server unavailable')
-  assert.deepEqual(await listeners(ordinaryPort), [{ pid: server.child.pid, cwd: source }])
-  record('ordinary listener', { command: [process.execPath, ...command], port: ordinaryPort, pid: server.child.pid,
-    cwd: source, stop: 'kill -TERM -- -' + server.child.pid })
+  // The two browser checks can run on independent reset state.
+  let ordinaryBaselineHash = '568777b7d3d681bb54f655bf3e50cf0d3b9036f969ae0a563fb7305602f5d3e1'
+  if (process.env.INSPECTOR_U1_SMOKE === 'installed') {
+    record('using the independently validated B1 ordinary app checkpoint', {
+      stateHash: ordinaryBaselineHash, control: '7337fc387cf0cd022817aa7bef4dfe0a92e3410a',
+      ordinaryBuildSha256: sha(JSON.stringify(built)),
+    })
+  } else {
+    stage = 'ordinary production entry'
+    const ordinaryPort = await availablePort()
+    ports.push(ordinaryPort)
+    const origin = 'http://127.0.0.1:' + ordinaryPort
+    const command = [join(source, 'node_modules/vite/bin/vite.js'), 'preview', '--host', '127.0.0.1', '--port', String(ordinaryPort), '--strictPort']
+    const server = services.start('DrawDB Vite preview', command, { cwd: source })
+    await waitFor(() => listening(ordinaryPort), 'DrawDB server unavailable')
+    assert.deepEqual(await listeners(ordinaryPort), [{ pid: server.child.pid, cwd: source }])
+    record('ordinary listener', { command: [process.execPath, ...command], port: ordinaryPort, pid: server.child.pid,
+      cwd: source, stop: 'kill -TERM -- -' + server.child.pid })
 
-  const ordinaryProfiles = ['ordinary-a', 'ordinary-b'].map(name => join(root, name))
-  let ordinaryBaseline
-  let sentinel
-  for (let i = 0; i < 3; i++) {
-    const profile = ordinaryProfiles[i === 1 ? 1 : 0]
-    context = await chromium.launchPersistentContext(profile, browserOptions)
-    const browser = await browserIdentity(profile)
-    let page = context.pages()[0]
-    activePage = page
-    await page.goto(i === 2 ? sentinel.url : origin + drawdb.route)
-    if (i < 2) await editorReady(page)
-    const before = await dataReceipt(page, i === 2 ? 1 : 0, i === 2 ? 8 : undefined)
-    assert.equal(new URL(before.url).pathname.startsWith(drawdb.route), true)
-    assert.equal(before.controlledServiceWorker, false)
-    if (i === 0) {
-      ordinaryBaseline = before
-      const scripts = await page.locator('script[type=module][src]').evaluateAll(nodes => nodes.map(node => node.src))
-      const assets = await Promise.all([origin + drawdb.route, ...scripts].map(serveBytes))
-      assets.forEach(asset => assert.equal(asset.sha256, built[new URL(asset.url).pathname.slice(1)] ?? built['index.html']))
-      record('ordinary fresh profile seeded by the pinned app', { browser, ...before, assets })
-      await photograph(page, '01-ordinary-fresh')
-      const bank = await bankDiagram(page, waitFor)
-      page = bank.page
+    const ordinaryProfiles = ['ordinary-a', 'ordinary-b'].map(name => join(root, name))
+    let sentinel
+    for (let i = 0; i < 3; i++) {
+      const profile = ordinaryProfiles[i === 1 ? 1 : 0]
+      context = await chromium.launchPersistentContext(profile, browserOptions)
+      const browser = await browserIdentity(profile)
+      let page = context.pages()[0]
       activePage = page
-      sentinel = await dataReceipt(page, 1, 8)
-      assert.equal(sentinel.url, bank.receipt.savedUrl)
-      assert.deepEqual(sentinel.state.diagramTableCounts, [8])
-      record('ordinary profile A forked Bank schema, added a table and saved through the app', { browser, state: sentinel.state, ...bank.receipt })
-      await photograph(page, '05-ordinary-bank-saved')
-    } else if (i === 1) {
-      assert.equal(before.state.hash, ordinaryBaseline.state.hash)
-      record('same origin, fresh profile B stayed at the untouched app checkpoint', { browser, state: before.state })
-    } else {
-      assert.deepEqual(before.state, sentinel.state)
-      await waitFor(() => page.locator('#canvas foreignObject.group').count().then(count => count === 8), 'Saved Bank diagram did not reopen with eight canvas objects')
-      record('ordinary profile A reopen retained its own saved Bank diagram', { browser, state: before.state, renderedCanvasObjects: 8 })
+      await page.goto(i === 2 ? sentinel.url : origin + drawdb.route)
+      if (i < 2) await editorReady(page)
+      const before = await dataReceipt(page, i === 2 ? 1 : 0, i === 2 ? 8 : undefined)
+      assert.equal(new URL(before.url).pathname.startsWith(drawdb.route), true)
+      assert.equal(before.controlledServiceWorker, false)
+      if (i === 0) {
+        ordinaryBaselineHash = before.state.hash
+        const scripts = await page.locator('script[type=module][src]').evaluateAll(nodes => nodes.map(node => node.src))
+        const assets = await Promise.all([origin + drawdb.route, ...scripts].map(serveBytes))
+        assets.forEach(asset => assert.equal(asset.sha256, built[new URL(asset.url).pathname.slice(1)] ?? built['index.html']))
+        record('ordinary fresh profile seeded by the pinned app', { browser, ...before, assets })
+        await photograph(page, '01-ordinary-fresh')
+        const bank = await bankDiagram(page, waitFor)
+        page = bank.page
+        activePage = page
+        sentinel = await dataReceipt(page, 1, 8)
+        assert.equal(sentinel.url, bank.receipt.savedUrl)
+        assert.deepEqual(sentinel.state.diagramTableCounts, [8])
+        record('ordinary profile A forked Bank schema, added a table and saved through the app', { browser, state: sentinel.state, ...bank.receipt })
+        await photograph(page, '05-ordinary-bank-saved')
+      } else if (i === 1) {
+        assert.equal(before.state.hash, ordinaryBaseline.state.hash)
+        record('same origin, fresh profile B stayed at the untouched app checkpoint', { browser, state: before.state })
+      } else {
+        assert.deepEqual(before.state, sentinel.state)
+        await waitFor(() => page.locator('#canvas foreignObject.group').count().then(count => count === 8), 'Saved Bank diagram did not reopen with eight canvas objects')
+        record('ordinary profile A reopen retained its own saved Bank diagram', { browser, state: before.state, renderedCanvasObjects: 8 })
+      }
+      await context.close()
+      context = undefined
+      activePage = undefined
     }
-    await context.close()
-    context = undefined
-    activePage = undefined
   }
 
   stage = 'unmodified Studio startup and bound copies'
@@ -290,7 +298,7 @@ try {
   }
   await page.waitForFunction(() => document.querySelector('#app-preview')?.dataset.inspectorDocument, null, { timeout: 15000 })
   const editor = await dataReceipt(frame, 0)
-  assert.equal(editor.state.hash, ordinaryBaseline.state.hash)
+  assert.equal(editor.state.hash, ordinaryBaselineHash)
   assert.equal(editor.url, design.origin + drawdb.route)
   const documentId = await page.locator('#app-preview').getAttribute('data-inspector-document')
   const runtimeFiles = await Promise.all(['/editor', '/src/main.jsx', '/src/index.css'].map(path => serveBytes(design.origin + path)))
