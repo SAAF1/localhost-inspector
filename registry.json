@@ -11,13 +11,13 @@
   "deadline": "2026-12-01T03:43:00Z",
   "feature_cutoff": "2026-12-01T01:43:00Z",
   "status": "running",
-  "latest_checkpoint": "2026-11-30T16:49:31.272174+00:00",
+  "latest_checkpoint": "2026-11-30T16:58:24.738234+00:00",
   "caps_minutes": {
     "aggregate": 1440,
     "elapsed": 720,
     "qa": 360
   },
-  "charged_estimate_minutes": 380,
+  "charged_estimate_minutes": 429,
   "reservations": {
     "W0": 0,
     "W1": 40,
@@ -29,56 +29,58 @@
     "flex": 30
   },
   "active_jobs": [
-    "W5 existing T1 and source-generated T2",
-    "W5 separate untouched confirmation hosted",
-    "W4 source-preference transfer",
-    "W2 reconnect UI",
-    "W6 public T1 revalidation and Undo (staged)",
-    "W6 toolbar interaction and master assembly"
+    "W5 original independent T1/T2",
+    "W5 untouched independent public verification",
+    "W4 actual refreshed Keep and class-switch readiness",
+    "W6 public T1 cleanup/evidence",
+    "W6 GUI recovery companion",
+    "W2 legacy UI verification",
+    "master assembly and review"
   ],
   "record": "runs/20261130-i01/run.json",
   "ci": [
     {
-      "run": 46462186643,
-      "stage": "rc6 hosted",
-      "status": "passed"
+      "run": 46466717940,
+      "stage": "RC9 required repo checks",
+      "result": "79/79 Node, 205/206 Chromium; legacy reconnect action pointer interception, local build passed"
     },
     {
-      "run": 46463349079,
-      "stage": "rc7 hosted",
-      "status": "running"
+      "run": 46466921907,
+      "stage": "RC9 public T1 primary/Undo/legacy/fault",
+      "status": "first three confirmed on hosted job, collecting final receipts"
     },
     {
-      "run": 46461531494,
-      "stage": "public T2 core through R",
-      "status": "passed"
+      "run": 46466871422,
+      "stage": "RC9 public T2 maintenance",
+      "status": "real Generate imported, Refresh and Keep in progress"
     },
     {
-      "run": 46462830873,
-      "stage": "public T1",
-      "status": "actual source/UUID verified, Q lost on replay"
+      "run": 46467303723,
+      "stage": "untouched public secondary",
+      "result": "native pointer, scope, independent peers, real third record, cold IDs and values verified; saved-row selected target still unverified"
     },
     {
-      "run": 46463934912,
-      "stage": "rc7 public T2 real refresh",
-      "status": "running"
+      "run": 46467518029,
+      "stage": "corrected legacy UI",
+      "status": "passed scoped pointer/keyboard and ID-preserving Undo"
     }
   ],
   "control": "df05c9d1334c742110bfb90794e38dcaf1369a0b",
-  "candidate": "e5d80525fffa041ecdca2cab4dbe1e42f855741c",
-  "candidate_tree": "87ad1790d78bd8798e24804646773bfe2c036360",
+  "candidate": "8b7ccc9f99e7dcd2959f610ca71c347576bd6638",
+  "candidate_tree": "6ef8748beede5ded83433efddad66ee3b6c7e6e6",
   "candidate_ref": "experiment/inspector-integration/20261130-i01/review",
   "browser_lease": "W5 local; project-only hosted runner per public trial",
-  "next_gate": "Original Q and V2 after controlling incoming Git update; same semantic set through physical refresh and ordinary R; independent clean confirmation.",
+  "next_gate": "Read final public T1 receipt; public T2 physical successor choice, merged R and Q; independent same-ready-set class-switch normal Keep and original review; native post-apply recovery.",
   "pending_integrations": [
-    "Named radius actual-theme verification",
-    "Explicit saved occurrence reconnect and narrowly authenticated transient metadata",
-    "Requester-only preferred option across refresh",
-    "Focused toolbar native-pointer repair"
+    "One native reconnect pointer style fix",
+    "Actual source-variation render generation unaffected by selection-only class edits"
   ],
   "report": "runs/20261130-i01/review.md",
   "second_qa_commitment": {
     "time": "2026-11-30T16:30:57.798696Z",
     "sha256": "2f201c1582b3550d0296135f82757091ea75dfd702c6621ea8fdc34b0de66823"
-  }
+  },
+  "upper_bound_charged_minutes": 532,
+  "extension_directory_digest": "f23ff8e9d44f2d22632f33c10b696f53c05dcbbc83677ccf52e98849be8526d3",
+  "digest_method": "SHA-256 of compact JSON of sorted [relative path, file SHA-256] pairs, 59 files"
 }
