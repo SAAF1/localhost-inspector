@@ -94,7 +94,7 @@
     function markSelected(id) {
       selectedId = id
       list.querySelector('[data-selected]')?.removeAttribute('data-selected')
-      list.querySelector('.li-pending-open[data-edit-id="' + CSS.escape(id) + '"]')
+      if (id) list.querySelector('.li-pending-open[data-edit-id="' + CSS.escape(id) + '"]')
         ?.parentElement.setAttribute('data-selected', '')
     }
 

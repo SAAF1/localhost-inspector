@@ -237,6 +237,38 @@ test('normal saved-row return waits for the original app record to mount', async
   } finally { await h.close() }
 })
 
+test('a pending row stays unselected while its saved record is still mounting', async () => {
+  const h = await createHarness({ pendingEdits: true })
+  try {
+    await h.app.evaluate(() => { location.hash = '/records/gated' })
+    await h.page.waitForURL('**/#/records/gated')
+    await h.app.evaluate(() => window.phaseAInspectorReady)
+    await h.open()
+    await h.select()
+    await h.enter('Corner radius', 14)
+    await h.settled()
+    const [saved] = await h.journal()
+    await h.app.evaluate(() => {
+      const node = document.querySelector('#target')
+      node.remove()
+      window.mountOriginalRecord = () => document.body.prepend(node)
+      location.hash = ''
+    })
+    await h.page.waitForURL(url => !url.hash)
+    await h.app.evaluate(() => window.phaseAInspectorReady)
+    await h.showEdits()
+    await h.host.getByRole('button', { name: /Corner radius.*14px/ }).click()
+    await h.page.waitForURL('**/#/records/gated')
+    await h.host.locator('#status').getByText('Waiting for the original page to show the saved element.').waitFor()
+    const selectedRow = h.host.locator('#pending-list [data-selected]')
+    assert.equal(await selectedRow.count(), 0)
+    await h.app.evaluate(() => window.mountOriginalRecord())
+    await selectedRow.waitFor()
+    assert.equal(await h.css('border-radius'), '14px')
+    assert.equal((await h.journal())[0].id, saved.id)
+  } finally { await h.close() }
+})
+
 test('Undo refreshes the Design radius when the app transition settles', async () => {
   const h = await createHarness({ pendingEdits: true, appStyles: '#target { border-radius: 8px; transition: border-radius 300ms linear }' })
   try {
