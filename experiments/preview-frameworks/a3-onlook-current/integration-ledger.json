@@ -1,0 +1,16 @@
+{
+  "upstream_product_unchanged": ["Onlook source app", "first-run onboarding", "provider installation and authentication", "project and frame lifecycle"],
+  "upstream_adaptations": [],
+  "inspector_product_changes": [],
+  "retained_b1": "Common frozen reference tree remains the branch parent. No B1 code loads in native Onlook.",
+  "experiment_glue": [
+    { "path": "run-onboarding.sh", "owner": "A3 experiment", "purpose": "Pinned native launch, isolated display and disposable user state, native log and process receipts" },
+    { "path": "onboarding-probe.mjs", "owner": "A3 experiment", "purpose": "Read-only native renderer observation, actual pointer/keyboard input over CDP, browser close request" }
+  ],
+  "subject_source_changes": [],
+  "subject_preparation": ["Separate checkout of the public pin", "Ordinary npm locked install", "Ordinary Vite HTTP probe and production build"],
+  "manual_process_environment": ["Debian Xvfb extracted from its distribution package", "npm-bundled node-gyp added to PATH", "Cookie-authenticated TCP Xvfb because the runner denies Unix socket creation", "Disposable state, worktree, profile and user-home roots", "Build telemetry disabled"],
+  "observer_does_not_seed": ["Onboarding completion", "Provider state", "Agent transcript", "Project registration", "Canvas frames"],
+  "source_agent_calls": 0,
+  "independent_evaluation": false
+}

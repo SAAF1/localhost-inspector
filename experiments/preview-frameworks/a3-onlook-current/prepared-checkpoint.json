@@ -1,0 +1,13 @@
+{
+  "checkpoint_id": "20261130-r01-A3-public-fresh-onboarding",
+  "qualification": "Public onboarding checkpoint. No native app import was reached.",
+  "engine": "Use pins.json and compile the unmodified native Onlook lockfile with Bun 1.4.2.",
+  "public_source": "Clone the Tasker repository to a separate empty checkout, checkout the detached pin in pins.json, and run npm ci from tasker-web.",
+  "profile_restore": "Invoke run-onboarding.sh on a fresh process. It uses mktemp and creates empty native state, workspaces, Chromium user-data, Codex home and home directories. No key or account seed is inherited.",
+  "actual_app_data": null,
+  "actual_native_worktree": null,
+  "actual_native_app_server": null,
+  "isolation": "Serialized cold profile reset per attempt. Verify both process groups exit, observer/display listeners close and temporary state is removed before the next run.",
+  "restore_command": "bash run-onboarding.sh /absolute/onlook/checkout /absolute/path/to/Xvfb",
+  "expected_result_on_this_cloud": "Real native setup failure twice for Codex, Claude sign-in required, Continue disabled, Import and Skip hidden, zero native workspaces."
+}

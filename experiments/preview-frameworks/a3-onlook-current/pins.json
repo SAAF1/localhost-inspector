@@ -1,0 +1,47 @@
+{
+  "run": "20261130-r01",
+  "arm": "A3",
+  "branch": "experiment/preview-frameworks-20261130-r01/a3-onlook-current",
+  "public_freeze_utc": "2026-11-30T11:28:07Z",
+  "inspector": {
+    "p0": "50bdabc519d12b46a4456e9b30f671c5a917fdf0",
+    "h0": "62327695ee1df80bc7050b3bd8ab1a1c66dafacf",
+    "b0": "62327695ee1df80bc7050b3bd8ab1a1c66dafacf",
+    "b1": "24cd8ffa3434f2733db1629f1fa6ac0d8ea9770c",
+    "b1_tree": "e3420f33900e30a0e5c62baed3e2159c4f4ca0f8",
+    "used_at_runtime": false
+  },
+  "native": {
+    "repository": "https://github.com/onlook-dev/onlook",
+    "head": "ba2f37b280f467f335e8157639392e72ee4ed8a7",
+    "clean_effective_tree": "704c000481c588662785a83b233e7027fb259b30",
+    "build": "STUDIO_CLOUD_BUILD=0 STUDIO_TELEMETRY=0 bun run build",
+    "bun": "1.4.2",
+    "bun_lock_sha256": "b2c019faf67e1a884fe569e9161775b34eab3ffcc73baf9e7841aa019fc2b17f",
+    "electron": "43.8.1",
+    "electron_executable_sha256": "34c11d2cbb5bf342cc701a10d205b2b34db37adf1d5d68c73174aeccf69fa7cd",
+    "chromium": "150.0.7871.250",
+    "main_sha256": "fdfd1cf51b7b9e42e3abcf462db94425924e2340360da210da5a434be6dfc390",
+    "renderer_entry_sha256": "0843228f3b30826ef173e834cf11521c27d089ac1b59836137c4da346116caee",
+    "preload_sha256": "461234972cac2bce610e85c429786ae3902bb8f297dadad13eaa93828b17ca79",
+    "codex_pin": "0.171.0",
+    "claude_agent_sdk": "0.3.329",
+    "claude_binary": "2.1.329",
+    "upstream_source_build": "https://github.com/onlook-dev/onlook/actions/runs/46080809589"
+  },
+  "subject": {
+    "role": "public_calibration_only",
+    "repository": "https://github.com/Dalvelac/Tasker.git",
+    "head": "bd697c0cc8e6091868400219076d6ff317c9ae40",
+    "clean_effective_tree": "70a728aaecd2f4c57e9bbf9f218441a588317bfe",
+    "app_path": "tasker-web",
+    "package_lock_sha256": "4c0851ead9143190cca0d5f8edca0baf6299107d870dd5c085c2f2e5c90b3ae2",
+    "native_project_path": null,
+    "native_served_root": null
+  },
+  "local_runner": { "platform": "Debian 13 linux x64", "node": "24.22.3", "xvfb": "21.1.16", "display": "1280x800x24" },
+  "first_attempt": "evidence/onboarding-attempt-1.log",
+  "cold_repeat": "evidence/onboarding-cold-repeat.log",
+  "case_oracle": null,
+  "case_oracle_reason": "Public P2 onboarding gate only. No independent subject, demand task or oracle was disclosed."
+}

@@ -1,0 +1,8 @@
+$ GIT_CONFIG_GLOBAL=/dev/null bun scripts/test-unit.ts --jobs "2" codex/machine.test.ts codex/paths.test.ts agent-setup/ConnectStep.test.tsx
+
+cost per file, slowest first (SLOW: 1s or more, which a second agent agrees to):
+  1.08s SLOW apps/studio/src/renderer/src/agent-setup/ConnectStep.test.tsx
+  0.05s      apps/studio/src/main/codex/machine.test.ts
+  0.02s      apps/studio/src/main/codex/paths.test.ts
+
+16 pass, 0 fail across 3 files in 1.1s (2 jobs)

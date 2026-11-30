@@ -1,0 +1,27 @@
+{
+  "run": "20261130-r01",
+  "arm": "A3",
+  "phase": "P2_public_setup",
+  "admitted_at_utc": "2026-11-30T11:19:29Z",
+  "run_allowance_minutes": 23,
+  "worker_model_request": "gpt-6.2-sol high",
+  "provider_model": null,
+  "provider_effort": null,
+  "provider_turns": 0,
+  "credentials": "Neither provider received credentials. The native process inherited only the launcher's explicit environment and empty per-trial home directories.",
+  "start_command": "bash run-onboarding.sh /absolute/onlook/checkout /absolute/path/to/Xvfb",
+  "native_copy": {
+    "input": "Public Tasker detached bd697c0cc8e6091868400219076d6ff317c9ae40, Git remote retained",
+    "import_chooser_seen": false,
+    "worktree": null,
+    "server_root": null,
+    "live_frame": null
+  },
+  "native_storage": {
+    "requested": ["<fresh temp>/state", "<fresh temp>/workspaces", "<fresh temp>/user-data", "<fresh temp>/home", "<fresh temp>/codex-home"],
+    "observed": "A native first-run screen and an empty passed workspace root on both boots. Exact ephemeral root names were discarded. Cleanup verified the actual mktemp directories no longer existed.",
+    "independence": "Serialized cold resets. No project or persistent subject data created. A two-frame state-isolation sentinel was not reached."
+  },
+  "ordinary_preparation": "npm ci --no-audit --no-fund, npm run dev -- --host 127.0.0.1 --port <ephemeral> --strictPort, npm run build, all in the disposable original tasker-web checkout",
+  "runtime_result": "normal_open_observed; provider_and_import_admission_blocked; no_source_or_frame_outcome"
+}

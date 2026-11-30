@@ -1,0 +1,12 @@
+{
+  "started_at_utc": "2026-11-30T11:22:46Z",
+  "application": "Public Tasker, tasker-web",
+  "commit": "bd697c0cc8e6091868400219076d6ff317c9ae40",
+  "tree": "70a728aaecd2f4c57e9bbf9f218441a588317bfe",
+  "source_state_before_and_after": "clean tracked tree",
+  "local_endpoint": "http://127.0.0.1:34839/",
+  "observation": "Curl observed HTTP 200 and the served index referenced src/main.tsx.",
+  "endpoint_scope": "Prepared original checkout outside Onlook. Browser interactions, database state and Onlook-hosted rendering untested.",
+  "cleanup_initial": "Group probe was still positive immediately after the termination sequence.",
+  "cleanup_followup": "At 11:23:26 UTC port 34839 was no longer listening and no Vite process remained."
+}

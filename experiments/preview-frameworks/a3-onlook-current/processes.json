@@ -1,0 +1,44 @@
+{
+  "owner": "A3",
+  "process_id_scope": "IDs are local to each tool invocation's process namespace. Commands and both ports identify each run.",
+  "processes": [
+    {
+      "attempt": "tasker_ordinary_health",
+      "cwd": "public_tasker_checkout/tasker-web",
+      "command": "setsid npm run dev -- --host 127.0.0.1 --port 34839 --strictPort",
+      "pid_and_group": 13,
+      "port": 34839,
+      "started_at": "2026-11-30T11:22:46Z",
+      "stop": "TERM the owned group, wait for npm, then KILL the same group if present",
+      "first_cleanup_observation": "Immediate process-group existence check was still true after termination. The HTTP probe returned 200.",
+      "verified_closed": "Subsequent independent listener and process scan at 11:23:26 UTC found no port 34839 and no Vite process."
+    },
+    {
+      "attempt": "first_native",
+      "cwd": "pinned_Onlook_checkout/apps/studio",
+      "command": "run-onboarding.sh launches authenticated Xvfb and Electron with an isolated profile",
+      "xvfb_group": 54,
+      "x11_tcp_port": 39405,
+      "electron_group": 69,
+      "observer_port": 34441,
+      "started_at": "2026-11-30T11:22:47Z",
+      "ended_at": "2026-11-30T11:22:52Z",
+      "stop": "The launch script's EXIT trap stops owned group 69, then group 54. A live manual run stops with Ctrl+C in the launcher terminal.",
+      "cleanup": "Electron reported SIGTRAP during group termination. Both groups absent, profile root removed, ports closed by follow-up scan."
+    },
+    {
+      "attempt": "cold_native_repeat",
+      "cwd": "pinned_Onlook_checkout/apps/studio",
+      "command": "run-onboarding.sh launches authenticated Xvfb and Electron with an isolated profile",
+      "xvfb_group": 54,
+      "x11_tcp_port": 36415,
+      "electron_group": 69,
+      "observer_port": 33399,
+      "started_at": "2026-11-30T11:23:59Z",
+      "ended_at": "2026-11-30T11:24:04Z",
+      "stop": "Observer sends Browser.close. The launch trap ends any surviving owned Electron group, then Xvfb, and removes disposable state.",
+      "cleanup": "Electron exited 0 before signal cleanup after the close request. The CDP connection closed before its reply. Both groups absent, profile root removed and ports closed."
+    }
+  ],
+  "retained_preview": null
+}
