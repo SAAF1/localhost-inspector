@@ -1,0 +1,47 @@
+name: Public Tasker history replay
+on:
+  push:
+    branches: [experiment/preview-frameworks-20261130-r01/history-replay]
+    paths: ['tests/pilots/history-replay/**', '.github/workflows/public-history-replay.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  replay:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 62327695ee1df80bc7050b3bd8ab1a1c66dafacf
+          path: inspector-h0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build the installed H0 extension
+        working-directory: inspector-h0
+        run: |
+          test "$(git rev-parse HEAD)" = 62327695ee1df80bc7050b3bd8ab1a1c66dafacf
+          command -v lsof || (sudo apt-get update && sudo apt-get install -y lsof)
+          npm ci
+          npx playwright install --with-deps chromium
+          npm run build
+      - name: Replay the historical public cases in disposable Studio copies
+        env:
+          INSPECTOR_CHECKOUT: ${{ github.workspace }}/inspector-h0
+          PILOT_WORK_DIR: ${{ runner.temp }}/historical-tasker
+          PILOT_EVIDENCE_DIR: ${{ runner.temp }}/historical-evidence
+        run: bash tests/pilots/history-replay/tasker.sh
+      - name: Publish evidence from the public fixture
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: public-tasker-h0-replay
+          path: ${{ runner.temp }}/historical-evidence
+          if-no-files-found: warn
+          retention-days: 7
