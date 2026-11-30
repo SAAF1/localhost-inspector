@@ -7,38 +7,25 @@
       "run_id": "20261130-r01",
       "protocol_version": "1.1",
       "protocol_manifest_sha256": "fc2872522239d1fdd1167fff4275fe8880865f64420c6aebe422106f989b01d4",
-      "status": "running",
+      "status": "completed",
       "owner_id": "work-master-20261130-1048",
       "owner_claim_id": "b9a53e7c-1c98-44eb-a5ae-55d9c1097deb",
       "claim_parent_commit": null,
       "claimed_at": "2026-11-30T10:49:14Z",
-      "last_checkpoint_at": "2026-11-30T13:01:11.357Z",
-      "owner_released_at": null,
-      "release_reason": null,
+      "last_checkpoint_at": "2026-11-30T13:14:40.424Z",
+      "owner_released_at": "2026-11-30T13:14:40.424Z",
+      "release_reason": "Campaign closed after all six independent screens, four supplementary checks, one earned second-app qualification, real developer updates and service cleanup. Incomplete terminal readings preserved.",
       "campaign_started_at": "2026-11-30T10:46:00Z",
       "elapsed_deadline": "2026-11-30T22:46:00Z",
-      "latest_checkpoint_url": "https://drive.google.com/file/d/1sorVwxbspyLAAZQIptWp2iYw1r-bl_Ep/view",
+      "latest_checkpoint_url": "https://github.com/SAAF1/localhost-inspector/blob/experiment/preview-frameworks-registry/reports/20261130-r01/final.md",
       "candidate_manifest_url": "https://drive.google.com/file/d/1NF5tRoPvwDS2aJHOnq9rmGswAYankY-W/view",
-      "aggregate_minutes_spent": 849,
-      "qa_minutes_spent": 323,
-      "outstanding_assignment_reservations": [
-        {
-          "owner": "p4_native_maintenance",
-          "pool": "QA",
-          "allocated_minutes": 50,
-          "minutes": 21,
-          "status": "assigned",
-          "routing": "gpt-6.2-sol/high",
-          "stop": "first accountable witness then bounded verification; 15-min first maintenance outcome"
-        }
-      ],
-      "live_worker_or_job_ids": [
-        "work-master",
-        "p4_native_maintenance"
-      ],
-      "process_ledger_url": "https://drive.google.com/file/d/1phgzqpGWRp9eF2SsAzr2HmcSo4pOiN55/view",
-      "closed_reason": null,
-      "final_report_url": null,
+      "aggregate_minutes_spent": 870,
+      "qa_minutes_spent": 331,
+      "outstanding_assignment_reservations": [],
+      "live_worker_or_job_ids": [],
+      "process_ledger_url": "https://github.com/SAAF1/localhost-inspector/blob/experiment/preview-frameworks-registry/reports/20261130-r01/evidence.md",
+      "closed_reason": "Completed scoped experiment with measured negative/blocked stages. No full arbitrary-app solution qualified; Puck native path qualified with serious adapter limitations. Two post-migration live confirmations unverified after executor loss.",
+      "final_report_url": "https://github.com/SAAF1/localhost-inspector/blob/experiment/preview-frameworks-registry/reports/20261130-r01/final.md",
       "baseline_receipt_url": "https://drive.google.com/file/d/1eqCc3cM8Qha_-hPHf70UE5IBUIHADUHc/view",
       "checkpoints": [
         "https://docs.google.com/document/d/1Mfv7opPMjDD6VTnFQ1FFYLn00rdxAUho/edit?usp=drivesdk&ouid=101423320139262818481&rtpof=true&sd=true",
@@ -85,7 +72,10 @@
         "https://drive.google.com/file/d/17e5__ZNz1t_Ab75stwTlpyEqZlEQPlwk/view",
         "https://drive.google.com/file/d/1oSx_el6ByM2z6EdZS89qCQOlieiwsrZL/view",
         "https://drive.google.com/file/d/1EoESEk5_rGGg9RoUfmXNQudKxWmM6eNx/view",
-        "https://drive.google.com/file/d/1eE_bBgMYcAVTVDiacYbwgNrJgQmklj12/view"
+        "https://drive.google.com/file/d/1eE_bBgMYcAVTVDiacYbwgNrJgQmklj12/view",
+        "https://github.com/SAAF1/localhost-inspector/blob/experiment/preview-frameworks-registry/reports/20261130-r01/maintenance.md",
+        "https://github.com/SAAF1/localhost-inspector/blob/experiment/preview-frameworks-registry/reports/20261130-r01/evidence.md",
+        "https://github.com/SAAF1/localhost-inspector/blob/experiment/preview-frameworks-registry/reports/20261130-r01/final.md"
       ],
       "completed_ci": [
         {
@@ -99,9 +89,9 @@
         "https://github.com/SAAF1/localhost-inspector/actions/runs/46406978080"
       ],
       "accounting": {
-        "at": "2026-11-30T13:01:11.357Z",
+        "at": "2026-11-30T13:14:40.042Z",
         "method": "Conservative wall-clock assignment bounds charge tool waits once. Provider billing unavailable. Role worker time is within its allocation. The closeout retains the higher previous charge when a worker's narrower reported wall interval excludes initial reservation. Lead began independent B1 witnessed scoring after frozen separate preparation.",
-        "lead_minutes": 136,
+        "lead_minutes": 149,
         "closed": {
           "QA-reservations": 22,
           "common-regressions": 21,
@@ -140,11 +130,10 @@
           "p4_b1_control": 26,
           "p4_native_prep": 30,
           "p4_native_qa": 29,
-          "p4_adoption_check": 19
+          "p4_adoption_check": 19,
+          "p4_native_maintenance": 37
         },
-        "active_charged_minutes": {
-          "p4_native_maintenance": 29
-        },
+        "active_charged_minutes": {},
         "start_bounds_utc": {
           "pilot-observer": "10:52:02",
           "control-preparation": "11:03:10",
@@ -354,6 +343,10 @@
         {
           "owner": "p4_adoption_check",
           "charged_minutes": 19
+        },
+        {
+          "owner": "p4_native_maintenance",
+          "charged_minutes": 37
         }
       ],
       "b1_sha": "24cd8ffa3434f2733db1629f1fa6ac0d8ea9770c",
@@ -398,7 +391,7 @@
       "preparation_control_url": "https://drive.google.com/file/d/1Nk5tFqAZHR5SMpTjPM0un4qpYPeWmJjf/view",
       "installed_observer_url": "https://drive.google.com/file/d/1Tu0N147bwZJXd3q2VshOFLYgS023Zvto/view",
       "u1_screen": {
-        "B1": "Closed, 8 stage rows. D01 only one of six in preview; clean source all six. D08 separated stores but lost live projection on return; full U1 report linked.",
+        "B1": "Eight closed stage rows; single-card preview despite correct source. Other demand and lifecycle gaps recorded.",
         "status": "All B1 + six directions investigated, each eight original demand rows, native contracts separate. A3 blocked at onboarding; partial/failed stages preserved. Sole P4 A4-native underway."
       },
       "a2_public_url": "https://drive.google.com/file/d/1Vo2P2nyzJiwWocxX8LkeE2orB6R13Jjw/view",
@@ -431,10 +424,12 @@
         "A4": {
           "engine": "4651a3421ed9a435e2fde32fa18bc061ff5e9749",
           "public": "https://github.com/SAAF1/localhost-inspector/actions/runs/46409832209",
-          "phase": "frozen U1 preparation, independent native U1 QA",
+          "phase": "Final: repaired native region passed U1 + U2 native contracts, 0/8 original ordinary-source on both. Safe refusal after unrelated source update, manual alias migration, app-state side effect.",
           "report": "https://drive.google.com/file/d/1IXKZQ7OJS6gMsULYx-7qUI8YGuUIchFv/view",
           "prep": "https://drive.google.com/file/d/1-1K13xvq6zHMJv9kQfYQr75e1uFHaADI/view",
-          "independent": "https://drive.google.com/file/d/1ViEhL8zYZ1SYJKsdc4DyCf17eKTSnlb7/view"
+          "independent": "https://drive.google.com/file/d/1ViEhL8zYZ1SYJKsdc4DyCf17eKTSnlb7/view",
+          "repaired_engine": "c97b04a6bf1e918f4a0353081eb98311d436188e",
+          "u2_native": "https://drive.google.com/file/d/1EoESEk5_rGGg9RoUfmXNQudKxWmM6eNx/view"
         },
         "A5": {
           "public": "https://github.com/SAAF1/localhost-inspector/actions/runs/46408855294",
@@ -442,7 +437,8 @@
           "engine": "4248e76e7e77257257555045ea9f89501d4b3b15",
           "report": "https://drive.google.com/file/d/1a0bC_F4YuJk1d0fGPPCCUVMKMpN4A2eY/view",
           "prep": "https://drive.google.com/file/d/1oqC-ftD-S7g7gOizN0brxh8oAy-hFXMV/view",
-          "independent": "https://drive.google.com/file/d/1Nhnwgh3x3H1GbH00I5FLSkhuZHfbCVaZ/view"
+          "independent": "https://drive.google.com/file/d/1Nhnwgh3x3H1GbH00I5FLSkhuZHfbCVaZ/view",
+          "secondary": "https://drive.google.com/file/d/1PiwK_7Qi-Y-ET0jEPGZoOwfdh-04gvdt/view"
         },
         "A6": {
           "public": "https://github.com/SAAF1/localhost-inspector/actions/runs/46409080726",
@@ -480,11 +476,7 @@
         }
       ],
       "exposure_update": "B1/A3 evaluator saw mixed U1/U2 reservation excerpt; excluded from clean U2 evaluation. A1/A6 new prospective supplemental witness locked before their U1 outputs; not part of originally reserved common denominator or original U1-M.",
-      "pending_source_worker_budget": {
-        "A5_U1_generate": 5,
-        "A5_U1_keep": 5,
-        "source": "protected QA; before dispatch confirm active slots and total bound. Separate 30-second notice."
-      },
+      "pending_source_worker_budget": 0,
       "A2_QA_url": "https://drive.google.com/file/d/1wilwIhoxNbST0F4mC3X-T41b__QVkwPd/view",
       "A3_QA_url": "https://drive.google.com/file/d/1DUZI9lLZxgOLo-U5joOLCCV21_U75eWu/view",
       "A4_QA_url": "https://drive.google.com/file/d/1ViEhL8zYZ1SYJKsdc4DyCf17eKTSnlb7/view",
@@ -497,7 +489,7 @@
       "stage_appendix_url": "https://drive.google.com/file/d/17dmavZAD8QepDxHxnEGo-sSzQ0OvLn7P/view",
       "promotion_decision_url": "https://drive.google.com/file/d/1mUBji31k_ThlHcIYyWOabA-P54mvnr3s/view",
       "p4": {
-        "status": "A4 native declared-region only; enrolled before hidden U2 outcome",
+        "status": "Closed; native N-D05 functional lifecycle pass; 0/8 original existing-source tasks on U2. No complete paired M1–MC comparison. Actual native M1 and alias recovery observed; no pre-update Undo on new basis.",
         "engine": "c97b04a6bf1e918f4a0353081eb98311d436188e",
         "public_layout_separate": "https://drive.google.com/file/d/14gIJ_jmLrFCar82dODl8M2wpvHCpOBjF/view",
         "u1_integrity_run": 46417809361,
@@ -515,11 +507,17 @@
         "native_independent_final_artifact": 15380072457,
         "production_adoption_patch_sha256": "226a5fc315e626deb0a906e9256459138593f683b3d78ac24797104aa6b80b46",
         "native_confirmation": "N-D05 functional/lifecycle and independently registered graph protection pass on JSON Crack; original 0/8 existing source demands, visible edge-fill fidelity defect. Artifact 15380072457, exact 1280x900 physically verified.",
-        "ordinary_adopted_route": "Exact patch applied, ordinary Next built, graph/tree rendered on /native-graph. One independently matched persisted user preference overwritten; ordinary JSON data retained. No deploy. 46423417349"
+        "ordinary_adopted_route": "Exact patch applied, ordinary Next built, graph/tree rendered on /native-graph. One independently matched persisted user preference overwritten; ordinary JSON data retained. No deploy. 46423417349",
+        "maintenance": {
+          "run": 46423900380,
+          "artifact": 15380511301,
+          "archive_sha256": "543b6a6827c55d53301e7aa1a37fa3c8c53ad52d06673bc88b34d9fb4d310340",
+          "status": "Original six gated; dirty M1 normal refusal and BOTH unchanged old stores refused on clean incoming. Manual alias migration recovered actual primary LEFT; Undo disabled; migrated alternative/companion terminal UI check incomplete."
+        }
       },
       "A4_public_layout_url": "https://drive.google.com/file/d/14gIJ_jmLrFCar82dODl8M2wpvHCpOBjF/view",
       "A4_independent_recovery_url": "https://drive.google.com/file/d/1JKvg-6-eZLA_DAPJ6oVq6qh-kExERGqb/view",
-      "current_notes": "U1 original Puck overwrite still negative. Independent previously reserved repair transfer on same DrawDB region qualified declared-region model for P4 only. A5 cold helper loses sets, clean source Keep proven.",
+      "current_notes": "Closed. The user’s existing Drive folder contains verified real Markdown records through native U2 and production adoption. Final records are on the authorized coordination branch. Final upload to Drive unavailable when Work executor went offline.",
       "P4_native_maintenance_private": "https://drive.google.com/file/d/1KM0rNPrQb0Yngd66bKTlHLoAD2iX4P12/view",
       "A1_A6_D08_and_matrix": "https://drive.google.com/file/d/1z3SUcJpr2-9S0BXQhEwEM_UhNzic1R6J/view",
       "portable_evidence_url": "https://drive.google.com/file/d/1wh7IO8qypPxl-RCbFcelOhwtx9x1WriT/view",
@@ -530,7 +528,110 @@
       "p4_control_matrix": "https://drive.google.com/file/d/17e5__ZNz1t_Ab75stwTlpyEqZlEQPlwk/view",
       "P4_preparation_url": "https://drive.google.com/file/d/1oSx_el6ByM2z6EdZS89qCQOlieiwsrZL/view",
       "P4_native_independent_url": "https://drive.google.com/file/d/1EoESEk5_rGGg9RoUfmXNQudKxWmM6eNx/view",
-      "P4_adopted_production_url": "https://drive.google.com/file/d/1eE_bBgMYcAVTVDiacYbwgNrJgQmklj12/view"
+      "P4_adopted_production_url": "https://drive.google.com/file/d/1eE_bBgMYcAVTVDiacYbwgNrJgQmklj12/view",
+      "P4_maintenance_url": "https://github.com/SAAF1/localhost-inspector/blob/experiment/preview-frameworks-registry/reports/20261130-r01/maintenance.md",
+      "cleanup": {
+        "github_status_inventory": [
+          [
+            "in_progress",
+            0,
+            [],
+            false
+          ],
+          [
+            "queued",
+            0,
+            [],
+            false
+          ],
+          [
+            "waiting",
+            0,
+            [],
+            false
+          ],
+          [
+            "requested",
+            0,
+            [],
+            false
+          ],
+          [
+            "pending",
+            0,
+            [],
+            false
+          ]
+        ],
+        "selected_hosted_final_jobs": [
+          [
+            46423900380,
+            [
+              [
+                "completed",
+                "success"
+              ]
+            ]
+          ],
+          [
+            46423417349,
+            [
+              [
+                "completed",
+                "success"
+              ]
+            ]
+          ],
+          [
+            46423417293,
+            [
+              [
+                "completed",
+                "success"
+              ]
+            ]
+          ],
+          [
+            46423519996,
+            [
+              [
+                "completed",
+                "success"
+              ]
+            ]
+          ],
+          [
+            46420520392,
+            [
+              [
+                "completed",
+                "success"
+              ]
+            ]
+          ],
+          [
+            46422542094,
+            [
+              [
+                "completed",
+                "success"
+              ]
+            ]
+          ],
+          [
+            46422121298,
+            [
+              [
+                "completed",
+                "success"
+              ]
+            ]
+          ]
+        ],
+        "last_maintenance_raw": "15380511301; 0 live owned processes at 13:04:51.366Z",
+        "local_note": "No local final sweep after workspace stopped. No preview held for review, earlier per-run sweeps in reports."
+      },
+      "main_final": "df05c9d1334c742110bfb90794e38dcaf1369a0b"
     }
   ]
 }
