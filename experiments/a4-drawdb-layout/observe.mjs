@@ -103,7 +103,7 @@ try {
   await editor.goto(origin);
   await table("products").waitFor();
   await thumbnail.locator("h2").click();
-  const zoom = editor.getByLabel("Thumbnail zoom", { exact: true });
+  const zoom = editor.getByRole("spinbutton", { name: "Thumbnail zoom", exact: true });
   await zoom.waitFor();
   const beforeZoom = await zoom.inputValue();
   assert.equal(Number(beforeZoom), 0.3);
@@ -122,7 +122,7 @@ try {
   const title = editor.getByRole("textbox", { name: "Table name override" });
   await title.fill("Public layout witness");
   await table("Public layout witness").waitFor();
-  await editor.getByText("Yes", { exact: true }).click();
+  await editor.getByText("Yes", { exact: true }).filter({ visible: true }).click();
   await editor.locator("header").getByText("Save", { exact: true }).filter({ visible: true }).click();
   await status(/^Saved revision 2$/);
   for (const [width, label] of [[1280, "Large"], [768, "Medium"], [360, "Small"]]) {
