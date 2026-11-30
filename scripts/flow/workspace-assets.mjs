@@ -20,6 +20,8 @@ const assets = new Map([
   ['workspace-editor.mjs', ['workspace-editor.mjs', 'text/javascript']],
   ['variant-sections.mjs', ['variant-sections.mjs', 'text/javascript']],
   ['edition-switcher.mjs', ['edition-switcher.mjs','text/javascript']],
+  ['gui-alternatives.mjs', ['gui-alternatives.mjs', 'text/javascript']],
+  ['gui-variation-protocol.mjs', ['gui-variation-protocol.mjs', 'text/javascript']],
   ['authored-compare.mjs', ['authored-compare.mjs', 'text/javascript']],
   ['workspace.mjs', ['workspace.mjs', 'text/javascript']],
   ...['tokens', 'styles', 'panel-styles', 'icons', 'tooltip', 'dom', 'menu', 'variables-panel',

@@ -30,6 +30,27 @@ body { margin: 0; }
   width: var(--workspace-icon-size); height: var(--workspace-icon-size); fill: none; stroke: currentColor;
   stroke-width: 1.125; stroke-linecap: round; stroke-linejoin: round;
 }
+.gui-alternatives button, .gui-alternatives select, .gui-alternatives textarea {
+  border: 1px solid var(--li-border); border-radius: 6px; color: inherit; background: var(--li-field); font: inherit;
+}
+body[data-expanded] .gui-alternatives { display: none; }
+.gui-alternatives button, .gui-alternatives select { min-height: 27px; padding: 2px 7px; }
+.gui-alternatives button:disabled { opacity: .55; cursor: default; }
+.gui-alternatives :is(button, select, textarea):focus-visible { outline: 2px solid var(--li-active); outline-offset: 1px; }
+#gui-alternatives-panel {
+  position: absolute; right: 0; top: calc(100% + 8px); width: min(360px, calc(100vw - 48px));
+  max-height: calc(100dvh - 90px); overflow: auto; box-sizing: border-box; padding: 12px;
+  border: 1px solid var(--li-border); border-radius: 12px; background: var(--li-surface); box-shadow: 0 4px 16px #0003;
+}
+#gui-alternatives-panel label, #gui-alternatives-panel output { display: block; margin-block: 6px; }
+#gui-alternatives-panel textarea { display: block; box-sizing: border-box; width: 100%; margin-block: 5px; padding: 6px; resize: vertical; }
+#gui-alternatives-panel p { margin: 6px 0; }
+#gui-switch { display: flex; gap: 4px; margin-bottom: 8px; }
+#gui-switch select { flex: 1; min-width: 0; }
+.gui-alternatives dialog {
+  max-width: 320px; padding: 14px; color: var(--li-text); background: var(--li-surface);
+  border: 1px solid var(--li-border); border-radius: 12px;
+}
 #workspace-toolbar > #frame-view-toggle svg { stroke-width: 1; }
 #workspace-toolbar .li-tooltip {
   position: fixed; z-index: 2; pointer-events: none; max-width: min(220px, calc(100vw - 16px));

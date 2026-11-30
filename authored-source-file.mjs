@@ -54,7 +54,11 @@ export async function source(root, file) {
 }
 
 export async function replaceSource(binding, patch, forward) {
-  const { path, stat, text } = await source(binding.source, patch.file)
+  return replaceSourceFile(binding.source, patch, forward, () => requireWritableCandidate(binding))
+}
+
+export async function replaceSourceFile(root, patch, forward, checkWritable) {
+  const { path, stat, text } = await source(root, patch.file)
   const beforeRevision = forward ? patch.beforeRevision : patch.afterRevision
   const afterRevision = forward ? patch.afterRevision : patch.beforeRevision
   if (revision(text) !== beforeRevision) throw conflict('The candidate source changed during this operation.')
@@ -64,8 +68,8 @@ export async function replaceSource(binding, patch, forward) {
   const temp = path + '.inspector-' + randomUUID() + '.tmp'
   await writeFile(temp, next, { flag: 'wx', mode: stat.mode & 0o777, flush: true })
   try {
-    await requireWritableCandidate(binding)
-    const current = await source(binding.source, patch.file)
+    await checkWritable()
+    const current = await source(root, patch.file)
     if (current.stat.ino !== stat.ino || current.stat.dev !== stat.dev || current.text !== text) {
       throw conflict('The candidate source changed during this operation.')
     }

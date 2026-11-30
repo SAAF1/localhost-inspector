@@ -17,6 +17,7 @@ import { canvasHelper } from './canvas-helper.mjs'
 import { variantCatalogs } from './variant-catalogs.mjs'
 import { canvasProject, linkedCanvas } from './canvas.mjs'
 import { readBuiltAsset, savedPreviewFrames, types } from './canvas-preview.mjs'
+import { createGuiVariationSource } from './gui-variation-source.mjs'
 
 const sourceMode = process.argv[2] === '--source'
 const [builtApp, port, mapDirectory, compareFlag, otherPort, ...extra] = process.argv.slice(sourceMode ? 3 : 2)
@@ -35,6 +36,8 @@ const mapRoot = mapDirectory ? resolve(mapDirectory) : await linkedCanvas(appRoo
 const durableCanvas = await canvasProject(mapRoot)
 const mergeSavedFrames = durableCanvas && savedPreviewFrames(mapRoot)
 const origin = 'http://127.0.0.1:' + port
+const guiAlternatives = sourceMode && mapRoot && !comparison && process.env.INSPECTOR_GUI_VARIATIONS === '1'
+  ? createGuiVariationSource(appRoot, mapRoot, origin) : null
 let editor
 if (durableCanvas && comparison?.role !== 'proposal') {
   if (process.env.INSPECTOR_CANVAS_HELPER_STATE) {
@@ -97,6 +100,7 @@ async function serve(request, response) {
     return
   }
   const path = decodeURIComponent(new URL(request.url, origin).pathname)
+  if (guiAlternatives && path === flowPath + 'gui-alternatives') return guiAlternatives(request, response)
   if (sourceMode && !path.startsWith(flowPath)) {
     response.writeHead(404).end()
     return
@@ -154,6 +158,7 @@ async function serve(request, response) {
         if (mergeSavedFrames && link?.role !== 'proposal') await mergeSavedFrames(map)
         if (editor) map.canvasId = createHash('sha256').update(mapRoot).digest('hex')
         map.origin = origin
+        if (guiAlternatives) map.sourceAlternatives = true
         map.comparison = link
         map.proposalEvents = comparison?.role !== 'proposal'
         if (link?.role === 'proposal') {

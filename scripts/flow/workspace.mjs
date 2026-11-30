@@ -22,6 +22,7 @@ window.LocalhostInspector.bindTooltips(document.querySelector('#workspace-toolba
 
 const map = document.querySelector('#map')
 let preview = document.querySelector('#app-preview')
+let guiAlternatives
 const viewport = document.querySelector('#viewport')
 const toggle = document.querySelector('#flow-toggle')
 const zoom = document.querySelector('#zoom')
@@ -1040,6 +1041,7 @@ function watchLiveFrame(frame) {
     const doc = frame.contentDocument
     if (frame !== preview || !doc || doc === connected) return
     connected = doc
+    guiAlternatives?.connect(doc)
     dock.removeAttribute('data-connecting-selection')
     doc.addEventListener('workspace-inspector-selection', event => {
       if (frame === preview && dock.hasAttribute('data-attachment-status')) {
@@ -1298,5 +1300,10 @@ window.addEventListener('hashchange', () => {
   if (link) void openContext(link, requestedVariant())
 })
 mountEditionSwitcher(document.querySelector('#workspace-toolbar'),data.designVersions,comparisonContext)
+if (data.sourceAlternatives === true) {
+  const { mountGuiAlternatives } = await import('./gui-alternatives.mjs')
+  guiAlternatives = mountGuiAlternatives(document.querySelector('#workspace-toolbar'), () => preview)
+  guiAlternatives.connect(preview.contentDocument)
+}
 document.body.setAttribute('data-workspace-ready', '')
 toggle.disabled = false
