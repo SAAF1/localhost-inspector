@@ -1,0 +1,69 @@
+{
+  "suite_id": "localhost-inspector-studio-integration",
+  "run_id": "20261130-i01",
+  "protocol": "1.0",
+  "owner": "cloud-master-af3861e9c039",
+  "claim_id": "a4b14fbf-c50f-4aec-a4a0-27b8b294336b",
+  "claim_parent": "df05c9d1334c742110bfb90794e38dcaf1369a0b",
+  "prior_registry": "absent",
+  "base": "df05c9d1334c742110bfb90794e38dcaf1369a0b",
+  "start": "2026-11-30T15:43:00Z",
+  "deadline": "2026-12-01T03:43:00Z",
+  "feature_cutoff": "2026-12-01T01:43:00Z",
+  "status": "claimed",
+  "latest_checkpoint": "2026-11-30T15:45:53.184761+00:00",
+  "caps_minutes": {
+    "aggregate": 1440,
+    "elapsed": 720,
+    "qa": 360
+  },
+  "charged_estimate_minutes": 3,
+  "reservations": {
+    "W0": 60,
+    "W1": 180,
+    "W5": 360
+  },
+  "active_jobs": [],
+  "record": "runs/20261130-i01/run.json",
+  "slots": 7,
+  "routing": {
+    "master": "requested GPT-6.2 Astra High; backend unverified",
+    "workers": "gpt-6.2-sol high requested explicitly; awaiting dispatch"
+  },
+  "protocol_hashes": {
+    "00-start-here.md": "bb3069597a636ae70012a9d1fe6d223806b075af29176e77a345088dd4d9476d",
+    "01-roadmap.md": "30b12379f3603788f25095eac2f731a3c7688816870d2d498898a3939a261fd4",
+    "02-outcomes-and-review.md": "e4ab7f1251e913b15b82e3fef85b9a9b4252b236e4f94ffa64652e37c0eaad84",
+    "03-architecture.md": "a59c621fe68555b800237027942f91271affcf1fe333f9d78590b40df2e32e34",
+    "04-worker-foundation.md": "7912e9b606e86f60de6e8452fa847b785217a45328d9830c4f9351932b0b37f2",
+    "05-worker-source-authority.md": "8ff6871901f98079d8d7787cdf0947ec1947980fa031a5ff491ae42758800984",
+    "06-worker-selection-recovery.md": "d67c18f84f3cd3e093e9ff5b2a8baead9a2a721d57f536de62917101a8a84d4e",
+    "07-worker-onlook.md": "6fd4f6f2fb68e61cfbd7a10429b9e1bcf541c8e99320df39b1ff5ec6d13a81ba",
+    "08-worker-gui.md": "8cd831eacba8e9d329e55d1ee3ef43e3867c7cd6ddc31e2e6254bf0a4cce335e",
+    "09-worker-independent-qa.md": "64164d296e80f82acc8da427e6048d5750e4ada91255a27ac06a3deba79266fb",
+    "10-worker-integration.md": "acf034c1eb12d4e8bdeae912b957bd040f9935e18f682024928cab67f6e44b87",
+    "11-worker-source-execution.md": "90724044abf6a6b37664917c530bacc632515eee3b139e483e3f44a2d70832ea",
+    "12-trials.md": "3697c565cc9e9d40dce4392aa1c1f9a766b6977da85d69fa6d3de3dadf58be9d",
+    "13-records-and-dispatch.md": "7c4c3282ae017033854489487314fb3b7815fd9b842e5b0ce8e6703d4333b153",
+    "14-optional-puck.md": "2c2e8a6a377d5bfdf085cab4107707a5a822590432ae3ad63bc6a3e4bd9d63f8",
+    "15-optional-native-onlook.md": "643f9e2f5d322b09ad0e397ce331f8e736d11e8f6e82b29014faafb26f3afa6a",
+    "16-deferred-css-and-frameworks.md": "41d76acd079fc174094e443bb0203cf1d1925e6ad5ef31fb01a107a098a9da33",
+    "17-master-orchestrator-prompt.md": "2e628a0cd4771399d9524361f68c6c24c33576d69fe488835e62269f54054bf6",
+    "18-sources.md": "cf4f73e763bd2fe1b554abb01d1b3efcd7a53cc6bc85c772f0b74c3f027c8b87",
+    "19-audit.md": "751e85e6d52b88992e1c13df81b7ec510d0b933299907428e6e5dab68bd1075f"
+  },
+  "tree": "70feee13fd67cbb8abe458a1a12c3b47d15cce56",
+  "browser_lease": "W0",
+  "predecessor": "20261130-r01 closed; no matching successor ref or open issue/PR discovered",
+  "lane_ceilings_minutes": {
+    "master": 180,
+    "W0": 60,
+    "W1": 180,
+    "W2": 120,
+    "W3": 150,
+    "W4": 150,
+    "W5": 360,
+    "W6": 120,
+    "flex": 120
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "suite_id": "localhost-inspector-studio-integration",
+  "run_id": "20261130-i01",
+  "protocol": "1.0",
+  "owner": "cloud-master-af3861e9c039",
+  "claim_id": "a4b14fbf-c50f-4aec-a4a0-27b8b294336b",
+  "claim_parent": "df05c9d1334c742110bfb90794e38dcaf1369a0b",
+  "prior_registry": "absent",
+  "base": "df05c9d1334c742110bfb90794e38dcaf1369a0b",
+  "start": "2026-11-30T15:43:00Z",
+  "deadline": "2026-12-01T03:43:00Z",
+  "feature_cutoff": "2026-12-01T01:43:00Z",
+  "status": "claimed",
+  "latest_checkpoint": "2026-11-30T15:45:53.184761+00:00",
+  "caps_minutes": {
+    "aggregate": 1440,
+    "elapsed": 720,
+    "qa": 360
+  },
+  "charged_estimate_minutes": 3,
+  "reservations": {
+    "W0": 60,
+    "W1": 180,
+    "W5": 360
+  },
+  "active_jobs": [],
+  "record": "runs/20261130-i01/run.json"
+}
