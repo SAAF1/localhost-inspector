@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "suite_id": "localhost-inspector-preview-frameworks",
+  "active_run_id": "20261130-r01",
+  "runs": [
+    {
+      "run_id": "20261130-r01",
+      "protocol_version": "1.1",
+      "protocol_manifest_sha256": "fc2872522239d1fdd1167fff4275fe8880865f64420c6aebe422106f989b01d4",
+      "status": "running",
+      "owner_id": "work-master-20261130-1048",
+      "owner_claim_id": "b9a53e7c-1c98-44eb-a5ae-55d9c1097deb",
+      "claim_parent_commit": null,
+      "claimed_at": "2026-11-30T10:49:14Z",
+      "last_checkpoint_at": null,
+      "owner_released_at": null,
+      "release_reason": null,
+      "campaign_started_at": "2026-11-30T10:46:00Z",
+      "elapsed_deadline": "2026-11-30T22:46:00Z",
+      "latest_checkpoint_url": null,
+      "candidate_manifest_url": null,
+      "aggregate_minutes_spent": 4,
+      "qa_minutes_spent": 0,
+      "outstanding_assignment_reservations": [],
+      "live_worker_or_job_ids": [],
+      "process_ledger_url": null,
+      "closed_reason": null,
+      "final_report_url": null
+    }
+  ]
+}
