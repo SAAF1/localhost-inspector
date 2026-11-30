@@ -127,7 +127,7 @@ async function saveIndependent() {
   const nativeId = await target.getAttribute('id')
   assert.ok(nativeId, 'The independent control must have its naturally authored runtime identity')
   await target.click({ modifiers: ['Meta'], position: { x: 3, y: 12 } })
-  await panel.click('#control-padding-toggle')
+  if (!(await panel.read('#control-padding-left'))?.point) await panel.click('#control-padding-toggle')
   await panel.set('#control-padding-left', 29)
   await until(async () => (await qValue(frame)) === '29px', 'Independent padding edit did not render')
   const operation = await until(async () => (await handoff()).operations.find(operation => operation.changes[0].property === 'padding-left'), 'Independent edit did not save')
