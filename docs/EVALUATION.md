@@ -64,7 +64,7 @@ Run the app with the Inspector detached or in a fresh uninstrumented browser vie
 
 For preview replay, a stable, unique `data-inspector-target` on the actual editable element can identify a rendered occurrence across remounts. The Inspector also checks compatible target and style evidence. Missing, duplicate, or stale evidence can leave the edit saved without replaying it. Track how often an ordinary session requires extra target annotations or reselection.
 
-For Semi UI tabs with the framework's stable tab ID and panel link, the Inspector omits only the tab bar's generated scroll UUID from its occurrence evidence. Authored context attributes still participate in the check. Older single edits whose saved evidence includes the former UUID stay pending until you Command-click the original tab, open **Edits**, choose **Reconnect saved edit**, and confirm the tab and property. A successful reconnect preserves the saved edit and its Undo history.
+For Semi UI tabs with the framework's stable tab ID and panel link, the Inspector omits only the tab bar's generated scroll UUID from its occurrence evidence. Authored context attributes still participate in the check. For an older single edit on a matching tab without other app record markers, Command-click the original tab, open **Edits**, choose **Reconnect saved edit**, and confirm the tab and property. A successful reconnect preserves the saved edit and its Undo history.
 
 ## Local data boundary
 

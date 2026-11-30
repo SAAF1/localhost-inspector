@@ -1,4 +1,4 @@
-name: W2 public occurrence recovery
+name: W2 reconnect UI at native zoom
 on: [push]
 jobs:
   check:
@@ -17,18 +17,20 @@ jobs:
       - name: Verify the exact product tree
         run: |
           git restore --source=HEAD^2 --staged .github/workflows/check.yml
-          test "$(git write-tree)" = 7ab5dca6970d9e2084c330c5a11999750a74f180
+          git rm --cached .github/w2-reconnect-visual.mjs
+          test "$(git write-tree)" = de23f452f12df0f605e6ed7fe9eacb3d0c477851
           git reset --quiet HEAD
-      - name: Recheck supported reconnect and unchanged ordinary replay
+      - name: Check pointer, keyboard and ordinary pending rows
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/w2-reconnect"
-          node --test tests/journal-rebind.test.mjs | tee "$RUNNER_TEMP/w2-reconnect/journal.log"
-          node --test --test-concurrency=1 tests/browser/occurrence-reconnect.test.mjs tests/browser/preview-recovery.test.mjs tests/browser/template-preview.test.mjs tests/browser/panel-actions.test.mjs | tee "$RUNNER_TEMP/w2-reconnect/browser.log"
-          npm run build | tee "$RUNNER_TEMP/w2-reconnect/build.log"
+          export W2_EVIDENCE="$RUNNER_TEMP/w2-reconnect-visual"
+          mkdir -p "$W2_EVIDENCE"
+          node .github/w2-reconnect-visual.mjs
+          node --test --test-concurrency=1 tests/browser/.w2-reconnect-visual.test.mjs | tee "$W2_EVIDENCE/reconnect.log"
+          node --test --test-concurrency=1 --test-name-pattern='pending operations stay visible|a fresh Canvas dock' tests/browser/pending-edits.test.mjs | tee "$W2_EVIDENCE/ordinary-pending.log"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: w2-public-occurrence-recovery
-          path: ${{ runner.temp }}/w2-reconnect
+          name: w2-public-reconnect-native-size
+          path: ${{ runner.temp }}/w2-reconnect-visual

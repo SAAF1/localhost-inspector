@@ -70,10 +70,9 @@
     .li-pending-row[data-selected] { background: var(--li-control-selected-surface); }
     .li-pending-row > .li-icon-button { --li-action-hover: var(--li-surface); }
     @media (hover: hover) and (pointer: fine) {
-      .li-pending-row:not(:hover, :focus-within) > .li-icon-button:not([aria-pressed="false"]) {
+      .li-pending-row:not(:hover, :focus-within) > .li-icon-button:not([aria-pressed="false"], .li-pending-reconnect) {
         opacity: 0; pointer-events: none;
       }
-      .li-pending-row > .li-pending-reconnect.li-icon-button { opacity: 1; pointer-events: auto; }
     }
     .li-pending-open {
       display: grid; text-align: left; padding: var(--li-space-small) 0 var(--li-space-small) var(--li-inset);

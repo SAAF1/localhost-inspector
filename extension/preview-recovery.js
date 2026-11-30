@@ -840,7 +840,7 @@
       matchesSnapshot(edits) {
         return edits.length === saved.size && edits.every(edit => {
           const before = saved.get(edit.id)
-          return before?.before === edit.before && before.target.contextFingerprint === edit.target.contextFingerprint && (!edit.authoredOwner ||
+          return before && before.before === edit.before && before.target.contextFingerprint === edit.target.contextFingerprint && (!edit.authoredOwner ||
             (before.requested === edit.requested && JSON.stringify(before.authoredOwner) === JSON.stringify(edit.authoredOwner)))
         })
       },
