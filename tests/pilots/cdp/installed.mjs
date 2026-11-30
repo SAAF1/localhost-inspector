@@ -169,11 +169,11 @@ const sharedGap = '.sidebar__button'
 async function select(locator, property, position) {
   await locator.click({ modifiers: ['Meta'], position })
   await panel('#design-tab', true)
+  await chooseShared()
   await waitFor(async () => {
     const scope = await panel('#prepared-scope')
     return scope?.text.includes(property + ' · ') && scope.text
   }, 'No verified class owner in ordinary ' + property + ' scope')
-  await chooseShared()
   record('ordinary Command-click and shared owner', { property, scope: (await panel('#prepared-scope')).text, route: page.url(), selected: await locator.innerText() })
 }
 
@@ -393,7 +393,9 @@ try {
   }
   assert.equal(git('status', '--porcelain'), '')
 } catch (error) {
-  record('first failure', { error: error.stack ?? error.message, processOutput: services.log() })
+  const scope = page && worker ? await panel('#prepared-scope').catch(() => null) : null
+  const notice = page && worker ? await panel('#status').catch(() => null) : null
+  record('first failure', { error: error.stack ?? error.message, scope, notice, processOutput: services.log() })
   if (page) await page.screenshot({ path: join(evidence, 'first-failure.png') }).catch(() => {})
   process.exitCode = 1
 } finally {

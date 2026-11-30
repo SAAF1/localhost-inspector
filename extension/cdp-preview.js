@@ -12,7 +12,7 @@
       throw Error('The shared CSS target changed. Select it again.')
     const token = crypto.randomUUID()
     node.setAttribute(marker, token)
-    try { return await window.phaseABridge({ ...request, marker: token }) }
+    try { return await window.phaseABridge({ ...request, marker: token, pageUrl: location.href }) }
     finally { if (node.getAttribute(marker) === token) node.removeAttribute(marker) }
   }
 

@@ -11,9 +11,12 @@ chrome.debugger.onEvent.addListener(({ tabId, sessionId }, method, params) => {
   const session = sessions.get(tabId)
   if (!session || sessionId) return
   if (method === 'DOM.documentUpdated' || method === 'Page.frameNavigated') session.documentGeneration++
-  if (method === 'CSS.styleSheetAdded') session.sheets.set(params.header.styleSheetId, params.header)
+  if (method === 'CSS.styleSheetAdded') session.sheets.set(params.header.styleSheetId, { header: params.header, generation: ++session.styleGeneration })
   if (method === 'CSS.styleSheetRemoved') session.sheets.delete(params.styleSheetId)
-  if (['CSS.styleSheetAdded', 'CSS.styleSheetRemoved', 'CSS.styleSheetChanged'].includes(method)) session.styleGeneration++
+  if (method === 'CSS.styleSheetChanged') {
+    const sheet = session.sheets.get(params.styleSheetId)
+    if (sheet) sheet.generation = ++session.styleGeneration
+  }
 })
 
 export function forgetCdpTab(tabId) {
@@ -21,7 +24,7 @@ export function forgetCdpTab(tabId) {
   queues.delete(tabId)
 }
 
-async function bindDocument(sender, marker) {
+async function bindDocument(sender, marker, pageUrl) {
   try {
     const [{ result }] = await chrome.scripting.executeScript({
       target: { tabId: sender.tab.id, documentIds: [sender.documentId] },
@@ -33,7 +36,7 @@ async function bindDocument(sender, marker) {
           return view && location.href === expectedUrl && document.querySelectorAll('[' + attribute + '="' + value + '"]').length === 1
         } catch { return false }
       },
-      args: [markerAttribute, marker, sender.frameId === 0, sender.url],
+      args: [markerAttribute, marker, sender.frameId === 0, pageUrl],
     })
     if (result) return
   } catch { /* A closed or navigated document cannot receive a style write. */ }
@@ -63,8 +66,8 @@ async function debuggerSession(tabId) {
   }
 }
 
-async function selectNode(session, sender, marker) {
-  await bindDocument(sender, marker)
+async function selectNode(session, sender, marker, pageUrl) {
+  await bindDocument(sender, marker, pageUrl)
   const generation = session.documentGeneration
   const top = sender.frameId === 0
   const { root } = await session.command('DOM.getDocument', top ? { depth: 0 } : { depth: -1, pierce: true })
@@ -84,7 +87,7 @@ async function selectNode(session, sender, marker) {
   const find = async selector => (await session.command('DOM.querySelectorAll', { nodeId: document.nodeId, selector })).nodeIds
   const nodes = await find('[' + markerAttribute + '="' + marker + '"]')
   if (nodes.length !== 1 || generation !== session.documentGeneration) throw lifetimeError()
-  return { nodeId: nodes[0], frameId, generation, find }
+  return { nodeId: nodes[0], frameId, generation, find, pageUrl }
 }
 
 function related(style, property) {
@@ -99,7 +102,9 @@ function matchingDeclaration(matched, property) {
   if (candidates.length !== 1) throw ownerError()
   const { rule } = candidates[0]
   const selector = rule.selectorList.text
-  const declarations = related(rule.style, property)
+  // Chromium appends CSSOM properties to the source declarations, including
+  // range-less copies of the same property and expanded shorthand longhands.
+  const declarations = related(rule.style, property).filter(item => item.range)
   const [declaration] = declarations
   if (rule.origin !== 'regular' || !simpleClass.test(selector) || declarations.length !== 1 ||
       ['media', 'containerQueries', 'supports', 'layers', 'scopes', 'nestingSelectors', 'ruleTypes', 'startingStyles', 'navigations']
@@ -128,7 +133,7 @@ function sameRange(a, b) {
 }
 
 async function ownerEntry(session, selection, styleSheetId, origin) {
-  const sheet = session.sheets.get(styleSheetId)
+  const sheet = session.sheets.get(styleSheetId)?.header
   if (!sheet?.ownerNode || sheet.frameId !== selection.frameId || sheet.disabled || sheet.isConstructed || sheet.hasSourceURL) throw ownerError()
   const { node } = await session.command('DOM.describeNode', { backendNodeId: sheet.ownerNode })
   const attrs = Object.fromEntries((node.attributes ?? []).flatMap((name, i, values) => i % 2 ? [] : [[name, values[i + 1]]]))
@@ -145,11 +150,10 @@ async function qualify(session, selection, sender, property, loadSource, options
   const { selector, styleSheetId, declaration, style } = matched
   const nodes = await selection.find(selector)
   if (!nodes.includes(selection.nodeId) || nodes.length > 40) throw ownerError()
-  for (const nodeId of nodes) {
-    if (nodeId === selection.nodeId) continue
+  await Promise.all(nodes.filter(nodeId => nodeId !== selection.nodeId).map(async nodeId => {
     const peer = await getDeclaration(session, nodeId, property)
     if (peer.styleSheetId !== styleSheetId || !sameRange(peer.declaration.range, declaration.range)) throw ownerError()
-  }
+  }))
   const entry = await ownerEntry(session, selection, styleSheetId, new URL(sender.url).origin)
   const { owner, declarations } = await loadSource({ ...entry, selector, property })
   const runtime = style.cssProperties.filter(item => item.range && !item.disabled).map(item => [item.name,
@@ -158,8 +162,9 @@ async function qualify(session, selection, sender, property, loadSource, options
       (!options.rollback && JSON.stringify(runtime) !== JSON.stringify(declarations)) ||
       (!options.owner && declaration.value !== owner.baseline) ||
       (options.expected !== undefined && declaration.value !== options.expected)) throw ownerError()
-  if (styleGeneration !== session.styleGeneration || selection.generation !== session.documentGeneration) throw lifetimeError()
-  return { ...matched, owner, nodes, styleGeneration }
+  const styleVersion = session.sheets.get(styleSheetId)?.generation
+  if (styleVersion === undefined || styleVersion > styleGeneration || selection.generation !== session.documentGeneration) throw lifetimeError()
+  return { ...matched, owner, nodes, styleVersion }
 }
 
 function at(text, line, column) {
@@ -169,7 +174,7 @@ function at(text, line, column) {
 }
 
 async function writeDeclaration(session, selection, sender, marker, qualified, property, value) {
-  const { styleSheetId, style, declaration, styleGeneration } = qualified
+  const { styleSheetId, style, declaration, styleVersion } = qualified
   const { text } = await session.command('CSS.getStyleSheetText', { styleSheetId })
   const span = (range) => [at(text, range.startLine, range.startColumn), at(text, range.endLine, range.endColumn)]
   const [bodyStart, bodyEnd] = span(style.range)
@@ -178,9 +183,9 @@ async function writeDeclaration(session, selection, sender, marker, qualified, p
   const format = new RegExp('^(\\s*' + property + '\\s*:\\s*)(' + declaration.value.replaceAll('.', '\\.') + ')(\\s*;?\\s*)$')
   if (start < bodyStart || end > bodyEnd || !format.test(exact)) throw ownerError()
   const edited = text.slice(bodyStart, start) + exact.replace(format, (_, prefix, _prior, suffix) => prefix + value + suffix) + text.slice(end, bodyEnd)
-  await bindDocument(sender, marker)
+  await bindDocument(sender, marker, selection.pageUrl)
   if (sessions.get(session.tabId) !== session || selection.generation !== session.documentGeneration ||
-      styleGeneration !== session.styleGeneration) throw lifetimeError()
+      styleVersion !== session.sheets.get(styleSheetId)?.generation) throw lifetimeError()
   await session.command('CSS.setStyleTexts', { edits: [{ styleSheetId, range: style.range, text: edited }] })
   if (sessions.get(session.tabId) !== session || selection.generation !== session.documentGeneration) throw lifetimeError()
 }
@@ -190,14 +195,15 @@ function bestEffortInspection(error) {
 }
 
 async function request(sender, message, loadSource) {
-  const { marker, type, owner, property, expected, requested, active } = message
+  const { marker, pageUrl, type, owner, property, expected, requested, active } = message
   const options = { owner, expected, rollback: type === 'cdpCssRollback' }
   if (!sender.documentId) throw lifetimeError()
   if (typeof marker !== 'string' || !/^[\da-f-]{36}$/.test(marker)) throw ownerError()
+  if (typeof pageUrl !== 'string' || pageUrl.length > 4096 || new URL(pageUrl).origin !== new URL(sender.url).origin) throw lifetimeError()
   if (type !== 'cdpCssInspect' && (!cdpProperties.includes(property) || !owner ||
       [expected, requested].some(value => typeof value !== 'string' || value.length > 30 || !pixels.test(value)))) throw ownerError()
   const session = await debuggerSession(sender.tab.id)
-  const selection = await selectNode(session, sender, marker)
+  const selection = await selectNode(session, sender, marker, pageUrl)
   if (type === 'cdpCssInspect') {
     const found = {}
     for (const key of cdpProperties) {

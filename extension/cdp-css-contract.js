@@ -6,7 +6,7 @@ const file = /^(?:[\w.-]+\/)*[\w.-]+\.css$/i
 export function validCssOwner(owner) {
   return owner && typeof owner.file === 'string' && typeof owner.entry === 'string' &&
     [owner.file, owner.entry].every(path => path.length <= 240 && file.test(path) &&
-      !path.split('/').some(part => ['.', '..', 'node_modules'].includes(part))) &&
+      !path.split('/').some(part => ['.', '..', 'node_modules', 'dist', 'build', '.next'].includes(part))) &&
     typeof owner.selector === 'string' && simpleClass.test(owner.selector) &&
     typeof owner.baseline === 'string' && owner.baseline.length <= 30 && pixels.test(owner.baseline) &&
     typeof owner.revision === 'string' && /^[\da-f]{64}$/.test(owner.revision)
