@@ -18,7 +18,7 @@ const app = await realpath(appArg)
 const evidence = resolve(evidenceArg)
 const subjectCommit = '0d963ec24f550eb86d0947f8d4a6f1443267b057'
 const subjectTree = '9ad3c5781a388d87b9fa1f89de10720ec775753b'
-const expected = process.env.INSPECTOR_W6_COMMIT ?? '9bb39e9b5ae270aeb3810048a1a16ed68274fcf5'
+const expected = process.env.INSPECTOR_W6_COMMIT ?? '02c61945bb1788259bd630a8352eca15fdedabbf'
 const executable = process.env.INSPECTOR_BROWSER && await realpath(process.env.INSPECTOR_BROWSER)
 const appPort = 5267
 const helperPort = 5188
@@ -213,7 +213,7 @@ async function observe() {
   const pending = [...ids, q.id]
   sameOperations(await handoff(), pending)
   await json('journal-initial-pending', await journal())
-  record('independent Q pending', { id: q.id, originalQ, operation: q })
+  record('independent Q pending', { id: q.id, originalQ, operation: q, actual: await tabPreview(frame) })
   await screenshot('02-pending-14-and-q')
 
   async function settle(settlementBaseline, dirtyNote) {

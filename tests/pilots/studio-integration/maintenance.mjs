@@ -31,7 +31,7 @@ export async function revalidateIncoming({ updates, app, ownerFile, git, page, f
   await observePendingQ('after the disjoint Git update')
   expectPending(await handoff(), [...ids, q])
   assert.equal(await readFile(local, 'utf8'), dirtyNote)
-  record('disjoint incoming Git update kept original V1 V2 Q usable', { commit: commits[0], ids: [...ids, q] })
+  record('disjoint incoming Git update kept original IDs and the rendered V2', { commit: commits[0], ids: [...ids, q] })
 
   await git(app, 'merge', '--ff-only', commits[1])
   assert.equal(await git(app, 'rev-parse', 'HEAD'), commits[1])
@@ -41,7 +41,8 @@ export async function revalidateIncoming({ updates, app, ownerFile, git, page, f
   await observePendingQ('after the controlling Git update')
   expectPending(await handoff(), [...ids, q])
   record('compatible controlling change reached the ordinary live app before revalidation', { commit: commits[1], updated })
-  await selectCard(frame, panel, page)
+  const selection = await selectCard(frame, panel, page, { revalidating: true })
+  record('selected the updated live owner through Parent', { selection, commit: commits[1] })
   const dialog = await reviewDialog()
   await dialog.getByRole('button', { name: 'Revalidate shared edit', exact: true }).click()
   const status = dialog.getByRole('status')

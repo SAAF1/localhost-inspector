@@ -16,8 +16,8 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 20
     env:
-      INSPECTOR_W6_COMMIT: 9bb39e9b5ae270aeb3810048a1a16ed68274fcf5
-      INSPECTOR_W6_TREE: 6242c176d9aa4be35a108802240637076166e4f6
+      INSPECTOR_W6_COMMIT: 02c61945bb1788259bd630a8352eca15fdedabbf
+      INSPECTOR_W6_TREE: f7b8211100eae3daf5ab1c917b60dcb9f9dc52aa
     steps:
       - name: Reserve public evidence directory
         run: |
@@ -29,7 +29,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: 9bb39e9b5ae270aeb3810048a1a16ed68274fcf5
+          ref: 02c61945bb1788259bd630a8352eca15fdedabbf
           path: product
           persist-credentials: false
       - uses: actions/setup-node@v4

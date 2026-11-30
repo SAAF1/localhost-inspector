@@ -75,12 +75,12 @@ export async function tabPreview(target) {
       id: node.id, role: node.getAttribute('role'), owner: node.getAttribute('data-li-onlook-source'),
       computed: style.paddingLeft, inline: node.style.getPropertyValue('padding-left'),
       inlinePriority: node.style.getPropertyPriority('padding-left'), declaration: node.getAttribute('style'),
-      href: window.location.href, generation: window.localhostInspectorGeneration?.(), fingerprints,
+      href: window.location.href, generation: window.localhostInspectorGeneration?.(), fingerprints, occurrenceContext: description?.context,
     }
   })
 }
 
-export async function selectCard(target, panel, page) {
+export async function selectCard(target, panel, page, { revalidating = false } = {}) {
   const card = templateCard(target).first()
   const title = card.locator(':scope > .px-4.py-3 .font-bold')
   await title.click({ modifiers: ['Meta'] })
@@ -88,20 +88,23 @@ export async function selectCard(target, panel, page) {
   const child = await panel.read('.li-appearance-section')
   const field = await panel.read('#control-border-radius')
   assert.ok(!field || field.disabled, 'Unqualified child must not silently expose shared radius edits')
+  const outline = target.locator('#localhost-inspector-outlines #outline')
+  const dimensions = ['x', 'y', 'width', 'height']
   let parents = 0
-  let scope
+  let selected, actual, matched
   while (parents < 5) {
     await panel.click('#parent')
     parents++
-    scope = await panel.read('.li-appearance-section')
-    if (scope?.text.includes('Shared corners') && scope.text.includes('6 uses')) break
+    await title.evaluate(node => new Promise(resolve => node.ownerDocument.defaultView.requestAnimationFrame(resolve)))
+    const boxes = await Promise.all([outline.boundingBox(), card.boundingBox()])
+    selected = boxes[0]
+    actual = boxes[1]
+    matched = selected && actual && dimensions.every(key => Math.abs(selected[key] - actual[key]) < 3)
+    if (matched) break
   }
-  assert.match(scope?.text ?? '', /Shared corners.*6 uses/)
-  assert.equal((await panel.read('#control-border-radius')).disabled, false)
-  const outline = target.locator('#localhost-inspector-outlines #outline')
-  await outline.waitFor()
-  const [selected, actual] = await Promise.all([outline.boundingBox(), card.boundingBox()])
-  for (const key of ['x', 'y', 'width', 'height']) assert.ok(Math.abs(selected[key] - actual[key]) < 3,
-    JSON.stringify({ key, selected, actual }))
+  assert.ok(matched, 'The selected live frame bounds did not identify the default card: ' + JSON.stringify({ selected, actual }))
+  const scope = await panel.read('.li-appearance-section')
+  assert.match(scope?.text ?? '', revalidating ? /conflicts with the current app/ : /Shared corners.*6 uses/)
+  assert.equal((await panel.read('#control-border-radius')).disabled, revalidating)
   return { child: child?.text, scope: scope.text, parents, selected }
 }
