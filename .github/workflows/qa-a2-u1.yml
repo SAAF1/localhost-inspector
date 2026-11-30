@@ -45,7 +45,7 @@ jobs:
           umask 077
           work="$RUNNER_TEMP/assessment"
           delivery="refs/heads/experiment/preview-frameworks-20261130-r01/qa-a2-u1-delivery-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          for i in {1..84}; do
+          for i in {1..72}; do
             if git fetch --quiet --depth=1 origin "$delivery" 2>/dev/null; then break; fi
             sleep 5
           done
