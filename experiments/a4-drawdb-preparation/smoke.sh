@@ -77,7 +77,7 @@ for output in "$subject/dist" "$host/dist"; do
 done
 
 start ordinary "$subject" "$ordinary_port" preview
-start native-edit "$host" "$dev_port" dev "$workspace/native-original"
+start native-edit "$host" "$dev_port" "${A4_SMOKE_EDITOR_MODE:-preview}" "$workspace/native-original"
 start native-cold "$host" "$cold_port" preview "$workspace/native-original"
 start native-reset "$host" "$reset_port" preview "$workspace/native-reset"
 

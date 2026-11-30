@@ -16,7 +16,7 @@ const initial = "products";
 const edited = "Public smoke products";
 const output = (name, value) => writeFile(resolve(evidence, name), JSON.stringify(value, null, 2) + "\n");
 const readDocument = state => readFile(resolve(workspace, state, "document.json"), "utf8").then(JSON.parse);
-const canvasTable = (page, name) => page.getByLabel(name + " canvas table", { exact: true });
+const canvasTable = (page, name) => page.locator(`svg[aria-label="${name} canvas table"]`);
 const sourceData = variant => variant.data.content[0].props.content.find(component => component.props.id === "table-one").props;
 
 async function count(locator, expected) {
@@ -76,13 +76,20 @@ async function nativeDrawDb(browser) {
   const profile = await browser.newContext({ viewport, locale: "en-US" });
   const coldProfile = await browser.newContext({ viewport, locale: "en-US" });
   const errors = [];
+  const diagnostics = [];
+  const page = await profile.newPage();
+  page.on("pageerror", error => errors.push(error.message));
+  page.on("console", message => {
+    if (["error", "warning"].includes(message.type())) diagnostics.push(message.text());
+  });
+  page.on("response", response => {
+    if (response.status() >= 400) diagnostics.push(`${response.status()} ${response.url()}`);
+  });
   try {
-    const page = await profile.newPage();
-    page.on("pageerror", error => errors.push(error.message));
     await page.goto(editor);
     const frame = page.frameLocator("iframe").first();
     const rendered = canvasTable(frame, initial);
-    await rendered.waitFor();
+    await rendered.waitFor({ timeout: 15000 });
     assert.equal(await frame.locator("body").getAttribute("theme-mode"), "light");
     await frame.locator('link[rel="stylesheet"][href*="drawdb"]').waitFor({ state: "attached" });
     await rendered.getByText("INT", { exact: true }).first().waitFor();
@@ -119,6 +126,15 @@ async function nativeDrawDb(browser) {
     await output("native-reset.json", empty);
     await reopened.screenshot({ path: resolve(evidence, "native-cold-render.png") });
     return { editor, cold, reset, before: initial, after: edited, durableRevision: 1, resetRevision: 0 };
+  } catch (error) {
+    const frames = await Promise.all(page.frames().map(async frame => ({
+      url: frame.url(),
+      text: (await frame.locator("body").innerText({ timeout: 2000 }).catch(() => "")).slice(0, 2000),
+      tables: await frame.locator("svg[aria-label]").evaluateAll(nodes => nodes.map(node => node.getAttribute("aria-label"))),
+    })));
+    await output("native-diagnostics.json", { errors, diagnostics, frames });
+    console.error("Native setup diagnostics:", { errors, diagnostics, frames });
+    throw error;
   } finally {
     await coldProfile.close();
     await profile.close();
