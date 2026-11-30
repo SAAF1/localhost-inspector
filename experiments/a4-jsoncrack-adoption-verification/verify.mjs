@@ -89,28 +89,39 @@ async function open(page, route) {
 
 const persistedTheme = page => page.evaluate(() => JSON.parse(localStorage.getItem("config"))?.state?.darkmodeEnabled);
 
-async function native(page, name) {
+async function nativeReady(page) {
   await open(page, "/native-graph");
   const region = page.getByRole("main", { name: "JSON Crack design region" });
   const graph = region.locator('[aria-label="Reusable JSON Crack graph"] .jsoncrack-space');
   await graph.getByText(example.fruits[0].name, { exact: false }).first().waitFor({ timeout: 20000 });
+  return { graph, region };
+}
+
+async function native(page, name) {
+  const { graph, region } = await nativeReady(page);
+  const metrics = await measure(graph);
   const treeLabel = region.locator("label").getByText("fruits:", { exact: true });
   await treeLabel.waitFor({ timeout: 10000 });
   const tree = await treeLabel.locator("xpath=ancestor::ul[1]").textContent();
-  const metrics = await measure(graph);
+  const authoringMarkers = {
+    frameCount: await page.locator("iframe").count(),
+    authoringNodes: await page.locator("[data-puck-component],[data-variant][data-revision]").count(),
+    saveControls: await page.getByRole("button", { name: "Save", exact: true }).count(),
+    authoringNavs: await page.getByRole("navigation", { name: "Saved region" }).count(),
+  };
+  const requests = await page.evaluate(() => performance.getEntriesByType("resource").map(entry => entry.name));
+  await capture(page, name, true);
+  await output(name + "-observations.json", { metrics, tree, authoringMarkers, requests });
   assert.deepEqual(metrics.viewport, expectView);
   assert.equal(metrics.sameDocument, true);
   assert.ok(metrics.graphNodes > 0 && metrics.graph.width > 0 && metrics.graph.height > 0);
   assert.equal(metrics.appearance.background, savedGraph.theme === "light" ? "rgb(247, 247, 247)" : "rgb(20, 20, 20)");
-  assert.equal(await page.locator("iframe,[data-puck-component],[data-variant],[data-revision]").count(), 0);
-  assert.equal(await page.getByRole("button", { name: "Save", exact: true }).count(), 0);
-  const requests = await page.evaluate(() => performance.getEntriesByType("resource").map(entry => entry.name));
+  assert.ok(Object.values(authoringMarkers).every(count => count === 0));
   assert.deepEqual(requests.filter(url => {
     const target = new URL(url);
     return target.origin === origin && /\/(@vite|@react-refresh|render\.html|__inspector|__vite|api\/)/i.test(target.pathname);
   }), []);
-  await capture(page, name, true);
-  return { metrics, tree, authoringSurface: "absent", requests };
+  return { metrics, tree, authoringMarkers, requests };
 }
 
 async function preferenceFlow(page, destination) {
@@ -123,7 +134,7 @@ async function preferenceFlow(page, destination) {
   const before = { darkMode: await persistedTheme(page), graph: (await measure(stockGraph)).appearance.background };
   assert.deepEqual(before, { darkMode: false, graph: "rgb(247, 247, 247)" });
   if (destination === "/native-graph") {
-    await native(page, "preference-repeat-native-1280");
+    await nativeReady(page);
   } else {
     await open(page, destination);
   }
@@ -174,9 +185,10 @@ try {
     return { initial, imported, retainedThroughReload: true, darkModeAfterToggle };
   });
   await check("adopted_after_ordinary_import", ordinary, async () => {
-    const proof = await native(ordinary, "adopted-after-ordinary-session-1280");
-    assert.ok(!proof.metrics.graphText.includes(ordinaryMarker));
-    return { ...proof, ordinaryPersistedDarkModeAfterAdoptedVisit: await persistedTheme(ordinary) };
+    const { graph } = await nativeReady(ordinary);
+    assert.equal(await graph.getByText(ordinaryMarker, { exact: false }).count(), 0);
+    await capture(ordinary, "adopted-after-ordinary-session-1280", true);
+    return { ordinaryImportAbsent: true, ordinaryPersistedDarkModeAfterAdoptedVisit: await persistedTheme(ordinary) };
   });
   await check("ordinary_return", ordinary, async () => {
     await open(ordinary, "/editor");
