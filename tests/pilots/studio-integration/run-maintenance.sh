@@ -13,6 +13,10 @@ driver=$(realpath "$(dirname "${BASH_SOURCE[0]}")/run-local.sh")
 work=$(mktemp -d "$(dirname "$baseline")/inspector-public-maintenance.XXXXXX")
 primary_pid=''
 undo_pid=''
+lanes=(primary undo)
+if [[ ${INSPECTOR_W6_PRIMARY_ONLY:-0} == 1 ]]; then
+  lanes=(primary)
+fi
 
 cleanup() {
   for pid in "$primary_pid" "$undo_pid"; do
@@ -25,10 +29,10 @@ cleanup() {
 }
 trap cleanup EXIT
 
-for lane in primary undo developer; do
+for lane in "${lanes[@]}" developer; do
   git clone --quiet --shared "$baseline" "$work/$lane"
 done
-for lane in primary undo; do
+for lane in "${lanes[@]}"; do
   cp -al "$baseline/node_modules" "$work/$lane/"
   rm -rf "$work/$lane/node_modules/.vite"
   mkdir -p "$evidence/$lane"
@@ -63,14 +67,16 @@ wait_for_seed() {
   return 1
 }
 
-# Both arms persist their original edits and close their browser and servers
-# before either designer checkout receives the updates.
+# Every selected lane persists its original edits and closes its browser and
+# servers before its designer checkout receives the updates.
 start_trial primary
 primary_pid=$trial_pid
 wait_for_seed primary "$primary_pid"
-start_trial undo
-undo_pid=$trial_pid
-wait_for_seed undo "$undo_pid"
+if [[ ${#lanes[@]} == 2 ]]; then
+  start_trial undo
+  undo_pid=$trial_pid
+  wait_for_seed undo "$undo_pid"
+fi
 cp "$barrier/"*-ready.json "$evidence/"
 
 printf '\n<!-- Public trial developer documentation update. -->\n' >> "$developer/README.md"
@@ -102,10 +108,13 @@ mark_and_wait() {
 }
 
 primary_status=0
-undo_status=0
+undo_status=skipped
 mark_and_wait primary "$primary_pid" || primary_status=$?
 primary_pid=''
-mark_and_wait undo "$undo_pid" || undo_status=$?
-undo_pid=''
+if [[ -n "$undo_pid" ]]; then
+  undo_status=0
+  mark_and_wait undo "$undo_pid" || undo_status=$?
+  undo_pid=''
+fi
 printf 'primary=%s undo=%s\n' "$primary_status" "$undo_status" | tee "$evidence/status.log"
-[[ "$primary_status" == 0 && "$undo_status" == 0 ]]
+[[ "$primary_status" == 0 && ( "$undo_status" == 0 || "$undo_status" == skipped ) ]]

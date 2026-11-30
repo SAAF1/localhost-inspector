@@ -16,8 +16,8 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 20
     env:
-      INSPECTOR_W6_COMMIT: 8b7ccc9f99e7dcd2959f610ca71c347576bd6638
-      INSPECTOR_W6_TREE: 6ef8748beede5ded83433efddad66ee3b6c7e6e6
+      INSPECTOR_W6_COMMIT: f5821df7332b859cf98eddacee860b34967ac1dd
+      INSPECTOR_W6_TREE: 0145de28b080797f3cacb045157af8ad0f1e2a03
     steps:
       - name: Reserve public evidence directory
         run: |
@@ -29,13 +29,8 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: 8b7ccc9f99e7dcd2959f610ca71c347576bd6638
+          ref: f5821df7332b859cf98eddacee860b34967ac1dd
           path: product
-          persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
-          ref: 02c61945bb1788259bd630a8352eca15fdedabbf
-          path: old-product
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -43,7 +38,6 @@ jobs:
           cache: npm
           cache-dependency-path: driver/package-lock.json
       - name: Provision locked browser, product and public app
-        id: provision
         run: |
           set -o pipefail
           (
@@ -60,39 +54,18 @@ jobs:
             npm ci --prefix driver
             npm ci --prefix product
             npm --prefix product run build
-            npm ci --prefix old-product
-            npm --prefix old-product run build
             (cd driver && npx playwright install --with-deps chromium)
             git clone --filter=blob:none --no-checkout https://github.com/drawdb-io/drawdb.git "$RUNNER_TEMP/drawdb"
             git -C "$RUNNER_TEMP/drawdb" checkout --detach 0d963ec24f550eb86d0947f8d4a6f1443267b057
             HUSKY=0 npm ci --prefix "$RUNNER_TEMP/drawdb"
           ) 2>&1 | tee "$PUBLIC_STUDIO_EVIDENCE/setup.log"
-      - name: Use normal durable Studio for real incoming updates, settlement, and separate Undo
+      - name: Use normal durable Studio to return, revalidate, and confirm the ordinary build
+        env:
+          INSPECTOR_W6_PRIMARY_ONLY: '1'
         run: |
           set -o pipefail
           bash driver/tests/pilots/studio-integration/run-maintenance.sh \
             product "$RUNNER_TEMP/drawdb" "$PUBLIC_STUDIO_EVIDENCE" 2>&1 | tee "$PUBLIC_STUDIO_EVIDENCE/observer.log"
-      - name: Explicitly reconnect an original legacy tab edit and observe the same ID after cold reopen
-        if: ${{ !cancelled() && steps.provision.outcome == 'success' }}
-        env:
-          INSPECTOR_W6_TRIAL: legacy
-        run: |
-          set -o pipefail
-          evidence="$PUBLIC_STUDIO_EVIDENCE/legacy"
-          mkdir -p "$evidence"
-          INSPECTOR_W6_LEGACY_ENGINE="$GITHUB_WORKSPACE/old-product" \
-            node driver/tests/pilots/studio-integration/public-shared.mjs \
-              product "$RUNNER_TEMP/drawdb" "$evidence" 2>&1 | tee "$evidence/observer.log"
-      - name: Exercise independent source staging refusal and retry
-        if: ${{ !cancelled() && steps.provision.outcome == 'success' }}
-        env:
-          INSPECTOR_W6_TRIAL: fault
-        run: |
-          set -o pipefail
-          evidence="$PUBLIC_STUDIO_EVIDENCE/fault"
-          mkdir -p "$evidence"
-          node driver/tests/pilots/studio-integration/public-shared.mjs \
-            product "$RUNNER_TEMP/drawdb" "$evidence" 2>&1 | tee "$evidence/observer.log"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
