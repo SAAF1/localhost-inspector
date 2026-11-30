@@ -30,7 +30,7 @@ const owned = []
 let context, page, stage
 let epoch = 0
 const json = (name, value) => writeFile(join(evidence, name + '.json'), JSON.stringify(value, null, 2) + '\n')
-const screenshot = (name, tab = page) => tab?.screenshot({ path: join(evidence, name + '.png'), animations: 'disabled' })
+const screenshot = async (name, tab = page) => tab?.screenshot({ path: join(evidence, name + '.png'), animations: 'disabled' })
 const pause = process.env.PUBLIC_GUI_RESPONSE_REF
 const remote = 'https://github.com/' + process.env.GITHUB_REPOSITORY + '.git'
 const extension = join(repo, 'dist/extension')
@@ -209,16 +209,16 @@ try {
   stage = 'create disjoint pending Q through installed original Studio'
   const paired = await launchBrowser()
   const original = await context.newPage()
+  page = original
   await original.goto(origin + '/__inspector-flow/?page=/tasks')
   await nativeRecord(original).waitFor({ timeout: 30_000 })
   const recordId = await nativeRecord(original).textContent()
   assert.match(recordId, /^TASK-\d{4}$/)
   await attach(context, original, paired.id)
+  await original.locator('#app-preview[data-inspector-document=canvas]').waitFor()
+  const attachment = await readAttachment(paired.worker, original)
+  await record('durable canvas took the installed handoff', { origin, tabId: attachment.tabId, frame: 'canvas' })
   await radiusQ(original).click({ modifiers: ['Meta'], position: { x: 0.5, y: 40 } })
-  const attachment = await until(async () => {
-    const attachment = await readAttachment(paired.worker, original)
-    return attachment.documentId && attachment
-  }, 'No installed source attachment')
   await clickPanel(paired.worker, original, attachment.tabId, '#control-border-radius')
   await original.keyboard.press('Control+a')
   await original.keyboard.insertText('19')
