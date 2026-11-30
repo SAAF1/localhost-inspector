@@ -3,6 +3,7 @@ on:
   push:
     branches-ignore:
       - experiment/preview-frameworks-20261130-r01/a2-preparation
+      - experiment/preview-frameworks-20261130-r01/qa-a2-u1*
     paths-ignore:
       - 'tests/pilots/blind/**'
       - '.github/workflows/blind-pilot.yml'

@@ -55,9 +55,11 @@ jobs:
           mkdir "$work/packet" "$work/results" "$work/sealed"
           tar -xzf "$work/input.tgz" -C "$work/packet"
           ln -s "$GITHUB_WORKSPACE/node_modules" "$work/packet/node_modules"
-          node "$work/packet/runner.mjs" "$RUNNER_TEMP/drawdb" "$work/results" > "$work/results/runner.log" 2>&1 || printf 'The sealed evidence contains the assessment exit status.\n'
+          exit_status=0
+          node "$work/packet/runner.mjs" "$RUNNER_TEMP/drawdb" "$work/results" > "$work/results/runner.log" 2>&1 || exit_status=$?
+          printf '%s\n' "$exit_status" > "$work/results/runner-exit.txt"
           tar -czf "$work/results.tgz" -C "$work/results" .
-          openssl cms -encrypt -binary -aes-256-cbc -in "$work/results.tgz" -outform DER -out "$work/sealed/results.cms" "$work/packet/result.pem"
+          openssl cms -encrypt -binary -aes-256-gcm -in "$work/results.tgz" -outform DER -out "$work/sealed/results.cms" "$work/packet/result.pem"
           rm -rf "$work/packet" "$work/results" "$work/input.tgz" "$work/results.tgz"
       - uses: actions/upload-artifact@v4
         with:
