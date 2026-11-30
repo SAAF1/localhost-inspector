@@ -1,0 +1,62 @@
+name: Framework B1 isolated durable-write replay
+on:
+  push:
+    branches: [experiment/preview-frameworks-20261130-r01/qa-b1-independent]
+    paths: ['.github/workflows/qa-u1-r01.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  installed-r01:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build frozen B1 with the historical public R01 observer
+        env:
+          TZ: UTC
+        run: |
+          set -o pipefail
+          evidence="$RUNNER_TEMP/b1-r01-evidence"
+          observer="$RUNNER_TEMP/b1-r01-observer"
+          mkdir -p "$evidence" "$observer"
+          (
+            set -e
+            b1=24cd8ffa3434f2733db1629f1fa6ac0d8ea9770c
+            observer_commit=54b94888ef6a9745555705b37eb53f64beadfdb0
+            printf 'engine=%s observer=%s\n' "$b1" "$observer_commit"
+            git diff --exit-code "$b1" -- . ':(exclude)tests/pilots/control-prep' ':(exclude)tests/pilots/qa-u1' ':(exclude).github/workflows/qa-u1.yml' ':(exclude).github/workflows/qa-u1-r01.yml' ':(exclude).github/workflows/check.yml' ':(exclude).github/workflows/control-prepare.yml'
+            git -C "$observer" init -q
+            git -C "$observer" fetch --depth=1 https://github.com/SAAF1/localhost-inspector.git "$observer_commit"
+            test "$(git -C "$observer" rev-parse FETCH_HEAD)" = "$observer_commit"
+            git -C "$observer" archive "$observer_commit" tests/support/pilot-observer.mjs \
+              tests/support/pilot-observer-contract.json tests/support/pilot-observer-scenarios.mjs \
+              tests/support/pilot-installed-runtime.mjs tests/support/pilot-installed-browser.mjs |
+              tar -x -C "$observer"
+            sha256sum "$observer"/tests/support/*
+            sed -i 's/if (interrupted) break/if (interrupted) break\n  if (kind !== "failure_probe") continue/' "$observer/tests/support/pilot-observer.mjs"
+            sed -i 's/"H0-control"/"B1-control"/' "$observer/tests/support/pilot-observer-contract.json"
+            npm ci
+            npm run build
+            if ! test -x /usr/bin/lsof; then
+              sudo apt-get update
+              sudo apt-get install -y lsof
+            fi
+            npx playwright install --with-deps chromium
+            ln -s "$PWD/node_modules" "$observer/node_modules"
+            node "$observer/tests/support/pilot-observer.mjs" "$PWD" "$evidence/results"
+          ) 2>&1 | tee "$evidence/console.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: b1-r01-evidence
+          path: ${{ runner.temp }}/b1-r01-evidence
+          if-no-files-found: error
+          retention-days: 14
