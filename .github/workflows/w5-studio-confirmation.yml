@@ -1,9 +1,13 @@
-name: Hosted Studio confirmation
+name: Heldout Studio alternatives
 
 on:
   push:
     branches:
       - experiment/inspector-integration/20261130-i01/w5-confirm-hosted
+    paths:
+      - .github/workflows/w5-studio-confirmation.yml
+      - .github/qa/gui-host.mjs
+      - .github/qa/gui-observer.mjs
 
 permissions:
   contents: read
@@ -11,11 +15,11 @@ permissions:
 jobs:
   confirmation:
     runs-on: ubuntu-22.04
-    timeout-minutes: 18
+    timeout-minutes: 40
     env:
-      PRODUCT_REVISION: cb7fcccbadd4708b052b52c9a73d7d5467f44c58
-      PRODUCT_TREE: 99a78a378bf3ecaca22858c2f775348f5d1cb048
-      PRODUCT_EXTENSION_DIGEST: 0d6ef76c45903e951d2653ef1df880d38728c76b5d2f6cccdd3244c88dbd8f24
+      PRODUCT_REVISION: f5821df7332b859cf98eddacee860b34967ac1dd
+      PRODUCT_TREE: 0145de28b080797f3cacb045157af8ad0f1e2a03
+      PRODUCT_EXTENSION_DIGEST: 82de59ab509881e5107ef3a8de56afe3082b6da1d8d41d1bd29e748bf6bc53ac
       SUBJECT_REVISION: fb5ceb09a6130db7510f9fff4a7d943f3b2d80b4
       SUBJECT_TREE: 1817ace7605869226036865f284be6866f6a5222
       SUBJECT_LOCK_DIGEST: 6984b2a607cc793bfda577ccba5da06231636bc9973c0f396e55f946ca801bb3
@@ -26,7 +30,7 @@ jobs:
           path: observer
       - uses: actions/checkout@v4
         with:
-          ref: cb7fcccbadd4708b052b52c9a73d7d5467f44c58
+          ref: f5821df7332b859cf98eddacee860b34967ac1dd
           persist-credentials: false
           path: product-checkout
       - uses: actions/checkout@v4
@@ -38,16 +42,107 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: Build frozen product and install Chromium
+      - name: Build exact Inspector and browser
         working-directory: product-checkout
         run: |
           npm ci
           npm run build
           npx playwright install --with-deps chromium
-      - name: Build clean subject with its tracked lock
+      - name: Build clean app from its tracked lock
         working-directory: subject-checkout
         run: |
           npm ci --legacy-peer-deps
           npm run build
-      - name: Observe saved edit and ordinary source verification
-        run: node observer/.github/qa/studio-confirmation.mjs
+      - name: Open a real proposal and export Generate
+        run: |
+          work="$RUNNER_TEMP/heldout-gui"
+          install -d -m 700 "$work"
+          nohup node observer/.github/qa/gui-observer.mjs </dev/null >"$work/observer.log" 2>&1 &
+          printf '%s\n' "$!" > "$work/observer.pid"
+          for i in $(seq 1 260); do
+            if test -f "$work/generate/request.json"; then
+              cat "$work/generate/mapping-receipt.json"
+              exit 0
+            fi
+            if test -f "$work/finished.json"; then
+              cat "$work/observer.log"
+              exit 1
+            fi
+            sleep 1
+          done
+          cat "$work/observer.log"
+          exit 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: heldout-generate-mapped-copy
+          path: |
+            ${{ runner.temp }}/heldout-gui/generate/request.json
+            ${{ runner.temp }}/heldout-gui/generate/mapping-receipt.json
+            ${{ runner.temp }}/heldout-gui/generate/source-manifest.json
+            ${{ runner.temp }}/heldout-gui/generate/mapped-source.tgz
+          if-no-files-found: error
+          retention-days: 7
+      - name: Observe Original, A, and B and export Keep
+        run: |
+          work="$RUNNER_TEMP/heldout-gui"
+          for i in $(seq 1 1000); do
+            if test -f "$work/keep/request.json"; then
+              cat "$work/keep/mapping-receipt.json"
+              exit 0
+            fi
+            if test -f "$work/finished.json"; then
+              cat "$work/observer.log"
+              exit 1
+            fi
+            sleep 1
+          done
+          cat "$work/observer.log"
+          exit 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: heldout-keep-mapped-copy
+          path: |
+            ${{ runner.temp }}/heldout-gui/keep/request.json
+            ${{ runner.temp }}/heldout-gui/keep/mapping-receipt.json
+            ${{ runner.temp }}/heldout-gui/keep/source-manifest.json
+            ${{ runner.temp }}/heldout-gui/keep/mapped-source.tgz
+          if-no-files-found: error
+          retention-days: 7
+      - name: Observe ordinary candidate and original reviews
+        run: |
+          work="$RUNNER_TEMP/heldout-gui"
+          for i in $(seq 1 1100); do
+            if test -f "$work/finished.json"; then
+              cat "$work/observer.log"
+              node -e 'const s=require(process.argv[1]);process.exit(s.processExit)' "$work/finished.json"
+              exit 0
+            fi
+            sleep 1
+          done
+          cat "$work/observer.log"
+          exit 1
+      - name: Verify observer exit and retain public-source evidence
+        if: always()
+        run: |
+          work="$RUNNER_TEMP/heldout-gui"
+          if ! test -f "$work/observer.pid"; then exit 0; fi
+          if ! test -f "$work/finished.json"; then
+            kill -TERM "$(cat "$work/observer.pid")" || true
+            for i in $(seq 1 30); do
+              if test -f "$work/finished.json"; then break; fi
+              sleep 1
+            done
+          fi
+          test -f "$work/cleanup.json"
+          node -e 'const s=require(process.argv[1]);console.log(s);process.exit(s.verified?0:1)' "$work/cleanup.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: heldout-gui-observations-and-retained-public-copy
+          path: |
+            ${{ runner.temp }}/heldout-gui/observer.log
+            ${{ runner.temp }}/heldout-gui/cleanup.json
+            ${{ runner.temp }}/heldout-gui/finished.json
+            ${{ runner.temp }}/heldout-gui/final
+          if-no-files-found: warn
+          retention-days: 7
