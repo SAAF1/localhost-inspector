@@ -39,7 +39,6 @@ jobs:
           npm ci --no-audit --no-fund
           npm run build
           npx playwright install --with-deps chromium
-          sudo apt-get install -y strace
           app="$RUNNER_TEMP/control-ordinary-source"
           git init -q "$app"
           git -C "$app" fetch -q --depth 1 https://github.com/AykutSarac/jsoncrack.com.git c30e379df2c35af5f7d6e81476acf329d3980598
@@ -73,7 +72,7 @@ jobs:
           tar -xzf "$work/input.tgz" -C "$work/packet"
           ln -s "$GITHUB_WORKSPACE/node_modules" "$work/packet/node_modules"
           exit_status=0
-          timeout --signal=TERM --kill-after=15s 480s node "$work/packet/runner.mjs" "$RUNNER_TEMP/control-ordinary-source" "$work/results" > "$work/results/runner.log" 2>&1 || exit_status=$?
+          timeout --signal=TERM --kill-after=15s 360s node "$work/packet/runner.mjs" "$RUNNER_TEMP/control-ordinary-source" "$work/results" > "$work/results/runner.log" 2>&1 || exit_status=$?
           printf '%s\n' "$exit_status" > "$work/results/runner-exit.txt"
           tar -czf "$work/results.tgz" -C "$work/results" .
           openssl cms -encrypt -binary -aes-256-gcm -in "$work/results.tgz" -outform DER -out "$work/sealed/results.cms" "$work/packet/result.pem"
@@ -84,4 +83,4 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-# Reexecute the sealed staged verification as a fresh installed trial.
+# Use the existing Node filesystem event observer for the isolated retry.
