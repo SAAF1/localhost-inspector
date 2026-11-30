@@ -63,10 +63,14 @@ const table = title => preview.locator(`svg[aria-label="${title} canvas table"]`
 const status = text => editor.getByRole("status").filter({ hasText: text }).waitFor();
 const variantPicker = editor.getByLabel("Variant");
 
-async function sample(variant, width, label, stage) {
+async function setAppViewport(width, label) {
   const button = editor.getByTitle(`Switch to ${label} viewport`);
   if (await button.isEnabled()) await button.click();
   await frame().waitForFunction(expected => innerWidth === expected, width, { timeout: 8000 });
+}
+
+async function sample(variant, width, label, stage) {
+  await setAppViewport(width, label);
   const previewBounds = await frame().evaluate(projectBounds);
   assert.equal(previewBounds.tables.length, 2);
   const renderContext = await browser.newContext({ ...config, viewport: {
@@ -111,6 +115,7 @@ try {
     await sample("original", width, label, "original");
   }
 
+  await setAppViewport(1280, "Large");
   await editor.getByRole("button", { name: "Duplicate as alternative" }).click();
   await status(/^Saved revision 1$/);
   const variant = await variantPicker.inputValue();
@@ -118,7 +123,7 @@ try {
   await thumbnail.locator("h2").click();
   await zoom.fill("0.4");
   assert.equal(Number(await zoom.inputValue()), 0.4);
-  await table("products").getByText("products", { exact: true }).click();
+  await table("products").locator('span[title="price"]').click();
   const title = editor.getByRole("textbox", { name: "Table name override" });
   await title.fill("Public layout witness");
   await table("Public layout witness").waitFor();
