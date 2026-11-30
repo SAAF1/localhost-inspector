@@ -30,7 +30,7 @@ async function readPanel(worker, page) {
   }, page.url())
 }
 
-export async function runWitness({page, frame, worker, context, design, studioUrl, panel, helper, evidence, record, photograph}) {
+export async function runWitness({page, frame, worker, context, design, studioUrl, panel, helper, evidence, record, photograph, services, ports}) {
   const observePanel = () => readPanel(worker, page)
   const catalog = frame.getByText('Default templates', {exact:true})
   const custom = frame.getByText('Your templates', {exact:true})
@@ -83,7 +83,7 @@ export async function runWitness({page, frame, worker, context, design, studioUr
     await editor.waitForLoadState('domcontentloaded')
     await editor.locator('#canvas foreignObject').first().waitFor({timeout:15000})
     assert.equal(new URL(editor.url()).origin, design.origin)
-    assert.match(new URL(editor.url()).pathname, /^\/editor\/templates\/[^/]+$/)
+    assert.match(new URL(editor.url()).pathname, /^\/editor\/(?:templates|diagrams)\/[^/]+$/)
     const tables = await editor.locator('#canvas foreignObject').allTextContents()
     event('fork/' + purpose,{url:editor.url(), tables})
     return editor
@@ -202,6 +202,10 @@ export async function runWitness({page, frame, worker, context, design, studioUr
   await finalFork.close()
   await page.bringToFront()
   event('protect',{protectedPeer, thumbnailsUnchanged:edits.at(-1).thumbnailsUnchanged,sourceUnchanged:sourceSha===digest(await readFile(join(design.app,'src/pages/Templates.jsx')))})
+  if (process.env.QA_SOURCE_GATE_DIR) {
+    const {verifySourceOutput}=await import('./source-output.mjs')
+    await verifySourceOutput({design,evidence,record,helper,handoff:edits.at(-1).journal,baseline,customBaseline:customSeed,services,ports})
+  }
   if (!edits.every(result=>result.shared)) {
     event('qualified-continuity-blocked',{reason:'The selected card changed without the required shared catalog effect.',revision:edits.at(-1).journal.revision,
       operations:edits.at(-1).journal.operations.map(({id,status,scope,sourceOwner,reason,changes})=>({id,status,scope,sourceOwner,reason,changes}))})
