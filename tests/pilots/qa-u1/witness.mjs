@@ -1,96 +1,209 @@
 import assert from 'node:assert/strict'
-import {writeFile} from 'node:fs/promises'
-import {join} from 'node:path'
+import { createHash } from 'node:crypto'
+import { readFile, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { observeDrawdb } from '../control-prep/app-state.mjs'
 
-async function readPanel(worker, origin) {
-  return worker.evaluate(async origin => {
-    const [tab] = await chrome.tabs.query({url: origin + '/__inspector-flow/*'})
-    const [{result}] = await chrome.scripting.executeScript({target:{tabId:tab.id},func:() => {
-      const root=chrome.dom.openOrClosedShadowRoot(document.querySelector('#localhost-inspector'))
-      return {
-        selected: root.querySelector('#selected-name')?.textContent,
-        scope: root.querySelector('#prepared-scope')?.textContent,
-        scopeControl: root.querySelector('#authored-edit-scope')?.value,
-        radius: root.querySelector('#control-border-radius')?.value,
-        status: root.querySelector('.li-status')?.textContent,
-        visible: root.textContent.slice(-2200),
-      }
+const targetTitle = 'Blog database schema'
+const protectedTitle = 'Human resources schema'
+const customTitle = 'QA Design Baseline'
+const expectedViewport = [1280, 900, 1, 1]
+const cardSelector = '.grid > div.rounded-md'
+const digest = input => createHash('sha256').update(input).digest('hex')
+
+async function readPanel(worker, page) {
+  return worker.evaluate(async href => {
+    const tab = (await chrome.tabs.query({url: new URL(href).origin + '/__inspector-flow/*'})).find(tab => tab.url === href)
+    if (!tab) throw Error('The observed Studio tab is absent')
+    const [{ result }] = await chrome.scripting.executeScript({target: {tabId: tab.id}, func: () => {
+      const root = chrome.dom.openOrClosedShadowRoot(document.querySelector('#localhost-inspector'))
+      const node = id => root.getElementById(id)
+      const active = n => n && !n.hidden && !!n.getClientRects().length
+      return { selected:node('selected-name')?.textContent, scope:node('prepared-scope')?.textContent,
+        scopeVisible:active(node('prepared-scope')), scopeControl: node('authored-edit-scope')?.value,
+        scopeControlVisible:active(node('authored-edit-scope')), radius:node('control-border-radius')?.value,
+        radiusReadonly:node('control-border-radius')?.readOnly, status:node('status')?.textContent,
+        compare:node('clear')?.getAttribute('aria-pressed'), view:node('comparison-mode')?.textContent,
+        compareVisible:active(node('comparison-mode')), pending:node('pending-list')?.textContent }
     }})
     return result
-  },origin)
+  }, page.url())
 }
+
 export async function runWitness({page, frame, worker, context, design, studioUrl, panel, helper, evidence, record, photograph}) {
-  const route='/templates'
-  const goto = async () => {
-    await page.goto(studioUrl(route),{waitUntil:'domcontentloaded'})
-    await page.waitForFunction(() => document.querySelector('#app-preview')?.dataset.inspectorDocument)
-    const landed=await frame.locator('body').evaluate(()=>location.pathname)
-    if(landed!==route){
-      const link=frame.locator('a[href="/templates"]:visible').first()
-      await link.waitFor({timeout:15000})
-      await link.click()
-    }
-    await frame.getByText('Blog database schema',{exact:true}).waitFor()
-    assert.equal(await frame.locator('body').evaluate(()=>location.pathname),route)
+  const observePanel = () => readPanel(worker, page)
+  const catalog = frame.getByText('Default templates', {exact:true})
+  const custom = frame.getByText('Your templates', {exact:true})
+  const labels = name => frame.getByText(name, {exact:true})
+  const activeCards = () => frame.locator(cardSelector + ':visible')
+  const snapshot = async () => (await helper('handoff', String(design.port)))[0]
+  const facts = await readFile(join(design.app, 'src/pages/Templates.jsx'))
+  const sourceSha = digest(facts)
+  const frames = () => frame.locator('html').evaluate(() => ({
+    viewport: [innerWidth, innerHeight, devicePixelRatio, visualViewport.scale],
+    fonts: document.fonts.status, href: location.href, iframe: frameElement?.getBoundingClientRect().toJSON()
+  }))
+  const save = (label, data) => writeFile(join(evidence, label + '.json'), JSON.stringify(data, null, 2) + '\n')
+  function event(stage, facts) { record('B1/U1/D01/' + stage, facts) }
+  async function observe() {
+    return activeCards().evaluateAll(nodes => {
+      const read = n => {
+        const style = getComputedStyle(n)
+        return [style.borderTopLeftRadius, style.borderTopRightRadius, style.borderBottomRightRadius, style.borderBottomLeftRadius]
+      }
+      return nodes.map(n => ({
+        label: n.querySelector('.text-lg.font-bold')?.textContent,
+        radius: read(n),
+        thumbnail: n.querySelector('svg') ? read(n.querySelector('svg')) : null,
+        className: n.className, style: n.getAttribute('style'),
+      }))
+    })
   }
-  const cards=frame.locator('.grid > div.rounded-md')
-  const blog=cards.filter({hasText:'Blog database schema'})
-  const hr=cards.filter({hasText:'Human resources schema'})
-  const read = () => cards.evaluateAll(nodes=>nodes.map(n=>({
-    label:n.querySelector('.text-lg.font-bold')?.textContent,
-    radius:['borderTopLeftRadius','borderTopRightRadius','borderBottomRightRadius','borderBottomLeftRadius'].map(key=>getComputedStyle(n)[key]),
-    thumbnail: n.querySelector('svg') ? getComputedStyle(n.querySelector('svg')).borderRadius : null,
-    marker:n.getAttribute('data-inspector-target'),
-    viewport:[innerWidth,innerHeight]
-  })))
-  const snap=async()=> (await helper('handoff',String(design.port)))[0]
-  await goto()
-  assert.equal(await blog.count(),1)
-  assert.equal(await hr.count(),1)
-  const before=await read()
-  assert.deepEqual(before[0].viewport,[1280,900])
-  assert.ok(before.length>=2 && before.every(r=>r.radius.every(v=>v==='6px')))
-  record('U1 D01 primary V0',{state:before,journal:await snap(),frame:await blog.evaluate(()=>location.href), host:page.url()})
-  await blog.scrollIntoViewIfNeeded()
-  const label=blog.getByText('Blog database schema',{exact:true})
-  const levels=await label.evaluate(n=>{
-    let count=0, item=n
-    const card=n.closest('.grid > div.rounded-md')
-    while(item && item!==card){item=item.parentElement;count++}
-    if(!item)throw Error('Card and label are not related')
+  async function matchViewport(stage) {
+    const first = await frames()
+    const shell = await page.evaluate(() => [innerWidth, innerHeight, devicePixelRatio, visualViewport.scale])
+    if (first.viewport[0] !== expectedViewport[0] || first.viewport[1] !== expectedViewport[1]) {
+      await page.setViewportSize({width: shell[0] + expectedViewport[0] - first.viewport[0],
+        height: shell[1] + expectedViewport[1] - first.viewport[1]})
+    }
+    const after = await frames()
+    event('viewport', {stage, first, shell, after, finalShell:page.viewportSize()})
+    assert.deepEqual(after.viewport, expectedViewport)
+    return after
+  }
+  async function enterCatalog() {
+    if (await frame.locator('html').evaluate(() => location.pathname) !== '/templates') {
+      await frame.locator('a[href="/templates"]:visible').first().click({timeout:15000})
+    }
+    await labels(targetTitle).waitFor()
+    assert.equal(await frame.locator('html').evaluate(() => location.pathname),'/templates')
+  }
+  async function fork(label, purpose) {
+    const [editor] = await Promise.all([context.waitForEvent('page'), labels(label).locator('..').getByRole('button').click()])
+    await editor.waitForLoadState('domcontentloaded')
+    await editor.locator('#canvas foreignObject').first().waitFor({timeout:15000})
+    assert.equal(new URL(editor.url()).origin, design.origin)
+    assert.match(new URL(editor.url()).pathname, /^\/editor\/templates\/[^/]+$/)
+    const tables = await editor.locator('#canvas foreignObject').allTextContents()
+    event('fork/' + purpose,{url:editor.url(), tables})
+    return editor
+  }
+
+  await page.goto(studioUrl('/templates'),{waitUntil:'domcontentloaded'})
+  await page.waitForFunction(() => document.querySelector('#app-preview')?.dataset.inspectorDocument)
+  await enterCatalog()
+  await frame.locator('html').evaluate(() => document.fonts.ready.then(() => true))
+  await matchViewport('entry')
+  const baseline = await observe()
+  assert.equal(baseline.length, 6)
+  assert.ok(baseline.some(row => row.label === protectedTitle))
+  assert.ok(baseline.every(row => row.radius.every(value => value === '6px')))
+  const initial = await snapshot()
+  assert.equal(initial.operations.length,0)
+  event('entry', {state:baseline, journal:initial, frame:await frames(), sourceSha, host:page.url()})
+  await photograph(page,'D01-00-baseline')
+
+  // A same-origin custom card is seeded only through DrawDB's regular editor controls.
+  let customSeed
+  let editor
+  try {
+    editor = await fork(targetTitle, 'custom-seed')
+    const file = editor.getByText('File', {exact:true}).first()
+    await file.click({timeout:5000})
+    await editor.getByText('Rename',{exact:true}).click({timeout:5000})
+    const name = editor.getByPlaceholder('Name',{exact:true}).last()
+    await name.fill(customTitle,{timeout:5000})
+    const dialog = editor.getByRole('dialog')
+    await dialog.getByRole('button',{name:/^(ok|confirm|rename|save)$/i}).last().click({timeout:5000})
+    await file.click({timeout:5000})
+    await editor.getByText('Save as template',{exact:true}).click({timeout:5000})
+    const state = await observeDrawdb(editor)
+    assert.equal(state.indexedDB.templates.filter(row=>row.title === customTitle).length,1)
+    await save('D01-custom-fixture', state.indexedDB)
+    event('custom-seeded', {templateHash:digest(JSON.stringify(state.indexedDB.templates)), source:editor.url()})
+  } catch (error) {
+    event('custom-seed-blocked',{reason:error.message})
+    if (editor) await photograph(editor,'D01-custom-seed-error').catch(() => {})
+  } finally {
+    await editor?.close()
+    await page.bringToFront()
+  }
+  if (await custom.isVisible()) {
+    await custom.click()
+    if (await labels(customTitle).isVisible()) customSeed = (await observe()).find(row => row.label === customTitle)
+    event('custom-baseline',{customSeed})
+    await catalog.click()
+    await labels(targetTitle).waitFor()
+  }
+
+  const label = labels(targetTitle)
+  const levels = await label.evaluate((n, selector) => {
+    let item=n; let count=0
+    const card=n.closest(selector)
+    while (item && item!==card) {item=item.parentElement; count++}
+    if (!card || item!==card) throw Error('Visible label is outside the expected outer card')
     return count
-  })
+  },cardSelector)
   await label.click({modifiers:['Meta']})
   await panel('#design-tab')
-  for(let i=0;i<levels;i++) await panel('#parent')
-  const selected=await readPanel(worker,design.origin)
-  record('actual selection and panel controls',{selected,levels})
-  const scope=selected.scopeControl
-  if(scope && scope!=='shared') throw Error('Wrong actual scope before shared edit: '+scope)
-  for(const next of [10,14]){
-    try {
-      await panel('#control-border-radius')
-    }catch(e){
-      record('requested control unavailable',{next,panel:await readPanel(worker,design.origin),message:e.message}); return
-    }
+  for (let i=0;i<levels;i++) await panel('#parent')
+  await matchViewport('selection dock open')
+  const selected = await observePanel()
+  assert.equal(selected.radius,'6')
+  assert.ok(!selected.radiusReadonly)
+  event('select',{selected,levels,passedScopeControl:selected.scopeVisible || selected.scopeControlVisible})
+  await photograph(page,'D01-01-selected')
+
+  const edits = []
+  for (const [stage,value] of [['V1',10],['V2',14]]) {
+    await matchViewport(stage)
+    const before = await snapshot()
+    await panel('#control-border-radius')
     await page.keyboard.press('Control+a')
-    await page.keyboard.type(String(next))
-    const entered=await readPanel(worker,design.origin)
+    await page.keyboard.type(String(value))
+    const entered = (await observePanel()).radius
+    assert.equal(entered,String(value))
+    const commitTime = await page.evaluate(() => ({timeOrigin:performance.timeOrigin, now:performance.now()}))
     await page.keyboard.press('Enter')
-    const end=Date.now()+10000
-    let observed
-    do{
-      await page.waitForTimeout(150)
-      observed=await read()
-      if(observed.every(r=>r.radius.every(v=>v===next+'px')))break
-    }while(Date.now()<end)
-    const journal=await snap()
-    const state={next,entered,observed,journal,panel:await readPanel(worker,design.origin)}
-    record('requested shared edit observed',{next,entered:entered.radius,observed,journalOperations:journal.operations.length,panel:state.panel})
-    await writeFile(join(evidence,'D01-'+next+'.json'),JSON.stringify(state,null,2))
-    await photograph(page,'D01-'+next)
-    if(!observed.every(r=>r.radius.every(v=>v===next+'px')) || !journal.operations.some(op=>op.changes?.some(c=>c.requested===next+'px'))){
-      record('D01 subsequent continuity stages not reached',{from:next,reason:'Required shared effect or matching durable operation absent'});break
-    }
+    const first = await observe()
+    let observed = first
+    let journal
+    const deadline = Date.now()+10000
+    do {
+      observed = await observe()
+      journal = await snapshot()
+      if (observed.every(row=>row.radius.every(n=>n===value+'px')) &&
+          journal.operations.some(op=>op.changes?.some(change=>change.requested===value+'px'))) break
+      await page.waitForTimeout(160)
+    } while(Date.now()<deadline)
+    const current = await observePanel()
+    const result = {stage,value,entered,commitTime,first,observed,frame:await frames(),journal,beforeRevision:before.revision,
+      shared:observed.every(row=>row.radius.every(n=>n===value+'px')),
+      selected:observed.find(row=>row.label===targetTitle)?.radius,
+      independentShared:observed.find(row=>row.label===protectedTitle)?.radius,
+      thumbnailsUnchanged:observed.every(row=>JSON.stringify(row.thumbnail) === JSON.stringify(baseline.find(old=>old.label===row.label)?.thumbnail)),
+      panel:current}
+    assert.deepEqual(result.frame.viewport,expectedViewport)
+    edits.push(result)
+    event(stage,result)
+    await save('D01-' + stage,result)
+    await photograph(page,'D01-' + stage)
+  }
+
+  let protectedPeer
+  await custom.click()
+  if (customSeed) {
+    const after = (await observe()).find(row=>row.label===customTitle)
+    protectedPeer = {before:customSeed,after,unchanged:JSON.stringify(after?.radius)===JSON.stringify(customSeed.radius)}
+  }
+  await catalog.click()
+  await labels(targetTitle).waitFor()
+  const finalFork = await fork(targetTitle,'after-final')
+  await finalFork.close()
+  await page.bringToFront()
+  event('protect',{protectedPeer, thumbnailsUnchanged:edits.at(-1).thumbnailsUnchanged,sourceUnchanged:sourceSha===digest(await readFile(join(design.app,'src/pages/Templates.jsx')))})
+  if (!edits.every(result=>result.shared)) {
+    event('qualified-continuity-blocked',{reason:'The selected card changed without the required shared catalog effect.',revision:edits.at(-1).journal.revision,
+      operations:edits.at(-1).journal.operations.map(({id,status,scope,sourceOwner,reason,changes})=>({id,status,scope,sourceOwner,reason,changes}))})
   }
 }

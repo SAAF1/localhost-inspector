@@ -1,7 +1,7 @@
-name: Framework independent U1 witness B1
+name: Framework independent B1 U1 evaluation
 on:
   push:
-    branches: [experiment/preview-frameworks-20261130-r01/qa-b1-u1]
+    branches: [experiment/preview-frameworks-20261130-r01/qa-b1-independent]
     paths:
       - 'tests/pilots/qa-u1/**'
       - '.github/workflows/qa-u1.yml'
