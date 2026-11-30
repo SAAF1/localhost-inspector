@@ -122,17 +122,22 @@ const seeded = target => waitFor(async () => {
   return observed?.templates.length === 6 && observed
 }, 'Built-in DrawDB templates never populated', 30000)
 
-async function forkBank(page, origin) {
+async function openCatalog(page, origin) {
   await page.goto(origin + '/templates')
   await page.getByText('Bank schema', { exact: true }).waitFor({ timeout: 45000 })
+  return seeded(page)
+}
+
+async function forkBank(page) {
   // This public app's visible Fork button is icon-only and shares the title row.
   const bank = page.getByText('Bank schema', { exact: true }).locator('..').getByRole('button')
   const popup = page.waitForEvent('popup')
   await bank.click()
   const editor = await popup
   activePage = editor
-  await editor.waitForURL('**/editor/templates/*')
   await editor.locator('#diagram').getByText('accounts', { exact: true }).waitFor({ timeout: 45000 })
+  // DrawDB's default autosave assigns a local diagram URL after opening a template.
+  await editor.waitForURL('**/editor/diagrams/*')
   return editor
 }
 
@@ -159,31 +164,37 @@ try {
   const ordinaryPid = await start('DrawDB Vite production', [join(app, 'node_modules/vite/bin/vite.js'), 'preview',
     '--host', '127.0.0.1', '--port', String(ordinaryPort), '--strictPort'], app, ordinaryPort)
   assert.equal(await readlink(`/proc/${ordinaryPid}/cwd`), app)
-  const editor = await forkBank(await openProfile('ordinary-bank'), ordinaryOrigin)
-  const before = await seeded(editor)
+  const ordinary = await openProfile('ordinary-bank')
+  const before = await openCatalog(ordinary, ordinaryOrigin)
   assert.equal(before.diagrams.length, 0)
+  const editor = await forkBank(ordinary)
   assert.equal(await canvasTables(editor).count(), 7)
+  await editor.getByText('Settings', { exact: true }).hover()
+  await editor.getByText('Autosave', { exact: true }).click()
+  await waitFor(async () => JSON.parse((await state(editor)).settings).autosave === false, 'DrawDB Autosave did not turn off')
   const add = editor.locator('button').filter({ has: editor.locator('path[d^="M4 2 L20 2 A4 4"]') })
   await add.hover()
   await editor.getByText('Add table', { exact: true }).waitFor()
   await add.click()
   await waitFor(async () => await canvasTables(editor).count() === 8, 'Add Table did not add the eighth canvas table')
+  const unsaved = await state(editor)
+  assert.equal(unsaved.diagrams[0].tables, 7)
   await editor.keyboard.press('Control+s')
-  await editor.waitForURL('**/editor/diagrams/*')
   const savedUrl = editor.url()
-  const saved = await seeded(editor)
+  const saved = await waitFor(async () => {
+    const observed = await seeded(editor)
+    return observed.diagrams[0]?.tables === 8 && observed
+  }, 'Ordinary Save did not persist the eighth table')
   assert.deepEqual(saved.diagrams, [{ id: new URL(savedUrl).pathname.split('/').at(-1), tables: 8 }])
   await editor.reload()
   await waitFor(async () => await canvasTables(editor).count() === 8, 'Saved diagram did not reopen with eight canvas tables', 30000)
   await screenshot(editor, '01-public-bank-reopened')
-  record('public Bank fork saved and reopened', { before, saved, savedUrl, renderedTables: 8 })
+  record('public Bank fork saved and reopened', { before, unsaved, saved, savedUrl, renderedTables: 8 })
   await closeProfile()
 
-  const fresh = await forkBank(await openProfile('ordinary-fresh'), ordinaryOrigin)
-  const reset = await seeded(fresh)
+  const reset = await openCatalog(await openProfile('ordinary-fresh'), ordinaryOrigin)
   assert.deepEqual(reset, before)
-  assert.equal(await canvasTables(fresh).count(), 7)
-  record('separate ordinary profile reset IndexedDB and storage at the same origin', { reset, renderedTables: 7 })
+  record('separate ordinary profile reset IndexedDB and storage at the same origin', { reset })
   await closeProfile()
 
   await Promise.all([map, responses].map(path => mkdir(path)))
@@ -215,9 +226,11 @@ try {
   await settings.locator('#result').filter({ hasText: 'Connected' }).waitFor()
   await settings.close()
 
-  const publicEditor = await forkBank(page, workspaceOrigin)
+  assert.deepEqual(await openCatalog(page, workspaceOrigin), before)
+  const publicEditor = await forkBank(page)
   const route = new URL(publicEditor.url()).pathname
-  assert.deepEqual(await seeded(publicEditor), before)
+  const forked = await seeded(publicEditor)
+  assert.deepEqual(forked.diagrams, [{ id: route.split('/').at(-1), tables: 7 }])
   await publicEditor.close()
   activePage = page
   manifest.frames.push({ id: 'frame-2', label: 'Bank schema', route, steps: [], checkpoint: [] })
@@ -238,7 +251,7 @@ try {
     await cdp.send('Extensions.triggerAction', { id: extensionId, targetId: tab.targetId })
   } finally { await cdp.detach() }
   await page.locator('#app-preview[data-inspector-document]').waitFor({ state: 'attached' })
-  assert.deepEqual(await seeded(frame), before)
+  assert.deepEqual(await seeded(frame), forked)
   const frameUrl = await frame.locator('html').evaluate(() => location.href)
   assert.equal(frameUrl, workspaceOrigin + route)
   const sourceResponse = await fetch(workspaceOrigin + '/src/main.jsx')
