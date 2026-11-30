@@ -72,6 +72,12 @@ export A4_PREPARATION
 A4_PREPARATION=$(node "$prep_root/prepare.mjs" "$subject")
 export A4_STATE="$workspace/primary"
 cp "$A4_PREPARATION" "$evidence/preparation.json"
+
+start ordinary "$subject" "$ordinary_port" /editor node "$prep_root/serve-export.mjs" "$subject/apps/www/out" "$ordinary_port"
+ordinary_status=0
+node "$prep_root/smoke.mjs" ordinary "http://127.0.0.1:$ordinary_port" || ordinary_status=$?
+stop
+
 (
   cd "$host"
   npm run check
@@ -83,10 +89,6 @@ for output in "$subject/apps/www/out" "$host/dist"; do
   (cd "$output" && find . -type f -print0 | sort -z | xargs -0 sha256sum) >"$evidence/$(basename "$output")-bundle.sha256"
 done
 
-start ordinary "$subject" "$ordinary_port" /editor node "$prep_root/serve-export.mjs" "$subject/apps/www/out" "$ordinary_port"
-node "$prep_root/smoke.mjs" ordinary "http://127.0.0.1:$ordinary_port"
-stop
-
 start native-editor "$host" "$edit_port" /api/document node node_modules/vite/bin/vite.js preview --host 127.0.0.1 --port "$edit_port" --strictPort
 node "$prep_root/smoke.mjs" editor "http://127.0.0.1:$edit_port"
 stop
@@ -96,3 +98,4 @@ node "$prep_root/smoke.mjs" render "http://127.0.0.1:$render_port"
 stop
 git -C "$subject" diff --exit-code
 test -z "$(git -C "$subject" status --porcelain)"
+exit "$ordinary_status"

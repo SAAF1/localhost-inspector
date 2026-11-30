@@ -15,7 +15,6 @@ const write = (name, data) => writeFile(resolve(evidence, name), JSON.stringify(
 const capture = (page, name) => page.screenshot({ path: resolve(evidence, name), animations: "disabled" });
 const graph = (scope, label) => scope.locator(`[aria-label="${label}"] .jsoncrack-space`);
 const library = "Reusable JSON Crack graph";
-const app = "App graph view";
 
 function observe(page) {
   page.on("pageerror", error => diagnostics.errors.push(error.stack));
@@ -34,7 +33,7 @@ async function metric(locator) {
     const document = node.ownerDocument;
     const view = document.defaultView;
     await document.fonts.ready;
-    const css = view.getComputedStyle(node);
+    const css = view.getComputedStyle(node.closest('[aria-label="JSON data visualization"]') ?? node);
     const rect = node.getBoundingClientRect().toJSON();
     const frame = view.frameElement;
     return {
@@ -75,15 +74,28 @@ async function editor(page) {
   await page.goto(origin);
   const iframe = page.frameLocator("iframe").first();
   const node = graph(iframe, library);
-  await graph(iframe, app).getByText("Apple", { exact: false }).first().waitFor({ timeout: 25000 });
+  await node.getByText("Apple", { exact: false }).first().waitFor({ timeout: 25000 });
   await iframe.getByText("fruits:", { exact: true }).waitFor({ timeout: 10000 });
-  const desktop = await metric(graph(iframe, app));
+  const desktopControl = page.getByTitle("Switch to Desktop 1280 × 900 viewport", { exact: true });
+  if (await desktopControl.isEnabled()) await desktopControl.click();
+  const desktop = await metric(node);
   assert.deepEqual(desktop.viewport, { width, height, dpr: 1, visualScale: 1 });
   await capture(page, "native-editor-1280.png");
   await page.getByTitle("Switch to Tablet 768 × 900 viewport", { exact: true }).click();
-  await node.scrollIntoViewIfNeeded();
+  await iframe.locator("body").evaluate(body => new Promise((done, fail) => {
+    const view = body.ownerDocument.defaultView;
+    const timeout = view.setTimeout(() => fail(new Error("Tablet app frame did not reach 768 CSS pixels")), 5000);
+    const check = () => {
+      if (view.innerWidth === 768) {
+        view.clearTimeout(timeout);
+        done();
+      } else view.requestAnimationFrame(check);
+    };
+    check();
+  }));
   const before = await metric(node);
-  assert.equal(before.viewport.width, 768);
+  assert.deepEqual(before.viewport, { width: 768, height, dpr: 1, visualScale: 1 });
+  assert.equal(before.css.background, "rgb(20, 20, 20)");
   await node.click({ position: { x: 30, y: 30 } });
   const theme = page.getByLabel("Canvas theme", { exact: true });
   await theme.selectOption("light");
@@ -95,8 +107,9 @@ async function editor(page) {
   const props = durable.variants[0].data.content[2].props.content[0].props;
   assert.equal(props.theme, "light");
   const after = await metric(node);
+  assert.equal(after.css.background, "rgb(247, 247, 247)");
   await capture(page, "native-editor-768-selected.png");
-  await write("editor.json", { desktop, before, after, selected, documentId: durable.id, variantId: durable.variants[0].id, revision: durable.variants[0].revision });
+  await write("editor.json", { desktop, before, after, selected, documentId: durable.storeId, variantId: durable.variants[0].id, revision: durable.variants[0].revision });
 }
 
 async function render(page) {
@@ -106,23 +119,19 @@ async function render(page) {
   assert.equal(await page.locator("[data-revision]").getAttribute("data-revision"), "1");
   assert.equal(await page.locator("[data-variant]").getAttribute("data-variant"), "original");
   assert.equal(await page.getByRole("navigation", { name: "Saved region" }).count(), 0);
-  await page.getByRole("button", { name: "search", exact: true }).click();
-  await page.getByPlaceholder("Search nodes").waitFor({ timeout: 8000 });
-  const desktop = await metric(graph(page, app));
-  const darkHostLightLibrary = await metric(node);
+  const desktop = await metric(node);
   const edit = JSON.parse(await readFile(resolve(evidence, "editor.json"), "utf8"));
-  assert.equal(darkHostLightLibrary.css.background, edit.after.css.background);
+  assert.equal(desktop.css.background, edit.after.css.background);
   assert.equal(desktop.theme, "dark");
   await capture(page, "native-fresh-1280-dark.png");
   await page.setViewportSize({ width: 768, height });
-  await page.getByRole("button", { name: "preferences" }).click();
-  await page.getByRole("menuitem", { name: "Light Mode" }).click();
+  await page.getByTitle("Light Mode", { exact: true }).click();
   await page.locator('html[data-mantine-color-scheme="light"]').waitFor({ state: "attached" });
-  const tablet = await metric(graph(page, app));
+  const tablet = await metric(node);
   assert.equal(tablet.viewport.width, 768);
   assert.equal(tablet.theme, "light");
   await capture(page, "native-fresh-768-light.png");
-  await write("renderer.json", { desktop, tablet, darkHostLightLibrary, openedSearch: true, variant: "original", revision: 1 });
+  await write("renderer.json", { desktop, tablet, variant: "original", revision: 1 });
 }
 
 try {

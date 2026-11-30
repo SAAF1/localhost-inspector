@@ -7,7 +7,8 @@ import { darkTheme, lightTheme } from "../../src/constants/theme";
 import example from "../../src/data/example.json";
 import { BottomBar } from "../../src/features/editor/BottomBar";
 import { ThemeToggle } from "../../src/features/editor/Toolbar/ThemeToggle";
-import { GraphView } from "../../src/features/editor/views/GraphView";
+import { OpenInToDiagram } from "../../src/features/editor/views/GraphView/OpenInToDiagram";
+import { SecureInfo } from "../../src/features/editor/views/GraphView/SecureInfo";
 import { TreeView } from "../../src/features/editor/views/TreeView";
 import useConfig from "../../src/store/useConfig";
 import useJson from "../../src/store/useJson";
@@ -63,21 +64,14 @@ function RegionRoot({ children, theme, styleUrls }) {
   );
 }
 
-function AppGraph({ isWidget, puck }) {
-  return (
-    <Box ref={puck?.dragRef} h="100%" aria-label="App graph view">
-      <GraphView isWidget={isWidget} />
-    </Box>
-  );
-}
-
-function LibraryGraph({ layoutDirection, trackpadZoom, showGrid, showControls, centerOnLayout, theme, json, puck }) {
+function LibraryGraph({ layoutDirection, trackpadZoom, showGrid, showControls, centerOnLayout, theme, json, showAppOverlays, puck }) {
   const inheritedTheme = useContext(FrameContext);
   return (
-    <Box ref={puck?.dragRef} h="100%" aria-label="Reusable JSON Crack graph">
+    <Box ref={puck?.dragRef} h="100%" pos="relative" aria-label="Reusable JSON Crack graph">
       <JSONCrack json={json} layoutDirection={layoutDirection} trackpadZoom={trackpadZoom}
         showGrid={showGrid} showControls={showControls} centerOnLayout={centerOnLayout}
         theme={theme === "inherit" ? inheritedTheme : theme} />
+      {showAppOverlays && <><SecureInfo /><OpenInToDiagram /></>}
     </Box>
   );
 }
@@ -91,7 +85,7 @@ const graphFields = {
   showGrid: toggle("Show grid"),
 };
 const graphDefaults = { layoutDirection: "RIGHT", trackpadZoom: false, showGrid: true };
-const panelChildren = ["AppGraph", "LibraryGraph", "TreeView", "EditorBar", "ThemeToggle"];
+const panelChildren = ["LibraryGraph", "TreeView", "EditorBar", "ThemeToggle"];
 
 export function createConfig(scenario, styleUrls = []) {
   const initialTheme = scenario.theme ?? "dark";
@@ -115,14 +109,6 @@ export function createConfig(scenario, styleUrls = []) {
           </Box>
         ),
       },
-      AppGraph: {
-        label: "App graph view",
-        inline: true,
-        permissions: { duplicate: false, delete: false, insert: false },
-        fields: { isWidget: toggle("Widget mode") },
-        defaultProps: { isWidget: false },
-        render: props => <AppGraph {...props} />,
-      },
       LibraryGraph: {
         label: "Reusable JSON Crack graph",
         inline: true,
@@ -132,8 +118,9 @@ export function createConfig(scenario, styleUrls = []) {
           showControls: toggle("Built-in controls"),
           centerOnLayout: toggle("Fit after layout"),
           json: { type: "textarea", label: "Graph JSON" },
+          showAppOverlays: toggle("App graph overlays"),
         },
-        defaultProps: { ...graphDefaults, showControls: true, centerOnLayout: true, theme: "inherit", json: exampleText },
+        defaultProps: { ...graphDefaults, showControls: true, centerOnLayout: true, theme: "inherit", json: exampleText, showAppOverlays: true },
         render: props => <LibraryGraph {...props} />,
       },
       TreeView: {

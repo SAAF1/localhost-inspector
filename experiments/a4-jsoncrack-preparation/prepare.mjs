@@ -68,9 +68,10 @@ const preparation = {
   initialData: {
     root: { props: {} },
     content: [
-      panel("app-graph", 560, "AppGraph", { isWidget: false }),
+      { type: "ThemeToggle", props: { id: "ThemeToggle-app" } },
+      { type: "EditorBar", props: { id: "EditorBar-app" } },
+      panel("library-graph", 560, "LibraryGraph", { ...graphDefaults, theme: "inherit", showControls: true, centerOnLayout: true, json: JSON.stringify(example, null, 2), showAppOverlays: true }),
       panel("tree", 240, "TreeView"),
-      panel("library-graph", 460, "LibraryGraph", { ...graphDefaults, theme: "inherit", showControls: true, centerOnLayout: true, json: JSON.stringify(example, null, 2) }),
     ],
   },
 };
