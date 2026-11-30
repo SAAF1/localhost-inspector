@@ -1,0 +1,24 @@
+{
+  "kind": "generate",
+  "set": "v-bf2ec446b25d43a3bcbd6a360c95f010",
+  "requestSha256": "08e8473cb11265feffb672e7f9c054a2d25d1ec2257ac3fffcadf65f4a44bcf9",
+  "patchSha256": "53323610e18851a014b12bbc35e31e0258bf87920816a318d00859e36e80843a",
+  "variants": [
+    {
+      "id": "compact",
+      "name": "Compact"
+    },
+    {
+      "id": "emphasized",
+      "name": "Emphasized"
+    }
+  ],
+  "sourceWorker": {
+    "model": "GPT-6.2 Sol",
+    "effort": "high",
+    "cleanContext": true,
+    "elapsedMinutes": 3,
+    "retries": 0,
+    "reportedBy": "campaign lead"
+  }
+}

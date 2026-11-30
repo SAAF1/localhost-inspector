@@ -10,10 +10,12 @@ import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 import { openInspector } from './tasker-browser.mjs'
 import { alternatives, sourceFile, writePublicDemo } from './tasker-demo.mjs'
+import { applySourceWorkerPatch, createSourceWorkerExchange } from './source-worker-exchange.mjs'
+import { VARIATION_ID, variationChoices } from '../../../scripts/flow/gui-variation-protocol.mjs'
 
 const [appArgument, evidenceArgument, trial = 'primary'] = process.argv.slice(2)
-if (!appArgument || !evidenceArgument || !['primary', 'switch-discard', 'shared-build', 'restart'].includes(trial)) {
-  throw Error('Usage: node tests/pilots/gui/tasker-variation.mjs TASKER_APP EVIDENCE [primary|switch-discard|shared-build|restart]')
+if (!appArgument || !evidenceArgument || !['primary', 'switch-discard', 'shared-build', 'restart', 'source-worker', 'source-worker-replay'].includes(trial)) {
+  throw Error('Usage: node tests/pilots/gui/tasker-variation.mjs TASKER_APP EVIDENCE [primary|switch-discard|shared-build|restart|source-worker|source-worker-replay]')
 }
 const repo = fileURLToPath(new URL('../../../', import.meta.url))
 const app = resolve(appArgument)
@@ -33,6 +35,10 @@ const sourceDiff = () => git(app, 'diff', '--no-ext-diff', '--', '.')
 const listen = port => fetch(originOf(port), { signal: AbortSignal.timeout(900) }).then(() => true, () => false)
 const env = { ...process.env, WRANGLER_SEND_METRICS: 'false', TZ: 'UTC' }
 let session, ordinary
+let exchangeSource
+const externalSource = trial.startsWith('source-worker')
+const publicReplay = trial === 'source-worker-replay'
+let choices = alternatives
 
 function record(event, details = {}) {
   const item = { trial, event, time: new Date().toISOString(), monotonicMs: performance.now(), ...details }
@@ -82,16 +88,22 @@ async function reserve() {
 }
 const snapshot = name => session.page.screenshot({ path: join(evidence, name + '.png'), animations: 'disabled' })
 const activeControl = page => page.getByLabel('Rendered alternative')
-const appStyle = () => session.title.evaluate(node => ({ px: getComputedStyle(node).fontSize,
-  spacing: getComputedStyle(node).letterSpacing, id: node.dataset.guiVariant ?? null, set: node.dataset.guiVariation ?? null,
-  text: node.innerText }))
+function observedTitle(node) {
+  const style = getComputedStyle(node)
+  return { presentation: { px: style.fontSize, spacing: style.letterSpacing, weight: style.fontWeight,
+    transform: style.textTransform, color: style.color, lineHeight: style.lineHeight },
+  id: node.dataset.guiVariant ?? null, set: node.dataset.guiVariation ?? null, text: node.innerText }
+}
+const appStyle = () => session.title.evaluate(observedTitle)
 const status = () => session.panel.getByRole('status')
 async function acknowledge(set, id, px) {
   await until(async () => await activeControl(session.page).inputValue() === id && (await appStyle()).id === id,
     'The selected label and rendered owner did not agree: ' + id)
   const observed = await appStyle()
-  assert.deepEqual([observed.set, observed.px], [set, px])
+  assert.equal(observed.set, set)
+  if (px) assert.equal(observed.presentation.px, px)
   record('variant correspondence', { set, id, observed })
+  return observed
 }
 async function selectVariant(id) { await activeControl(session.page).selectOption(id) }
 async function fault(set, id) {
@@ -138,6 +150,7 @@ async function reopen() {
 
 await mkdir(logs, { recursive: true })
 await mkdir(map, { recursive: true })
+if (trial === 'source-worker') exchangeSource = await createSourceWorkerExchange(app, evidence, record)
 const appPort = await reserve(), helperPort = await reserve(), apiInspectorPort = await reserve()
 const origin = originOf(appPort)
 const initial = await readFile(source, 'utf8')
@@ -158,7 +171,8 @@ try {
   assert.equal(await listen(8788), false, 'Tasker historical Vite API port is occupied')
   record('frozen setup', { candidate: git(repo, 'rev-parse', 'HEAD').trim(), tree: git(repo, 'rev-parse', 'HEAD^{tree}').trim(),
     tasker: git(app, 'rev-parse', 'HEAD').trim(), initialOwner: digest(initial), lock: digest(await readFile(join(app, 'package-lock.json'))),
-    backend: join(evidence, 'd1'), helperState: state, origin, ports: [...ports], mode: 'pre-authored public calibration' })
+    backend: join(evidence, 'd1'), helperState: state, origin, ports: [...ports],
+    mode: publicReplay ? 'source-worker public replay with re-ID' : externalSource ? 'exact source-worker rendezvous' : 'pre-authored public calibration' })
   const backend = join(evidence, 'd1')
   execFileSync(join(app, 'node_modules/.bin/wrangler'), ['d1','execute','tasker-db','--local','--file=./schema.sql','--persist-to',backend],
     { cwd: app, env, stdio: 'pipe' })
@@ -174,7 +188,7 @@ try {
   await until(() => helper.output.includes('helper listening'), 'Local Inspector helper did not start')
   session = await openInspector(repo, evidence, origin, helperPort, state, 'main')
   record('installed Inspector attached', { browser: session.chrome, url: session.page.url(), profile: join(evidence, 'profiles/main') })
-  assert.equal((await appStyle()).px, '28px')
+  assert.equal((await appStyle()).presentation.px, '28px')
   const peers = await session.frame.locator('.view-title, .calendar-monthbar__meta').evaluateAll(
     nodes => nodes.map(node => getComputedStyle(node).fontSize))
   await session.title.click({ modifiers: ['Meta'] })
@@ -190,15 +204,16 @@ try {
   assert.equal(generation.productContext.selection.classes, 'calendar-monthbar__title')
   await writeFile(join(evidence, 'generation-request.json'), JSON.stringify(generation, null, 2))
   record('ordinary source request captured', { set, request: generation })
-  // This is a controlled public app fixture, independent from any measured agent invocation.
-  await writePublicDemo(app, set, { broken: trial === 'shared-build' })
+  if (exchangeSource) choices = await exchangeSource(generation)
+  else if (publicReplay) choices = await replayWorkerOutput(set)
+  else await writePublicDemo(app, set, { broken: trial === 'shared-build' })
   await writeFile(join(evidence, 'temporary-switch.diff'), sourceDiff())
   if (trial !== 'shared-build') {
     await until(async () => (await appStyle()).id === 'original', 'Prepared marker did not reach the real Vite app')
     await session.page.locator('#gui-publish').waitFor()
   }
   if (trial === 'switch-discard') await fault(set, 'compact')
-  await session.panel.getByLabel('Agent’s alternative IDs and names').fill(JSON.stringify(alternatives))
+  await session.panel.getByLabel('Agent’s alternative IDs and names').fill(JSON.stringify(choices))
   await session.panel.getByRole('button', { name: 'Show alternatives' }).click()
   if (trial === 'shared-build') {
     await status().filter({ hasText: 'did not render' }).waitFor()
@@ -210,7 +225,7 @@ try {
     await session.panel.getByRole('button', { name: 'Discard alternatives…' }).click()
     await session.page.getByRole('dialog').getByRole('button', { name: 'Discard alternatives', exact: true }).click()
     await status().filter({ hasText: 'original source file was restored' }).waitFor()
-    await until(async () => (await appStyle()).px === '28px', 'Ordinary app did not recover after restoring the source')
+    await until(async () => (await appStyle()).presentation.px === '28px', 'Ordinary app did not recover after restoring the source')
     assert.equal(await readFile(source, 'utf8'), initial)
   } else {
     if (trial === 'switch-discard') {
@@ -220,7 +235,7 @@ try {
       await snapshot('initial-switch-refusal')
       await recover()
     }
-    await acknowledge(set, 'compact', '23px')
+    const initialRender = await acknowledge(set, choices[0].id, externalSource ? null : '23px')
     if (trial === 'switch-discard') await fault(set, 'emphasis')
     await session.panel.getByRole('button', { name: 'Next alternative' }).click()
     if (trial === 'switch-discard') {
@@ -229,7 +244,8 @@ try {
       await snapshot('later-switch-refusal')
       await recover()
     }
-    await acknowledge(set, 'emphasis', '34px')
+    const later = await acknowledge(set, choices[1].id, externalSource ? null : '34px')
+    assert.notDeepEqual(later.presentation, initialRender.presentation, 'The two alternatives must look different')
     await snapshot('emphasis')
     if (trial === 'restart') {
       await stop(workspace)
@@ -286,37 +302,49 @@ try {
 }
 
 async function runPrimary(set, peers) {
+  const [compact, emphasis] = choices
+  const compactPixels = externalSource ? null : '23px'
+  const emphasisPixels = externalSource ? null : '34px'
   await selectVariant('original')
   await acknowledge(set, 'original', '28px')
-  await selectVariant('compact')
-  await acknowledge(set, 'compact', '23px')
+  await selectVariant(compact.id)
+  await acknowledge(set, compact.id, compactPixels)
   const firstMonth = (await appStyle()).text
   await session.frame.getByRole('button', { name: 'Next', exact: true }).click()
   await until(async () => (await appStyle()).text !== firstMonth, 'Natural Next month interaction did not work')
-  await acknowledge(set, 'compact', '23px')
+  await acknowledge(set, compact.id, compactPixels)
   await session.frame.getByRole('button', { name: 'Previous', exact: true }).click()
   assert.equal((await appStyle()).text, firstMonth)
   const day = session.frame.locator('.calendar-day:not(.is-muted)').first()
   await day.click()
   const draft = session.frame.getByRole('textbox', { name: 'Title' })
   await draft.fill('A5 public disposable draft')
-  await selectVariant('emphasis')
-  await acknowledge(set, 'emphasis', '34px')
+  await draft.evaluate(node => node.ownerDocument.defaultView.localStorage.setItem('a5-public-state-probe', 'shared'))
+  await selectVariant(emphasis.id)
+  await acknowledge(set, emphasis.id, emphasisPixels)
   assert.equal(await draft.inputValue(), 'A5 public disposable draft')
+  const stored = await draft.evaluate(node => {
+    const storage = node.ownerDocument.defaultView.localStorage
+    const value = storage.getItem('a5-public-state-probe')
+    storage.removeItem('a5-public-state-probe')
+    return value
+  })
+  assert.equal(stored, 'shared')
   await session.frame.getByRole('button', { name: 'Add task', exact: true }).click()
   await session.frame.locator('.mini-task').getByText('A5 public disposable draft').waitFor()
-  await selectVariant('compact')
-  await acknowledge(set, 'compact', '23px')
+  await selectVariant(compact.id)
+  await acknowledge(set, compact.id, compactPixels)
   await session.frame.locator('.mini-task').getByText('A5 public disposable draft').waitFor()
   const backend = await fetch(origin + '/api/tasks').then(response => response.json())
   assert.ok(JSON.stringify(backend).includes('A5 public disposable draft'))
   assert.deepEqual(await session.frame.locator('.view-title, .calendar-monthbar__meta').evaluateAll(
     nodes => nodes.map(node => getComputedStyle(node).fontSize)), peers)
-  record('live form draft and real backend record shared across alternatives', { set, peers, backend: digest(JSON.stringify(backend)) })
-  await selectVariant('emphasis')
-  await acknowledge(set, 'emphasis', '34px')
+  record('live form draft, local storage, and real backend record shared across alternatives',
+    { set, peers, localStorageProbe: stored, backend: digest(JSON.stringify(backend)) })
+  await selectVariant(emphasis.id)
+  await acknowledge(set, emphasis.id, emphasisPixels)
   await reopen()
-  await acknowledge(set, 'emphasis', '34px')
+  const retained = await acknowledge(set, emphasis.id, emphasisPixels)
   const fresh = await openInspector(repo, evidence, origin, helperPort, state, 'new-profile')
   try {
     await fresh.openPanel()
@@ -328,14 +356,17 @@ async function runPrimary(set, peers) {
   const handoff = session.panel.getByLabel('Source agent request')
   await handoff.waitFor()
   const keepRequest = JSON.parse(await handoff.inputValue())
-  assert.equal(keepRequest.productContext.variant.id, 'emphasis')
-  await writeFile(join(evidence, 'keep-request.json'), JSON.stringify(keepRequest, null, 2))
+  assert.equal(keepRequest.productContext.variant.id, emphasis.id)
+  if (!exchangeSource) await writeFile(join(evidence, 'keep-request.json'), JSON.stringify(keepRequest, null, 2))
   record('ordinary Keep request captured', { set, request: keepRequest })
   await session.panel.getByRole('button', { name: 'Check source cleanup' }).click()
   await status().filter({ hasText: 'still has temporary code' }).waitFor()
-  // The public calibration simulates an agent response with a pre-authored source edit.
-  await writeFile(source, initial)
-  await writePublicDemo(app, set, { keep: keepRequest.productContext.variant.id })
+  if (publicReplay) return
+  if (exchangeSource) await exchangeSource(keepRequest)
+  else {
+    await writeFile(source, initial)
+    await writePublicDemo(app, set, { keep: emphasis.id })
+  }
   await session.panel.getByRole('button', { name: 'Check source cleanup' }).click()
   await status().filter({ hasText: 'Verify the ordinary app' }).waitFor()
   const accepted = sourceDiff()
@@ -349,19 +380,41 @@ async function runPrimary(set, peers) {
   start('ordinary-source-preview', 'npm', ['run', 'preview', '--', '--host', '127.0.0.1', '--port', String(port), '--strictPort'], app)
   await until(() => listen(port), 'Fresh ordinary build did not start')
   ordinary = await chromium.launch({ headless: true })
-  const page = await ordinary.newPage()
+  const viewport = await session.title.evaluate(node => {
+    const window = node.ownerDocument.defaultView
+    return { width: window.innerWidth, height: window.innerHeight }
+  })
+  const page = await ordinary.newPage({ viewport })
   await page.goto(ordinaryOrigin + '/#/calendar')
   const title = page.locator('.calendar-monthbar__title')
-  assert.equal(await title.evaluate(node => getComputedStyle(node).fontSize), '34px')
+  assert.deepEqual((await title.evaluate(observedTitle)).presentation, retained.presentation)
   assert.equal(await page.locator('[data-gui-variant], [data-gui-variation], #localhost-inspector').count(), 0)
   assert.equal(await page.evaluate(() => Object.keys(localStorage).some(key => key.startsWith('gui:variation:'))), false)
   const before = await title.innerText()
   await page.getByRole('button', { name: 'Next', exact: true }).click()
   assert.notEqual(await title.innerText(), before)
-  assert.equal(await title.evaluate(node => getComputedStyle(node).fontSize), '34px')
+  assert.deepEqual((await title.evaluate(observedTitle)).presentation, retained.presentation)
   assert.deepEqual(await page.locator('.view-title, .calendar-monthbar__meta').evaluateAll(
     nodes => nodes.map(node => getComputedStyle(node).fontSize)), peers)
   await page.screenshot({ path: join(evidence, 'source-only.png'), animations: 'disabled' })
   record('fresh ordinary built Tasker source retained the selected design, peer sizes, and real month interaction', { set, buildDigest,
-    accepted: digest(accepted), owner: sourceFile, ordinaryOrigin })
+    accepted: digest(accepted), owner: sourceFile, ordinaryOrigin, viewport })
+}
+
+async function replayWorkerOutput(set) {
+  const directory = resolve(process.env.A5_PUBLIC_WORKER_OUTPUT ?? '')
+  const [rawResponse, patch] = await Promise.all([readFile(join(directory, 'generation.json'), 'utf8'),
+    readFile(join(directory, 'generation.diff'), 'utf8')])
+  const receipt = JSON.parse(rawResponse)
+  if (!VARIATION_ID.test(receipt.set) || !patch.includes(receipt.set) || digest(patch) !== receipt.patchSha256) {
+    throw Error('The public generation patch does not match its source-worker receipt.')
+  }
+  const translated = patch.replaceAll(receipt.set, set)
+  await writeFile(join(evidence, 'original-source-worker-generation.json'), rawResponse)
+  await writeFile(join(evidence, 'original-source-worker-generation.diff'), patch)
+  await writeFile(join(evidence, 'translated-source-worker-generation.diff'), translated)
+  const file = applySourceWorkerPatch(app, translated)
+  record('public worker source re-ID only', { file, originalSet: receipt.set, newSet: set,
+    originalPatch: digest(patch), translatedPatch: digest(translated) })
+  return variationChoices(receipt.variants).slice(1)
 }

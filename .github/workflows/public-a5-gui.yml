@@ -4,6 +4,7 @@ on:
     branches: [experiment/preview-frameworks-20261130-r01/a5-gui]
     paths:
       - '.github/workflows/public-a5-gui.yml'
+      - 'docs/experiments/a5/public-worker/**'
       - 'scripts/flow/**'
       - 'authored-source-file.mjs'
       - 'tests/**'
@@ -38,6 +39,27 @@ jobs:
           npm --prefix "$RUNNER_TEMP/a5-tasker/tasker-web" ci
       - name: Exercise the public Tasker workflow in the installed extension
         run: node tests/pilots/gui/tasker-variation.mjs "$RUNNER_TEMP/a5-tasker/tasker-web" "$RUNNER_TEMP/a5-evidence" "${{ matrix.trial }}"
+      - name: Register the public source-worker output in another disposable trial
+        if: matrix.trial == 'primary' && hashFiles('docs/experiments/a5/public-worker/generation.json') != ''
+        env:
+          A5_PUBLIC_WORKER_OUTPUT: ${{ github.workspace }}/docs/experiments/a5/public-worker
+        run: |
+          git -C "$RUNNER_TEMP/a5-tasker" worktree add --detach "$RUNNER_TEMP/a5-worker-tasker" bd697c0cc8e6091868400219076d6ff317c9ae40
+          npm --prefix "$RUNNER_TEMP/a5-worker-tasker/tasker-web" ci
+          node tests/pilots/gui/tasker-variation.mjs "$RUNNER_TEMP/a5-worker-tasker/tasker-web" "$RUNNER_TEMP/a5-worker-evidence" source-worker-replay
+      - name: Publish the separate public source-worker registration
+        if: always() && matrix.trial == 'primary' && hashFiles('docs/experiments/a5/public-worker/generation.json') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: a5-tasker-source-worker-replay
+          path: |
+            ${{ runner.temp }}/a5-worker-evidence/*.ndjson
+            ${{ runner.temp }}/a5-worker-evidence/*.json
+            ${{ runner.temp }}/a5-worker-evidence/*.diff
+            ${{ runner.temp }}/a5-worker-evidence/*.png
+            ${{ runner.temp }}/a5-worker-evidence/output/*.log
+          if-no-files-found: warn
+          retention-days: 7
       - name: Publish public evidence and operation lineage
         if: always()
         uses: actions/upload-artifact@v4

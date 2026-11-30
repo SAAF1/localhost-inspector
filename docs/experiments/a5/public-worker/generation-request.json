@@ -1,0 +1,26 @@
+{
+  "kind": "generate",
+  "userRequest": "Show two ways to style this viewing-month title. Try one compact treatment and one with more emphasis. Keep the calendar navigation, filters, and task behavior the same.",
+  "productContext": {
+    "selection": {
+      "route": "/#/calendar",
+      "tag": "h3",
+      "text": "November 2026",
+      "classes": "calendar-monthbar__title"
+    },
+    "checkpoint": {
+      "head": "bd697c0cc8e6091868400219076d6ff317c9ae40",
+      "digest": "9af84e42c0460f4584edde95dad756981bfd66acbcbe274b58b3a17654563b42"
+    },
+    "set": "v-bf2ec446b25d43a3bcbd6a360c95f010"
+  },
+  "instructions": [
+    "Work in the currently serving application source folder. Use the selection as a clue and find the existing authored owner in source.",
+    "Preserve its original behavior and legitimate consumers. Leave unrelated work untouched.",
+    "Edit one existing tracked JSX or TSX owner file. Do not stage or commit. Produce exactly two alternatives alongside original.",
+    "Read localStorage['gui:variation:v-bf2ec446b25d43a3bcbd6a360c95f010'] on render and render original when absent or unknown.",
+    "Rerender on the window CustomEvent('gui:variation', { detail: { set, variant } }) for this set.",
+    "Mark every rendered root with data-gui-variation=\"v-bf2ec446b25d43a3bcbd6a360c95f010\" and data-gui-variant equal to the actually rendered ID.",
+    "Return a JSON array of two objects with id and name for Inspector. IDs are lowercase letters, digits and dashes, up to 40; original is implicit."
+  ]
+}
