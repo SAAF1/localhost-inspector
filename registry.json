@@ -12,31 +12,21 @@
       "owner_claim_id": "b9a53e7c-1c98-44eb-a5ae-55d9c1097deb",
       "claim_parent_commit": null,
       "claimed_at": "2026-11-30T10:49:14Z",
-      "last_checkpoint_at": "2026-11-30T11:52:49.520Z",
+      "last_checkpoint_at": "2026-11-30T12:05:26.833Z",
       "owner_released_at": null,
       "release_reason": null,
       "campaign_started_at": "2026-11-30T10:46:00Z",
       "elapsed_deadline": "2026-11-30T22:46:00Z",
-      "latest_checkpoint_url": "https://drive.google.com/file/d/1a0bC_F4YuJk1d0fGPPCCUVMKMpN4A2eY/view",
-      "candidate_manifest_url": "https://drive.google.com/file/d/1sqgxiq6WHyt2v9HhR5FD0ujm2k-wTuAF/view",
-      "aggregate_minutes_spent": 438,
-      "qa_minutes_spent": 60,
+      "latest_checkpoint_url": "https://drive.google.com/file/d/1NF5tRoPvwDS2aJHOnq9rmGswAYankY-W/view",
+      "candidate_manifest_url": "https://drive.google.com/file/d/1NF5tRoPvwDS2aJHOnq9rmGswAYankY-W/view",
+      "aggregate_minutes_spent": 528,
+      "qa_minutes_spent": 110,
       "outstanding_assignment_reservations": [
-        {
-          "owner": "a1_builder",
-          "pool": "A1",
-          "allocated_minutes": 75,
-          "minutes": 27,
-          "stop": "read-only source inventory before P2; product edits after lead release, then frozen build or 75m max. 45m held for preparation.",
-          "history": "none",
-          "routing": "gpt-6.2-sol/high",
-          "status": "assigned"
-        },
         {
           "owner": "qa_control_native_gate",
           "pool": "QA",
           "allocated_minutes": 42,
-          "minutes": 22,
+          "minutes": 9,
           "stop": "B1 and A3 first minimum blocks; report before 42 minutes",
           "routing": "gpt-6.2-sol/high",
           "history": "none",
@@ -46,7 +36,7 @@
           "owner": "qa_a2",
           "pool": "QA",
           "allocated_minutes": 35,
-          "minutes": 22,
+          "minutes": 10,
           "stop": "21 minimum; confirmed U1 witness and integrity then matched coverage",
           "routing": "gpt-6.2-sol/high",
           "history": "none",
@@ -56,18 +46,8 @@
           "owner": "plaincss_preparation",
           "pool": "A1/A6: one shared worker; split actual common time once",
           "allocated_minutes": 50,
-          "minutes": 44,
+          "minutes": 31,
           "stop": "30 admitted checkpoint per arm; 45 per arm max; no extension without lead",
-          "routing": "gpt-6.2-sol/high",
-          "history": "none",
-          "status": "assigned"
-        },
-        {
-          "owner": "a5_preparation",
-          "pool": "A5",
-          "allocated_minutes": 45,
-          "minutes": 41,
-          "stop": "usable frozen unfamiliar preparation, 30 admitted checkpoint, 45 max",
           "routing": "gpt-6.2-sol/high",
           "history": "none",
           "status": "assigned"
@@ -76,8 +56,28 @@
           "owner": "qa_a4",
           "pool": "QA",
           "allocated_minutes": 35,
-          "minutes": 31,
+          "minutes": 18,
           "stop": "21 minimum; native N-D05 and native stale then original task matrix",
+          "routing": "gpt-6.2-sol/high",
+          "history": "none",
+          "status": "assigned"
+        },
+        {
+          "owner": "qa_css_arms",
+          "pool": "QA",
+          "allocated_minutes": 55,
+          "minutes": 47,
+          "stop": "21 minimum per arm and private prospective supplemental witness/critical integrity within reservation",
+          "routing": "gpt-6.2-sol/high",
+          "history": "none",
+          "status": "assigned"
+        },
+        {
+          "owner": "qa_a5",
+          "pool": "QA",
+          "allocated_minutes": 40,
+          "minutes": 36,
+          "stop": "21 minimum; exact live-set D08, separate domain failure and R02",
           "routing": "gpt-6.2-sol/high",
           "history": "none",
           "status": "assigned"
@@ -85,12 +85,12 @@
       ],
       "live_worker_or_job_ids": [
         "work-master",
-        "a1_builder",
         "qa_control_native_gate",
         "qa_a2",
         "plaincss_preparation",
-        "a5_preparation",
-        "qa_a4"
+        "qa_a4",
+        "qa_css_arms",
+        "qa_a5"
       ],
       "process_ledger_url": "https://drive.google.com/file/d/1phgzqpGWRp9eF2SsAzr2HmcSo4pOiN55/view",
       "closed_reason": null,
@@ -112,7 +112,12 @@
         "https://drive.google.com/file/d/1-1K13xvq6zHMJv9kQfYQr75e1uFHaADI/view",
         "https://drive.google.com/file/d/1SVuuvt7BsdA7HVFKjmAU3kGljhewlphT/view",
         "https://drive.google.com/file/d/1a0bC_F4YuJk1d0fGPPCCUVMKMpN4A2eY/view",
-        "https://drive.google.com/file/d/1phgzqpGWRp9eF2SsAzr2HmcSo4pOiN55/view"
+        "https://drive.google.com/file/d/1phgzqpGWRp9eF2SsAzr2HmcSo4pOiN55/view",
+        "https://drive.google.com/file/d/1K5kKQRKpm1irTmncDFNfUZDWt_zqIeiV/view",
+        "https://drive.google.com/file/d/1aqM7G7sbcHM6O_3rrNyogwpL5JjbncGl/view",
+        "https://drive.google.com/file/d/13zJdbZdX_N9EReOD93HUhYFmljYoykFA/view",
+        "https://drive.google.com/file/d/1oqC-ftD-S7g7gOizN0brxh8oAy-hFXMV/view",
+        "https://drive.google.com/file/d/1NF5tRoPvwDS2aJHOnq9rmGswAYankY-W/view"
       ],
       "completed_ci": [
         {
@@ -126,9 +131,9 @@
         "https://github.com/SAAF1/localhost-inspector/actions/runs/46406978080"
       ],
       "accounting": {
-        "at": "2026-11-30T11:52:49.520Z",
+        "at": "2026-11-30T12:05:26.833Z",
         "method": "Conservative wall-clock assignment bounds charge tool waits once. Provider billing unavailable. Role worker time is within its allocation. The closeout retains the higher previous charge when a worker's narrower reported wall interval excludes initial reservation. Lead began independent B1 witnessed scoring after frozen separate preparation.",
-        "lead_minutes": 67,
+        "lead_minutes": 80,
         "closed": {
           "QA-reservations": 22,
           "common-regressions": 21,
@@ -146,15 +151,17 @@
           "a2_preparation": 18,
           "a4_preparation": 17,
           "a5_keep": 3,
-          "b1_d01_source": 1
+          "b1_d01_source": 1,
+          "a1_builder": 53,
+          "a5_preparation": 13
         },
         "active_charged_minutes": {
-          "a1_builder": 48,
-          "qa_control_native_gate": 20,
-          "qa_a2": 13,
-          "plaincss_preparation": 6,
-          "a5_preparation": 4,
-          "qa_a4": 4
+          "qa_control_native_gate": 33,
+          "qa_a2": 25,
+          "plaincss_preparation": 19,
+          "qa_a4": 17,
+          "qa_css_arms": 8,
+          "qa_a5": 4
         },
         "start_bounds_utc": {
           "pilot-observer": "10:52:02",
@@ -172,7 +179,9 @@
           "qa_a2": "11:40:30",
           "plaincss_preparation": "11:47:01",
           "a5_preparation": "11:49:12",
-          "qa_a4": "11:49:23"
+          "qa_a4": "11:49:23",
+          "qa_css_arms": "11:58:15",
+          "qa_a5": "12:01:48"
         }
       },
       "reserved_QA_first_screen_minutes": 147,
@@ -266,6 +275,14 @@
         {
           "owner": "b1_d01_source",
           "charged_minutes": 1
+        },
+        {
+          "owner": "a1_builder",
+          "charged_minutes": 53
+        },
+        {
+          "owner": "a5_preparation",
+          "charged_minutes": 13
         }
       ],
       "b1_sha": "24cd8ffa3434f2733db1629f1fa6ac0d8ea9770c",
@@ -320,7 +337,10 @@
           "status": "public tests; installed same-origin iframe achieved; unfrozen",
           "engine": "c592bcde74b0451d209e600112b1a1c98d6dc42d",
           "public_repair": "8e2fb82876428db12dc0ac0448912c11d14eb74c +13/-1 extension/cdp-css.js from public transport detach only; matched repeat pending",
-          "phase": "separate U1 preparation"
+          "phase": "separate U1 preparation",
+          "final_engine": "8e2fb82876428db12dc0ac0448912c11d14eb74c",
+          "report": "https://drive.google.com/file/d/1K5kKQRKpm1irTmncDFNfUZDWt_zqIeiV/view",
+          "prep": "https://drive.google.com/file/d/13zJdbZdX_N9EReOD93HUhYFmljYoykFA/view"
         },
         "A2": {
           "engine": "baa0d1b69abc9fda2f413566e231b5dda78cd9e0",
@@ -345,7 +365,8 @@
           "public": "https://github.com/SAAF1/localhost-inspector/actions/runs/46408855294",
           "phase": "two clean known-case actual workers and ordinary source-only validated (separate re-ID public replay); U1 preparation",
           "engine": "4248e76e7e77257257555045ea9f89501d4b3b15",
-          "report": "https://drive.google.com/file/d/1a0bC_F4YuJk1d0fGPPCCUVMKMpN4A2eY/view"
+          "report": "https://drive.google.com/file/d/1a0bC_F4YuJk1d0fGPPCCUVMKMpN4A2eY/view",
+          "prep": "https://drive.google.com/file/d/1oqC-ftD-S7g7gOizN0brxh8oAy-hFXMV/view"
         },
         "A6": {
           "public": "https://github.com/SAAF1/localhost-inspector/actions/runs/46409080726",
@@ -362,7 +383,29 @@
       "a4_preparation_url": "https://drive.google.com/file/d/1-1K13xvq6zHMJv9kQfYQr75e1uFHaADI/view",
       "a5_public_url": "https://drive.google.com/file/d/1SVuuvt7BsdA7HVFKjmAU3kGljhewlphT/view",
       "a5_clean_url": "https://drive.google.com/file/d/1a0bC_F4YuJk1d0fGPPCCUVMKMpN4A2eY/view",
-      "a6_public_url": "https://drive.google.com/file/d/1phgzqpGWRp9eF2SsAzr2HmcSo4pOiN55/view"
+      "a6_public_url": "https://drive.google.com/file/d/1phgzqpGWRp9eF2SsAzr2HmcSo4pOiN55/view",
+      "a1_public_url": "https://drive.google.com/file/d/1K5kKQRKpm1irTmncDFNfUZDWt_zqIeiV/view",
+      "a1_original_prep_url": "https://drive.google.com/file/d/1aqM7G7sbcHM6O_3rrNyogwpL5JjbncGl/view",
+      "a1_preparation_url": "https://drive.google.com/file/d/13zJdbZdX_N9EReOD93HUhYFmljYoykFA/view",
+      "a5_preparation_url": "https://drive.google.com/file/d/1oqC-ftD-S7g7gOizN0brxh8oAy-hFXMV/view",
+      "independent_screen_checkpoint_url": "https://drive.google.com/file/d/1NF5tRoPvwDS2aJHOnq9rmGswAYankY-W/view",
+      "review_branch": "https://github.com/SAAF1/localhost-inspector/blob/cfacbe79a105295c6b04c3998eb74846c8d37195/docs/experiments/framework-review/README.md",
+      "corrections": [
+        {
+          "arm": "A4",
+          "status": "U1 independently confirmed critical cross-basis stale overwrite in custom integration. Original candidate remains failed. Prospective untouched confirmation frozen before any repair.",
+          "known_failure_run": "https://github.com/SAAF1/localhost-inspector/actions/runs/46414185678",
+          "held_case_sha256": "619c5f53013a40d223488ab31369d83ef17ec202b7c9e8b940dde582c12e4b85",
+          "planned_funded_repair_min": 18,
+          "source": "unused non-QA A4 allocation; no worker dispatched until capacity"
+        }
+      ],
+      "exposure_update": "B1/A3 evaluator saw mixed U1/U2 reservation excerpt; excluded from clean U2 evaluation. A1/A6 new prospective supplemental witness locked before their U1 outputs; not part of originally reserved common denominator or original U1-M.",
+      "pending_source_worker_budget": {
+        "A5_U1_generate": 5,
+        "A5_U1_keep": 5,
+        "source": "protected QA; before dispatch confirm active slots and total bound. Separate 30-second notice."
+      }
     }
   ]
 }
