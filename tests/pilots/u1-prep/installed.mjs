@@ -110,6 +110,7 @@ async function dataReceipt(target, count) {
       templates: indexedDB.templates.map(template => template.title),
       templateContentSha256: sha(JSON.stringify(indexedDB.templates)),
       diagramIds: indexedDB.diagramIds,
+      diagramTableCounts: indexedDB.diagrams.map(diagram => diagram.tables.length),
       diagramContentSha256: sha(JSON.stringify(indexedDB.diagrams)),
       hash: sha(JSON.stringify({ settings: view.settings, templates: indexedDB.templates, diagrams: indexedDB.diagrams })),
     },
@@ -180,6 +181,7 @@ try {
       page = bank.page
       activePage = page
       sentinel = await dataReceipt(page, 1)
+      assert.deepEqual(sentinel.state.diagramTableCounts, [8])
       record('ordinary profile A forked Bank schema, added a table and saved through the app', { browser, state: sentinel.state, ...bank.receipt })
       await photograph(page, '05-ordinary-bank-saved')
     } else if (i === 1) {
@@ -187,7 +189,7 @@ try {
       record('same origin, fresh profile B stayed at the untouched app checkpoint', { browser, state: before.state })
     } else {
       assert.deepEqual(before.state, sentinel.state)
-      await waitFor(() => page.locator('#diagram foreignObject').count().then(count => count === 8), 'Saved Bank diagram did not reopen with eight canvas objects')
+      await waitFor(() => page.locator('#canvas foreignObject.group').count().then(count => count === 8), 'Saved Bank diagram did not reopen with eight canvas objects')
       record('ordinary profile A reopen retained its own saved Bank diagram', { browser, state: before.state, renderedCanvasObjects: 8 })
     }
     await context.close()

@@ -21,10 +21,11 @@ export async function bankDiagram(page, waitFor) {
   const diagram = await popup
   await diagram.waitForURL('**/editor/templates/*')
   const forkUrl = diagram.url()
-  const objects = diagram.locator('#diagram foreignObject')
+  const objects = diagram.locator('#canvas foreignObject.group')
   await waitFor(() => objects.count().then(count => count === 7), 'Bank fork did not display seven canvas objects')
-  const add = diagram.getByRole('button', { name: 'Add table', exact: true })
-  if (!(await add.isVisible())) await diagram.getByRole('tab', { name: /^Tables / }).click()
+  // The pinned toolbar renders its unlabeled Add Table icon inside the button.
+  const icon = diagram.locator('svg path[d="M4 2 L20 2 A4 4 0 0 1 22 4 L22 14 M14 22 L4 22 A4 4 0 0 1 1 18 L1 4 A4 4 0 0 1 5 2 M22 17 L22 25 M18 21 L26 21 M1 8 L22 8"]')
+  const add = diagram.locator('button').filter({ has: icon })
   await add.click()
   await waitFor(() => objects.count().then(count => count === 8), 'Add table did not produce an eighth canvas object')
   await diagram.keyboard.press(process.platform === 'darwin' ? 'Meta+s' : 'Control+s')
