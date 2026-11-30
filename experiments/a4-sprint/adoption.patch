@@ -1,0 +1,25 @@
+Illustrative integration delta. This requires adopting the prepared registration
+as a production module and implementing the saved document loader.
+
+--- a/package.json
++++ b/package.json
+@@
+   "dependencies": {
++    "@puckeditor/core": "0.24.2",
+--- a/src/pages/Dashboard/index.jsx
++++ b/src/pages/Dashboard/index.jsx
+@@
+ import { Link } from "react-router-dom";
++import { Render } from "@puckeditor/core";
++import { dashboardActionsConfig, useSavedDashboardActions } from "./puck-actions";
+@@
+ export default function Dashboard() {
++  const savedActions = useSavedDashboardActions();
+@@
+-        <SurfaceCard>
++        {savedActions ? (
++          <Render config={dashboardActionsConfig} data={savedActions} />
++        ) : <SurfaceCard>
+@@
+-        </SurfaceCard>
++        </SurfaceCard>}

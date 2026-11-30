@@ -1,0 +1,19 @@
+{
+  "root": { "props": { "title": "Dashboard actions" } },
+  "content": [
+    {
+      "type": "PageTitle",
+      "props": { "id": "PageTitle-dashboard", "title": "Dashboard", "subtitle": "Track progress and manage your sprints" }
+    },
+    {
+      "type": "SurfaceCard",
+      "props": {
+        "id": "SurfaceCard-actions",
+        "links": [
+          { "type": "CheckInLink", "props": { "id": "CheckInLink-daily" } },
+          { "type": "ReviewLink", "props": { "id": "ReviewLink-sprint", "variant": "outlined" } }
+        ]
+      }
+    }
+  ]
+}
