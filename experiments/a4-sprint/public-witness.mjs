@@ -91,7 +91,8 @@ async function page() {
 const canvas = view => view.frameLocator("iframe").first();
 const review = view => view.getByRole("link", { name: "Review", exact: true });
 const checkIn = view => view.getByRole("link", { name: "Daily Check-in", exact: true });
-const status = view => view.getByRole("status");
+const regionBar = view => view.getByRole("navigation", { name: "Saved region" });
+const status = view => regionBar(view).getByRole("status");
 const variantField = view => view.locator('select[title="Button variant"]:visible');
 
 async function roleVariant(scope, name, value) {
@@ -189,7 +190,7 @@ try {
   await roleVariant(canvas(editor), "Check-in", "contained");
   await editor.screenshot({ path: join(evidencePath, "native-edited.png") });
 
-  const picker = editor.getByRole("combobox", { name: "Variant", exact: true });
+  const picker = regionBar(editor).getByRole("combobox", { name: "Variant", exact: true });
   await editor.getByRole("button", { name: "Duplicate as alternative" }).click();
   await until(async () => (await picker.inputValue()) !== "original", "Alternative was not selected");
   const alternative = await picker.inputValue();
@@ -237,7 +238,7 @@ try {
   const companion = await start("native-companion", host, 54142, undoState);
   const undo = await page();
   await undo.goto(origin(54142));
-  const undoPicker = undo.getByRole("combobox", { name: "Variant", exact: true });
+  const undoPicker = regionBar(undo).getByRole("combobox", { name: "Variant", exact: true });
   await roleVariant(canvas(undo), "Review", "outlined");
   await undo.getByRole("button", { name: "Duplicate as alternative" }).click();
   const neighborId = await until(async () => {
@@ -276,7 +277,7 @@ try {
   try {
     const failure = await save(firstWriter, 503);
     assert.equal(failure.boundary, "store_write");
-    assert.match(await firstWriter.getByRole("alert").innerText(), /EEXIST/);
+    assert.match(await firstWriter.locator(".region-error").innerText(), /EEXIST/);
     assert.deepEqual(readState(probeState), before);
     const failedRender = await page();
     await failedRender.goto(`${origin(54142)}/render.html`);
@@ -293,7 +294,7 @@ try {
   assert.equal(conflict.boundary, "revision");
   assert.deepEqual(readState(probeState), newer);
   await secondWriter.getByRole("button", { name: "Save draft as alternative" }).click();
-  const secondPicker = secondWriter.getByRole("combobox", { name: "Variant", exact: true });
+  const secondPicker = regionBar(secondWriter).getByRole("combobox", { name: "Variant", exact: true });
   const recoveredId = await until(async () => {
     const id = await secondPicker.inputValue();
     return id !== "original" && id;
