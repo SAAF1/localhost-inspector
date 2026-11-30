@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   installed:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-22.04
     timeout-minutes: 15
     env:
       NEXT_TELEMETRY_DISABLED: '1'
