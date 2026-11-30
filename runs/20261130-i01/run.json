@@ -11,28 +11,29 @@
   "deadline": "2026-12-01T03:43:00Z",
   "feature_cutoff": "2026-12-01T01:43:00Z",
   "status": "running",
-  "latest_checkpoint": "2026-11-30T16:05:30.664615+00:00",
+  "latest_checkpoint": "2026-11-30T16:14:28.753624+00:00",
   "caps_minutes": {
     "aggregate": 1440,
     "elapsed": 720,
     "qa": 360
   },
-  "charged_estimate_minutes": 128,
+  "charged_estimate_minutes": 183,
   "reservations": {
-    "W0": 60,
-    "W1": 180,
+    "W0": 0,
+    "W1": 0,
     "W2": 120,
     "W3": 0,
     "W4": 150,
     "W5": 360,
-    "W6": 120
+    "W6": 120,
+    "flex": 40
   },
   "active_jobs": [
-    "qualification",
-    "authority",
-    "selection",
-    "foundation/public-T1",
-    "gui/public-T2"
+    "W5 private independent durable + installed",
+    "W4 public hosted T2",
+    "W6 public hosted T1 (W0 reassigned)",
+    "W2 hosted regression review",
+    "W6 proposal refresh smoke (W3 reassigned)"
   ],
   "record": "runs/20261130-i01/run.json",
   "slots": 7,
@@ -79,14 +80,24 @@
   },
   "ci": [
     {
-      "role": "W0",
-      "run": 46456386883,
+      "run": 46458526899,
+      "stage": "rc2 integrated full check",
       "status": "success"
     },
     {
-      "role": "integrated-check",
-      "run": 46457287304,
-      "status": "in_progress"
+      "run": 46459017833,
+      "stage": "rc3 full check",
+      "status": "running"
+    },
+    {
+      "run": 46458895810,
+      "stage": "public T1",
+      "status": "dispatched"
+    },
+    {
+      "run": 46458608969,
+      "stage": "W5 installed",
+      "status": "dispatched"
     }
   ],
   "private_qa_commitment": {
@@ -99,12 +110,15 @@
     "hosted-public-T2": "W4",
     "public-T1": "W6 pilot preparing; W0 role reassigned"
   },
-  "next_gate": "Two integrated workflows through ordinary source. First strict-owner candidate retains known missing normal revalidation after incoming radius update; W1/W2 implementing guarded recheck.",
+  "next_gate": "Actual Studio shared save and proposed set import/Keep on public + presealed new opportunity. Full browser checks repaired on rc2; rc3 addresses first-attach error. Fresh profile 403 with nonstandard shell flags under investigation using official full browser with normal web security.",
   "control": "df05c9d1334c742110bfb90794e38dcaf1369a0b",
-  "candidate": "2807e47aea422aa83697a3aeda6c2f3042a3fe36",
-  "candidate_tree": "ac0c54e0d47a477576df1277cb3f61563719f095",
+  "candidate": "ec50b894948c5c7fd823432dd231d6e58d009a02",
+  "candidate_tree": "31b4427020b4464878461854dfaff664b041a539",
   "candidate_ref": "experiment/inspector-integration/20261130-i01/review",
   "w0_evidence": "6a6f301e58d5c025af60791831f1fd879bb0b074",
   "w3_done": "cb7ba6e9e9792f581f048c2850f8063fb3a228c5",
-  "first_product_tree": "ac0c54e0d47a477576df1277cb3f61563719f095"
+  "first_product_tree": "ac0c54e0d47a477576df1277cb3f61563719f095",
+  "pending_integrations": [
+    "Physical proposal refresh launcher assembled locally for dedicated source/binding smoke"
+  ]
 }
