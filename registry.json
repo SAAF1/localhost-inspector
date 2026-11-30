@@ -12,7 +12,7 @@
       "owner_claim_id": "b9a53e7c-1c98-44eb-a5ae-55d9c1097deb",
       "claim_parent_commit": null,
       "claimed_at": "2026-11-30T10:49:14Z",
-      "last_checkpoint_at": "2026-11-30T12:23:18.991Z",
+      "last_checkpoint_at": "2026-11-30T12:23:47.469Z",
       "owner_released_at": null,
       "release_reason": null,
       "campaign_started_at": "2026-11-30T10:46:00Z",
@@ -69,6 +69,15 @@
           "stop": "one focused existing hosted observer, retain earliest failures, no engine modification",
           "routing": "gpt-6.2-sol/high",
           "status": "assigned"
+        },
+        {
+          "owner": "evidence_appendix",
+          "pool": "QA-closeout",
+          "allocated_minutes": 15,
+          "minutes": 15,
+          "stop": "portable audit evidence only, 15m",
+          "routing": "gpt-6.2-sol/high",
+          "status": "assigned"
         }
       ],
       "live_worker_or_job_ids": [
@@ -80,7 +89,8 @@
         "A4 layout 46417781552",
         "A4 recovery 46416673914 plus observer rerun",
         "css_d08_followup",
-        "qa_a5_secondary"
+        "qa_a5_secondary",
+        "evidence_appendix"
       ],
       "process_ledger_url": "https://drive.google.com/file/d/1phgzqpGWRp9eF2SsAzr2HmcSo4pOiN55/view",
       "closed_reason": null,
@@ -168,7 +178,8 @@
           "qa_puck_recovery": 11,
           "a4_layout_diagnostic": 8,
           "css_d08_followup": 0,
-          "qa_a5_secondary": 0
+          "qa_a5_secondary": 0,
+          "evidence_appendix": 0
         },
         "start_bounds_utc": {
           "pilot-observer": "10:52:02",
@@ -193,7 +204,8 @@
           "a4_layout_diagnostic": "12:14:42",
           "a5_u1_keep": "12:15:08",
           "css_d08_followup": "12:23:18",
-          "qa_a5_secondary": "12:23:18"
+          "qa_a5_secondary": "12:23:18",
+          "evidence_appendix": "12:23:47"
         }
       },
       "reserved_QA_first_screen_minutes": 147,
