@@ -59,6 +59,8 @@ export function mountGuiAlternatives(toolbar, getFrame) {
     </form>`
   dialog.setAttribute('aria-label', 'Confirm discard')
   control.append(dialog)
+  const discardScope = dialog.querySelector('p')
+  const confirmDiscard = dialog.querySelector('[value="discard"]')
 
   let session
   let doc
@@ -200,8 +202,10 @@ export function mountGuiAlternatives(toolbar, getFrame) {
         else if (action === 'keep') message('Send the request to your source agent, then check source cleanup.')
         else message(session ? 'Send this request to your source agent and enter its two alternatives below.' : '')
       }
-    } catch (error) { message(error.message) }
-    finally {
+    } catch (error) {
+      message(error.message)
+      if (action === 'discard') showDiscardDialog(error.message)
+    } finally {
       busy = false
       render()
     }
@@ -250,10 +254,14 @@ export function mountGuiAlternatives(toolbar, getFrame) {
     render()
   }
   checkCleanup.onclick = () => void update('check-cleanup')
-  discard.onclick = () => {
+  function showDiscardDialog(conflict) {
     dialog.returnValue = ''
+    dialog.setAttribute('aria-label', conflict ? 'Discard conflict' : 'Confirm discard')
+    discardScope.textContent = conflict || 'Restore the file that created these alternatives? Changes in other files stay in place.'
+    confirmDiscard.hidden = Boolean(conflict)
     dialog.showModal()
   }
+  discard.onclick = () => showDiscardDialog()
   dialog.onclose = () => {
     if (dialog.returnValue === 'discard') void update('discard')
   }

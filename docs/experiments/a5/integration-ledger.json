@@ -1,0 +1,33 @@
+{
+  "upstream": {
+    "repository": "brijr/gui",
+    "revision": "346148c07c0e3df86c8bb0d7a8a8105b9eca47c7",
+    "tree": "4e267680af74e2db19d6ae4243785bab15019f25",
+    "adapted": {
+      "src/main/variations.ts": [
+        "ID validation pattern, original ID, storage key, marker selector and event payload",
+        "Storage write and dispatch body moved from a Runtime.evaluate expression into the same-origin app iframe",
+        "Initial marker polling horizon reused; last confirmed label, all visible matching roots and every later switch are guarded by live document identity",
+        "Keep prompt retained with source-basis context supplied by Inspector"
+      ],
+      "docs/variations.md": [
+        "Documented useSyncExternalStore pattern adapted in the public Tasker calibration only"
+      ]
+    },
+    "modules_reused_unchanged": [],
+    "added_runtime_dependencies": []
+  },
+  "new_inspector_code": {
+    "workspace": "Opt-in source alternatives control, product selection request, truthful confirmation and source handoff.",
+    "source": "One set per server, clean Git checkpoint, one existing JSX/TSX file, guard against later owner changes, bounded cleanup receipt.",
+    "retired": [],
+    "retained": "Inspector source-edit authorization, atomic source replacement, ordinary preview journal, Compare, Undo and verification-basis gate.",
+    "common_repair_credit": "B1 only. A5 retains the stale source gate and prepared-preview fixes."
+  },
+  "public_subject_work": {
+    "fixture": "One route in the map, local D1 fixture, one real Tasker Calendar owner, no app forks inside the UI.",
+    "manual_source_discovery": "The public diagnostic authors its fixed source fixture from the pinned real app. It supplies no agent or transfer result.",
+    "worker_context": "The ordinary request and product-derived DOM context are saved separately from any task oracle.",
+    "cost": "A5 builder time and source-worker time are tracked separately in the campaign ledger."
+  }
+}

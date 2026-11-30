@@ -97,23 +97,36 @@ async function selectVariant(id) { await activeControl(session.page).selectOptio
 async function fault(set, id) {
   await session.title.evaluate((node, { injectedSet, variant }) => {
     const win = node.ownerDocument.defaultView
-    win.a5Fault = event => {
-      if (event.detail?.set !== injectedSet || event.detail.variant !== variant) return
-      win.a5FaultReceipt = { event: event.detail, stored: win.localStorage.getItem('gui:variation:' + injectedSet),
-        observed: node.dataset.guiVariant }
-      event.stopImmediatePropagation()
+    const storage = win.Storage.prototype
+    const get = storage.getItem
+    const key = 'gui:variation:' + injectedSet
+    const retained = node.dataset.guiVariant
+    const seenEvents = []
+    let receipt
+    const onEvent = event => {
+      if (event.detail?.set === injectedSet) seenEvents.push(event.detail.variant)
     }
-    win.addEventListener('gui:variation', win.a5Fault, true)
+    win.addEventListener('gui:variation', onEvent, true)
+    storage.getItem = function (name) {
+      const stored = get.call(this, name)
+      if (this !== win.localStorage || name !== key || stored !== variant) return stored
+      receipt = { requested: variant, stored, returnedToApp: retained, seenEvents }
+      return retained
+    }
+    win.a5RemoveFault = () => {
+      storage.getItem = get
+      win.removeEventListener('gui:variation', onEvent, true)
+      delete win.a5RemoveFault
+      return receipt
+    }
   }, { injectedSet: set, variant: id })
 }
 async function recover() {
-  const receipt = await session.title.evaluate(node => {
-    const win = node.ownerDocument.defaultView
-    win.removeEventListener('gui:variation', win.a5Fault, true)
-    return win.a5FaultReceipt
-  })
-  assert.ok(receipt?.stored)
-  record('application event intercepted before React listener', { faultTarget: 'real gui:variation browser event', pathReached: true,
+  const receipt = await session.title.evaluate(node => node.ownerDocument.defaultView.a5RemoveFault())
+  assert.ok(receipt?.seenEvents.includes(receipt.requested))
+  assert.equal(receipt.stored, receipt.requested)
+  assert.notEqual(receipt.stored, receipt.returnedToApp)
+  record('app read the previous selection after the real write and dispatch', { faultTarget: 'Tasker app read of the changed localStorage selection', pathReached: true,
     faultConfirmed: true, receipt, current: await appStyle(), label: await activeControl(session.page).inputValue() })
   await session.panel.getByRole('button', { name: 'Retry switch' }).click()
 }
@@ -192,7 +205,8 @@ try {
     assert.equal(await activeControl(session.page).inputValue(), '')
     assert.ok(await session.panel.getByRole('button', { name: 'Keep this' }).isDisabled())
     await snapshot('shared-build-blocked')
-    record('common build failure withheld an affirmative label', { owner: sourceFile, logged: /invalidAlternative|transform error|Unexpected/.test(workspace.output) })
+    assert.match(workspace.output, /Transform failed with 1 error/)
+    record('common build failure withheld an affirmative label', { owner: sourceFile, faultConfirmed: true, pathReached: true })
     await session.panel.getByRole('button', { name: 'Discard alternatives…' }).click()
     await session.page.getByRole('dialog').getByRole('button', { name: 'Discard alternatives', exact: true }).click()
     await status().filter({ hasText: 'original source file was restored' }).waitFor()
@@ -239,10 +253,13 @@ try {
       await writeFile(source, prepared + '\n// Later conflicting source edit.\n')
       await session.panel.getByRole('button', { name: 'Discard alternatives…' }).click()
       await session.page.getByRole('dialog').getByRole('button', { name: 'Discard alternatives', exact: true }).click()
-      await status().filter({ hasText: 'changed after registration' }).waitFor()
+      const conflict = session.page.getByRole('dialog', { name: 'Discard conflict' })
+      await conflict.getByText(/changed after registration/).waitFor()
       assert.match(await readFile(source, 'utf8'), /Later conflicting source edit/)
       assert.equal(await readFile(peer, 'utf8'), laterPeer)
       await snapshot('discard-conflict')
+      await conflict.getByRole('button', { name: 'Cancel' }).click()
+      assert.match(await readFile(source, 'utf8'), /Later conflicting source edit/)
       await writeFile(source, prepared)
       await session.panel.getByRole('button', { name: 'Discard alternatives…' }).click()
       await session.page.getByRole('dialog').getByRole('button', { name: 'Discard alternatives', exact: true }).click()
