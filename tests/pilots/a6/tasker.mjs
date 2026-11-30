@@ -422,8 +422,19 @@ async function ruleRecovery(session, candidate) {
   // The normal month action gives fresh calendar records. Then replace the
   // selected node at its exact coordinates to exercise the upstream witness.
   const old = await count.elementHandle()
+  const returnStarted = performance.now()
   await frame.getByRole('button', { name: 'Next', exact: true }).click()
   await waitFor(() => old.evaluate(node => !node.isConnected), 'Prior record still mounted')
+  const immediate = await styles(frame, counts)
+  record('first observed values after ordinary Calendar remount', { immediate, elapsedMs: Math.round(performance.now() - returnStarted) })
+  await waitFor(async () => {
+    const values = await styles(frame, counts)
+    return values.length === baseline.length && values.every(value => value === '15px')
+  }, 'Saved day-count preview did not restore after Calendar remount')
+  assert.equal((await search('15px')).id, b.id)
+  assert.deepEqual(await styles(frame, protectedTargets), peers)
+  record('same operation restored after Calendar remount', { operation: b.id, elapsedMs: Math.round(performance.now() - returnStarted),
+    protectedPeers: await styles(frame, protectedTargets), rules: await donorRules() })
   await select(session, count)
   assert.deepEqual(await styles(frame, counts), baseline.map(() => '15px'))
   await count.evaluate(node => node.replaceWith(node.cloneNode(true)))
@@ -442,8 +453,12 @@ async function ruleRecovery(session, candidate) {
   await waitFor(async () => (await donorRules()).length === 0, 'Stale cohort remained adopted')
   assert.deepEqual(await styles(frame, counts), baseline.slice(1))
   assert.ok(await search('16px'))
+  const staleNotice = await waitFor(async () => {
+    const notice = await panelValue(session, '#status')
+    return /source changed/i.test(notice ?? '') && notice
+  }, 'Retired owner did not show the existing source-conflict notice')
   record('stale scope detached; pending intent retained', { changed: 'removed owner class on one saved cohort member',
-    rules: await donorRules(), live: await styles(frame, counts), pending: (await search('16px')).id })
+    rules: await donorRules(), live: await styles(frame, counts), pending: (await search('16px')).id, staleNotice })
   await frame.locator('.retired-class').evaluate((node, original) => { node.className = original }, original)
   await waitFor(async () => (await styles(frame, counts)).every(value => value === '16px'), 'Requalified cohort did not restore')
   await snapshot(session, 'requalified-cohort')
