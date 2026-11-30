@@ -1,0 +1,74 @@
+{
+  "version": 2,
+  "revision": 1,
+  "binding": {
+    "id": "28c9243e-8f85-4a15-a67a-e019d837ff00",
+    "origin": "http://127.0.0.1:5257",
+    "source": "/home/runner/work/localhost-inspector/localhost-inspector/designs/shadcn-admin"
+  },
+  "edits": [
+    {
+      "id": "251e27d2-657f-4331-b4da-45bfc5944e65",
+      "route": "/tasks",
+      "property": "border-radius",
+      "requested": "19px",
+      "observed": "19px",
+      "before": "8px",
+      "restore": "unique",
+      "target": {
+        "tag": "button",
+        "id": null,
+        "slot": "button",
+        "key": null,
+        "anchor": {
+          "kind": "main",
+          "value": "main",
+          "path": "div>div>button"
+        },
+        "textFingerprint": "4759498ac2a719c619e2c8cf8ee60af2d2407425e95d308eb208425b2a6d427a",
+        "regionFingerprint": "963b0d908ad2c8a41c3ddd29e1c8a7693dcf3b20873014aa92f31255c8e5182d",
+        "classFingerprint": "01b77900745fa04e1a725fcbce6606147bde7f9d5ef8158c3c8001818ef18001",
+        "contextFingerprint": "f3227c9bf36e2e8da46f279cf10559a9ae7ab3aea533c61d2759860c296fd888"
+      },
+      "viewport": {
+        "width": 960,
+        "height": 1024
+      },
+      "intent": "feature-template",
+      "sourceContext": {
+        "ancestors": [
+          {
+            "tag": "div"
+          },
+          {
+            "tag": "div"
+          },
+          {
+            "tag": "main"
+          },
+          {
+            "tag": "div",
+            "slot": "sidebar-inset"
+          },
+          {
+            "tag": "div",
+            "slot": "sidebar-wrapper"
+          },
+          {
+            "tag": "div"
+          }
+        ],
+        "childTags": [
+          "span",
+          "svg"
+        ],
+        "bounds": [
+          839,
+          116,
+          97,
+          36
+        ]
+      }
+    }
+  ]
+}

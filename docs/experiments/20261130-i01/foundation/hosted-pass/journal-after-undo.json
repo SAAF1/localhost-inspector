@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "revision": 2,
+  "binding": {
+    "id": "28c9243e-8f85-4a15-a67a-e019d837ff00",
+    "origin": "http://127.0.0.1:5257",
+    "source": "/home/runner/work/localhost-inspector/localhost-inspector/designs/shadcn-admin"
+  },
+  "edits": []
+}

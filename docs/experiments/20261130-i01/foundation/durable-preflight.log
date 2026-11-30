@@ -1,0 +1,21 @@
+/usr/bin/lsof
+launch pid=16 label=seed command=node /workspace/scratch/af3861e9c039/w0/scripts/flow/serve.mjs --source /workspace/scratch/af3861e9c039/w0/designs/shadcn-admin 5261 /tmp/inspector-i01-w0-durable.f2yeEv/capture
+Original binding: {"id":"93265531-3d7e-45cf-aef2-0c14493849c8","origin":"http://127.0.0.1:5261","source":"/workspace/scratch/af3861e9c039/w0/designs/shadcn-admin"}
+stop=kill -TERM 16
+launch pid=101 label=helper command=node /workspace/scratch/af3861e9c039/w0/local-helper.mjs /tmp/inspector-i01-w0-durable.f2yeEv/helper serve
+launch pid=102 label=original command=env INSPECTOR_CANVAS_HELPER_STATE=/tmp/inspector-i01-w0-durable.f2yeEv/helper node /workspace/scratch/af3861e9c039/w0/scripts/flow/serve.mjs --source /workspace/scratch/af3861e9c039/w0/designs/shadcn-admin 5261 /tmp/inspector-i01-w0-durable.f2yeEv/canvas
+<body data-canvas-editor>
+{"state":"/tmp/inspector-i01-w0-durable.f2yeEv/helper","id":"93265531-3d7e-45cf-aef2-0c14493849c8","origin":"http://127.0.0.1:5261"}
+{"ok":true,"revision":0,"editCount":0}
+launch pid=169 label=proposal command=node /workspace/scratch/af3861e9c039/w0/scripts/preview-session.mjs start /tmp/inspector-i01-w0-durable.f2yeEv/proposal /tmp/inspector-i01-w0-durable.f2yeEv/canvas /tmp/inspector-i01-w0-durable.f2yeEv/helper 5262 /tasks
+{"originalOrigin":"http://127.0.0.1:5261","proposalOrigin":"http://127.0.0.1:5262","context":{"scenario":"b965be72f41b1cd23539f4dbed5bae0f0a9e8646f59120703ee1824d923a1b00","frame":"frame-1","page":"/tasks","expanded":false}}
+[{"origin":"http://127.0.0.1:5261","source":"/workspace/scratch/af3861e9c039/w0/designs/shadcn-admin","connection":"verified","journal":"/tmp/inspector-i01-w0-durable.f2yeEv/helper/93265531-3d7e-45cf-aef2-0c14493849c8-changes.json","revision":0},{"origin":"http://127.0.0.1:5262","source":"/tmp/inspector-i01-w0-durable.f2yeEv/proposal/app","connection":"verified","journal":"/tmp/inspector-i01-w0-durable.f2yeEv/helper/b9128d64-8082-4ffe-be7d-6990de7e6ae1-changes.json","revision":0}]
+61d365a4d5e7f0b07e1ebcd666fd52b64bf41431
+a70bc12a7d8469f527f38a9dcf1628fc74f54c41
+/src/main.tsx
+{"sourceCwd":"/workspace/scratch/af3861e9c039/w0/designs/shadcn-admin","candidateCwd":"/tmp/inspector-i01-w0-durable.f2yeEv/proposal/app","helperCwd":"/workspace/scratch/af3861e9c039/w0"}
+stop=kill -TERM 169
+Candidate link removed by normal stop
+stop=kill -TERM 102
+stop=kill -TERM 101
+Verified listener cleanup on 5188, 5261, 5262

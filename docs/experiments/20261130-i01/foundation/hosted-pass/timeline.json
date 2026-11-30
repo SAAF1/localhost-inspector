@@ -1,0 +1,180 @@
+[
+  {
+    "at": "2026-11-30T15:59:03.988Z",
+    "event": "verified input identities",
+    "run": "20261130-i01",
+    "trial": "T0-public-shadcn-admin",
+    "basis": "df05c9d1334c742110bfb90794e38dcaf1369a0b",
+    "tree": "70feee13fd67cbb8abe458a1a12c3b47d15cce56",
+    "driverCommit": "429e2a7a2f4da14c4c3cc4d3eeec8da65f554aad",
+    "driverTree": "e0f58d68f784d35dc9bd581d677d233805e4ab9f",
+    "extension": "/home/runner/work/localhost-inspector/localhost-inspector/dist/extension",
+    "extensionBuild": "b73d857d31feca42e85204feea8e07f5f2be2136cb2148498f843fc0eda775fa",
+    "source": "/home/runner/work/localhost-inspector/localhost-inspector/designs/shadcn-admin",
+    "sourceRevision": "429e2a7a2f4da14c4c3cc4d3eeec8da65f554aad",
+    "sourceTree": "a70bc12a7d8469f527f38a9dcf1628fc74f54c41",
+    "dirty": "",
+    "node": "v24.22.3",
+    "platform": "linux",
+    "studio": "http://127.0.0.1:5257/__inspector-flow/?page=%2Ftasks",
+    "inspectorLockfile": "d43acbe638a9749ea8a069d782345d7370fb4cded19b0faae1e6e8bcf941a868",
+    "appLockfile": "bd61d73d5a4128edcdbe2819d606c8bac7bfe3210baa00a52604f34adfe451eb",
+    "ordinaryBuildDirectory": "/home/runner/work/localhost-inspector/localhost-inspector/designs/shadcn-admin/dist",
+    "ordinaryBuild": "0d5c2427fa2590167682f01317688b3cc80996ee020a857b6c1143c49b211861",
+    "servedApp": "live Vite source mode"
+  },
+  {
+    "at": "2026-11-30T15:59:04.964Z",
+    "event": "Studio listener",
+    "label": "studio",
+    "pid": 3102,
+    "cwd": "/home/runner/work/localhost-inspector/localhost-inspector/designs/shadcn-admin",
+    "port": 5257,
+    "command": [
+      "/opt/hostedtoolcache/node/24.22.3/x64/bin/node",
+      "/home/runner/work/localhost-inspector/localhost-inspector/scripts/flow/serve.mjs",
+      "--source",
+      "/home/runner/work/localhost-inspector/localhost-inspector/designs/shadcn-admin",
+      "5257",
+      "/tmp/inspector-i01-w0-dNh9cc/map"
+    ],
+    "stop": "kill -TERM -- -3102"
+  },
+  {
+    "at": "2026-11-30T15:59:05.262Z",
+    "event": "wrong source refused by real bind",
+    "path": "/tmp/inspector-i01-w0-dNh9cc/wrong-source",
+    "port": 5257,
+    "exit": 1,
+    "stderr": "file:///home/runner/work/localhost-inspector/localhost-inspector/local-helper.mjs:60\n  if (!path || await realpath(path) !== binding.source) throw Error('This port is serving a different working copy')\n                                                              ^\n\nError: This port is serving a different working copy\n    at verify (file:///home/runner/work/localhost-inspector/localhost-inspector/local-helper.mjs:60:63)\n    at async file:///home/runner/work/localhost-inspector/localhost-inspector/local-helper.mjs:70:3\n\nNode.js v24.22.3\n"
+  },
+  {
+    "at": "2026-11-30T15:59:06.310Z",
+    "event": "real helper ready",
+    "label": "helper",
+    "pid": 3192,
+    "cwd": "/home/runner/work/localhost-inspector/localhost-inspector",
+    "port": 5188,
+    "command": [
+      "/opt/hostedtoolcache/node/24.22.3/x64/bin/node",
+      "/home/runner/work/localhost-inspector/localhost-inspector/local-helper.mjs",
+      "/tmp/inspector-i01-w0-dNh9cc/helper",
+      "serve"
+    ],
+    "stop": "kill -TERM -- -3192",
+    "binding": {
+      "id": "28c9243e-8f85-4a15-a67a-e019d837ff00",
+      "origin": "http://127.0.0.1:5257",
+      "source": "/home/runner/work/localhost-inspector/localhost-inspector/designs/shadcn-admin"
+    },
+    "map": "/tmp/inspector-i01-w0-dNh9cc/map",
+    "state": "/tmp/inspector-i01-w0-dNh9cc/helper",
+    "journal": "/tmp/inspector-i01-w0-dNh9cc/helper/28c9243e-8f85-4a15-a67a-e019d837ff00-changes.json",
+    "revision": 0
+  },
+  {
+    "at": "2026-11-30T15:59:06.892Z",
+    "event": "Chromium launched",
+    "protocolVersion": "1.3",
+    "product": "Chrome/158.0.8127.18",
+    "revision": "@6449d9f9a6a906edff724b7b220199b3fde4615c",
+    "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+    "jsVersion": "15.8.62.9",
+    "profile": "/tmp/inspector-i01-w0-dNh9cc/chromium",
+    "pid": 3206,
+    "executable": "/home/runner/.cache/ms-playwright/chromium-1254/chrome-linux64/chrome",
+    "cwd": "/home/runner/work/localhost-inspector/localhost-inspector",
+    "stop": "Playwright persistent context.close()"
+  },
+  {
+    "at": "2026-11-30T15:59:07.086Z",
+    "event": "installed service worker paired",
+    "id": "maemmnhdnbfgjfebfndbgfkjkeihbpho",
+    "worker": "chrome-extension://maemmnhdnbfgjfebfndbgfkjkeihbpho/worker.js"
+  },
+  {
+    "at": "2026-11-30T15:59:10.297Z",
+    "event": "live Studio selection verified after dock",
+    "frameId": "5D44BEE2271F0EBB06FE84DC98EC2CF7",
+    "attachment": {
+      "tabId": 1908763146,
+      "origin": "http://127.0.0.1:5257",
+      "documentId": "5D44BEE2271F0EBB06FE84DC98EC2CF7"
+    },
+    "dimensions": {
+      "url": "http://127.0.0.1:5257/tasks",
+      "frame": [
+        960,
+        1024
+      ],
+      "outer": [
+        1480,
+        1024
+      ],
+      "dpr": 1,
+      "visualScale": 1,
+      "theme": "font-inter light",
+      "zoom": "",
+      "dockWidth": 240
+    },
+    "recordId": "TASK-9366",
+    "before": {
+      "radius": "8px",
+      "inline": ""
+    },
+    "protectedBefore": {
+      "radius": "8px",
+      "inline": ""
+    }
+  },
+  {
+    "at": "2026-11-30T15:59:10.943Z",
+    "event": "saved edit verified in frame and journal",
+    "operationId": "251e27d2-657f-4331-b4da-45bfc5944e65",
+    "journalRevision": 1,
+    "edited": {
+      "radius": "19px",
+      "inline": "19px"
+    }
+  },
+  {
+    "at": "2026-11-30T15:59:12.491Z",
+    "event": "O0 observable workflow complete",
+    "undoRevision": 2,
+    "restored": {
+      "radius": "8px",
+      "inline": ""
+    },
+    "appInteraction": "Create Task opened and Escape closed it",
+    "pageErrors": [],
+    "sourceStatusAfter": ""
+  },
+  {
+    "at": "2026-11-30T15:59:12.643Z",
+    "event": "cleanup",
+    "processes": [
+      {
+        "status": "fulfilled"
+      },
+      {
+        "status": "fulfilled",
+        "value": {
+          "code": null,
+          "signal": "SIGTERM"
+        }
+      },
+      {
+        "status": "fulfilled",
+        "value": {
+          "code": 143,
+          "signal": null
+        }
+      }
+    ],
+    "listenersRemaining": {
+      "5188": [],
+      "5257": []
+    },
+    "browserRemaining": []
+  }
+]
