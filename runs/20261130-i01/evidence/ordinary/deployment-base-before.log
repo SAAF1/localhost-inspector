@@ -1,0 +1,32 @@
+vite v8.3.5 building client environment for production...
+transforming...
+✓ 4 modules transformed.
+rendering chunks...
+computing gzip size...
+../inspector-ordinary-review-esMFtB/dist/index.html                0.12 kB │ gzip: 0.12 kB
+../inspector-ordinary-review-esMFtB/dist/assets/index-8hwFzehx.js  0.73 kB │ gzip: 0.43 kB
+
+✓ built in 94ms
+{"page":"http://127.0.0.1:36419/studio-fixture/records?row=1","emittedScript":"https://example.invalid/studio-fixture/assets/index-8hwFzehx.js","htmlStatus":200,"build":"4bd3f6e639e33fbd4a9fd4a9adbbd730449d7ad720511f1a6b1b787be70c59fd"}
+node:internal/modules/run_main:107
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
++ actual - expected
+
++ 'https://example.invalid'
+- 'http://127.0.0.1:36419'
+       ^
+
+    at file:///tmp/w6-deployment-base-smoke.mjs:21:10
+    at process.processTicksAndRejections (node:internal/process/task_queues:104:5) {
+  generatedMessage: true,
+  code: 'ERR_ASSERTION',
+  actual: 'https://example.invalid',
+  expected: 'http://127.0.0.1:36419',
+  operator: 'strictEqual',
+  diff: 'simple'
+}
+
+Node.js v24.22.3

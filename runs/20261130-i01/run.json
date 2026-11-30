@@ -11,13 +11,13 @@
   "deadline": "2026-12-01T03:43:00Z",
   "feature_cutoff": "2026-12-01T01:43:00Z",
   "status": "running",
-  "latest_checkpoint": "2026-11-30T16:58:24.738234+00:00",
+  "latest_checkpoint": "2026-11-30T17:08:51.596390+00:00",
   "caps_minutes": {
     "aggregate": 1440,
     "elapsed": 720,
     "qa": 360
   },
-  "charged_estimate_minutes": 429,
+  "charged_estimate_minutes": 477,
   "reservations": {
     "W0": 0,
     "W1": 40,
@@ -29,13 +29,11 @@
     "flex": 30
   },
   "active_jobs": [
-    "W5 original independent T1/T2",
-    "W5 untouched independent public verification",
-    "W4 actual refreshed Keep and class-switch readiness",
-    "W6 public T1 cleanup/evidence",
-    "W6 GUI recovery companion",
-    "W2 legacy UI verification",
-    "master assembly and review"
+    "W5 original T1/T2",
+    "W5 independent secondary genuine alternatives",
+    "W2 exact occurrence/scope message + negative fallback",
+    "W4 native saved view return",
+    "master ordinary-base verification and final assembly"
   ],
   "record": "runs/20261130-i01/run.json",
   "slots": 7,
@@ -82,29 +80,29 @@
   },
   "ci": [
     {
-      "run": 46466717940,
-      "stage": "RC9 required repo checks",
-      "result": "79/79 Node, 205/206 Chromium; legacy reconnect action pointer interception, local build passed"
+      "run": 46468189643,
+      "stage": "rc10 all required",
+      "result": "81/81 node,206/206 Chromium, lint/module/build all passed"
     },
     {
       "run": 46466921907,
-      "stage": "RC9 public T1 primary/Undo/legacy/fault",
-      "status": "first three confirmed on hosted job, collecting final receipts"
+      "stage": "four public T1 histories",
+      "status": "success"
     },
     {
       "run": 46466871422,
-      "stage": "RC9 public T2 maintenance",
-      "status": "real Generate imported, Refresh and Keep in progress"
+      "stage": "confirmed public T2 physical refresh + final usable Q",
+      "status": "success"
     },
     {
-      "run": 46467303723,
-      "stage": "untouched public secondary",
-      "result": "native pointer, scope, independent peers, real third record, cold IDs and values verified; saved-row selected target still unverified"
+      "run": 46468416290,
+      "stage": "second independent fresh original source",
+      "status": "observed normal source accepted; saved occurrence unavailable"
     },
     {
-      "run": 46467518029,
-      "stage": "corrected legacy UI",
-      "status": "passed scoped pointer/keyboard and ID-preserving Undo"
+      "run": 46468727024,
+      "stage": "normal postapply Recover",
+      "status": "success in both GUI companions"
     }
   ],
   "private_qa_commitment": {
@@ -117,24 +115,32 @@
     "hosted-public-T2": "W4",
     "public-T1": "W6 pilot preparing; W0 role reassigned"
   },
-  "next_gate": "Read final public T1 receipt; public T2 physical successor choice, merged R and Q; independent same-ready-set class-switch normal Keep and original review; native post-apply recovery.",
+  "next_gate": "Both public primaries verified; finish grading independent alternatives and original ordinary locally built app before releasing decision.",
   "control": "df05c9d1334c742110bfb90794e38dcaf1369a0b",
-  "candidate": "8b7ccc9f99e7dcd2959f610ca71c347576bd6638",
-  "candidate_tree": "6ef8748beede5ded83433efddad66ee3b6c7e6e6",
+  "candidate": "cb7fcccbadd4708b052b52c9a73d7d5467f44c58",
+  "candidate_tree": "99a78a378bf3ecaca22858c2f775348f5d1cb048",
   "candidate_ref": "experiment/inspector-integration/20261130-i01/review",
   "w0_evidence": "6a6f301e58d5c025af60791831f1fd879bb0b074",
   "w3_done": "cb7ba6e9e9792f581f048c2850f8063fb3a228c5",
   "first_product_tree": "ac0c54e0d47a477576df1277cb3f61563719f095",
   "pending_integrations": [
-    "One native reconnect pointer style fix",
-    "Actual source-variation render generation unaffected by selection-only class edits"
+    "W6 deployment base loopback actual production review",
+    "W2 distinguish shared cohort and ambiguous individual occurrence",
+    "W4 explicit return to trusted bound proposal view if needed"
   ],
   "report": "runs/20261130-i01/review.md",
   "second_qa_commitment": {
     "time": "2026-11-30T16:30:57.798696Z",
     "sha256": "2f201c1582b3550d0296135f82757091ea75dfd702c6621ea8fdc34b0de66823"
   },
-  "upper_bound_charged_minutes": 532,
-  "extension_directory_digest": "f23ff8e9d44f2d22632f33c10b696f53c05dcbbc83677ccf52e98849be8526d3",
-  "digest_method": "SHA-256 of compact JSON of sorted [relative path, file SHA-256] pairs, 59 files"
+  "upper_bound_charged_minutes": 602,
+  "extension_directory_digest": "0d6ef76c45903e951d2653ef1df880d38728c76b5d2f6cccdd3244c88dbd8f24",
+  "digest_method": "SHA-256 of compact JSON of sorted [relative path, file SHA-256] pairs, 59 files",
+  "closed_jobs": [
+    "W0/W6 public T1",
+    "W4 public T2 maintenance",
+    "W6 recovery GUI companion",
+    "W1 source authority and occurrence guard",
+    "W2 earlier associated regressions"
+  ]
 }

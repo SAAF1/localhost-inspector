@@ -1,0 +1,53 @@
+{
+  "status": "accepted",
+  "verification": {
+    "version": 1,
+    "id": "e4381dc4-3ba4-4ccb-8271-3cf21bfb264c",
+    "basis": {
+      "version": 1,
+      "stage": "original",
+      "projectId": "eec62057-00c0-45fa-8dee-c9a94c1a049a",
+      "source": {
+        "version": 1,
+        "root": "/home/runner/work/_temp/inspector-public-gui/source",
+        "directoryId": "2049:8777150",
+        "digest": "9ce6dcfe8c2b64ed9c9f4d7a950d6fe045afb701e1d85621619f625c79e0c66e",
+        "artifacts": [],
+        "exclude": null,
+        "originalRoot": null
+      },
+      "journal": {
+        "projectId": "eec62057-00c0-45fa-8dee-c9a94c1a049a",
+        "revision": 1,
+        "digest": "90e65ecc687991d401f5bc5c91f90abd6c99f607c88709c4122cbd21470af274"
+      },
+      "operationIds": [],
+      "proposal": {
+        "directory": "/home/runner/work/_temp/inspector-public-gui/runtime/proposal-refresh-dcc93465-96a5-414d-b0d2-1b2bc0929c93",
+        "appRoot": "/home/runner/work/_temp/inspector-public-gui/runtime/proposal-refresh-dcc93465-96a5-414d-b0d2-1b2bc0929c93/app",
+        "sourceRoot": "/home/runner/work/_temp/inspector-public-gui/source",
+        "basis": "45d1db564de32a76c6b3ad56f8c41fdc95640555",
+        "candidateJournal": {
+          "projectId": "d404e91f-0301-4424-959f-95585914ec08",
+          "revision": 0,
+          "digest": "d0b94a44573ee7f2289f87b33bc496c099caef9616e146a4c1d44751201172f9"
+        },
+        "application": "dbf3f38fb1eadd06c8027593083a548b28f4ac2b"
+      },
+      "selection": {
+        "setId": "v-9708ddfdd74440b58df1c4cbf848dd01",
+        "revision": 4,
+        "choiceId": "plum",
+        "requestId": "1d6a1b29-f4df-4b3a-a2fb-3ae248db7bfd"
+      }
+    },
+    "endpoint": "http://127.0.0.1:41239/tasks?filter=TASK-9366",
+    "buildId": "78850104b8e4f0cc70b090914a31079e17acb94e5df9c0e23d12cd8a1cc273d4",
+    "evidence": [
+      "Tasks title rendered plum rgb(107, 33, 168) at 32px on the ordinary Tasks page.",
+      "The saved task TASK-9366 was the only filtered row; the summary and Import CSV button were present. New Task opened the native drawer and Escape closed it."
+    ]
+  },
+  "originalQ": "1aa6c781-7aad-4a1f-8c25-4b0bda77613e",
+  "preservedIndexTree": "3f8ad0b6ca330dff4d2abd57d684183b71e1f64c"
+}
