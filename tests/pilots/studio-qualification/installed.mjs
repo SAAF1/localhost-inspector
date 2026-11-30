@@ -5,7 +5,7 @@ import { attach, browserIdentity, clickPanel, launch, pair, readAttachment } fro
 import { bundle, closeService, exec, listeners, profileProcesses, sha, startService, until } from './host.mjs'
 
 const [product, source, runtime, evidence] = process.argv.slice(2).map(path => resolve(path))
-const expected = { product: '9bb39e9b5ae270aeb3810048a1a16ed68274fcf5', tree: '6242c176d9aa4be35a108802240637076166e4f6',
+const expected = { product: 'e5d80525fffa041ecdca2cab4dbe1e42f855741c', tree: '87ad1790d78bd8798e24804646773bfe2c036360',
   subject: '01352d61776c29101463b5501aec1a8f198df6d6', subjectTree: '82a8ab97aa361db70332ebddcd4e5139fc39dfe9',
   subjectLock: '096c2398d5cb8c9c3e15524d0f6eb56496c2b173fb22c597584fbe6e7e14f64f' }
 const port = 5257
@@ -53,8 +53,12 @@ try {
   await page.goto(origin + '/__inspector-flow/?page=' + encodeURIComponent(route))
   await attach(browser, page, id)
   await page.locator('#app-preview[data-inspector-document]').waitFor()
-  const attachment = await readAttachment(worker, page)
-  assert.equal(attachment.documentId, await page.locator('#app-preview').getAttribute('data-inspector-document'))
+  const attachment = await until(async () => {
+    const actual = await readAttachment(worker, page)
+    const rendered = await page.locator('#app-preview').getAttribute('data-inspector-document')
+    report.attachmentSample = { chromeDocument: actual.documentId, renderedDocument: rendered, origin: actual.origin }
+    return actual.documentId && actual.documentId === rendered && actual
+  }, 'Chrome document and active Studio attachment did not converge')
   report.stage = 'ordinary public app setup'
   const frame = page.frameLocator('#app-preview')
   const settings = frame.getByRole('button', { name: 'Settings', exact: true })
@@ -74,13 +78,13 @@ try {
   assert.ok(await choices.count() >= 2)
   report.stage = 'trusted radius edit'
   const radii = () => choices.evaluateAll(nodes => nodes.map(node => getComputedStyle(node).borderRadius))
-  report.before = await radii()
   await choices.first().click({ modifiers: ['Meta'], position: { x: 7, y: 9 } })
   await page.locator('#localhost-inspector-dock[data-inspector-open]').waitFor()
   report.frame = await page.locator('#app-preview').evaluate(node => ({ path: node.contentWindow.location.pathname,
     innerWidth: node.contentWindow.innerWidth, innerHeight: node.contentWindow.innerHeight,
     dock: document.querySelector('#localhost-inspector-dock').getBoundingClientRect().width, generation: node.dataset.inspectorDocument }))
   assert.ok(report.frame.dock > 0 && report.frame.generation === attachment.documentId)
+  report.before = await radii()
   await clickPanel(worker, page, attachment.tabId, '#control-border-radius')
   await page.keyboard.press('Control+a')
   await page.keyboard.insertText('10')
@@ -99,7 +103,7 @@ try {
   await until(async () => !(await handoff()).operations.some(op => op.id === operation.id && op.status === 'pending'), 'Undo left original operation actionable')
   report.stage = 'complete'
 } catch (error) {
-  report.failure = String(error?.message ?? error).split('\n')[0]
+  report.failure = String(error?.message ?? error).slice(0, 800)
   process.exitCode = 1
 } finally {
   const closed = await Promise.allSettled([browser?.close(), ...services.reverse().map(closeService)])
