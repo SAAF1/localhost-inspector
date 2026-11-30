@@ -12,7 +12,7 @@
       "owner_claim_id": "b9a53e7c-1c98-44eb-a5ae-55d9c1097deb",
       "claim_parent_commit": null,
       "claimed_at": "2026-11-30T10:49:14Z",
-      "last_checkpoint_at": "2026-11-30T11:03:48.349Z",
+      "last_checkpoint_at": "2026-11-30T11:05:33.026Z",
       "owner_released_at": null,
       "release_reason": null,
       "campaign_started_at": "2026-11-30T10:46:00Z",
@@ -30,15 +30,6 @@
           "routing": "gpt-6.2-sol/high",
           "history": "none",
           "allocated_minutes": 35
-        },
-        {
-          "owner": "native-readiness",
-          "minutes": 16,
-          "pool": "A3",
-          "stop": "receipt or allocation, whichever comes first",
-          "routing": "gpt-6.2-sol/high",
-          "history": "none",
-          "allocated_minutes": 25
         },
         {
           "owner": "common-regressions",
@@ -73,6 +64,15 @@
           "allocated_minutes": 35,
           "minutes": 35,
           "stop": "30 admitted minute checkpoint, 35 max; frozen public preparation or observed setup failure",
+          "history": "none",
+          "routing": "gpt-6.2-sol/high"
+        },
+        {
+          "owner": "a1_builder",
+          "pool": "A1",
+          "allocated_minutes": 75,
+          "minutes": 75,
+          "stop": "read-only source inventory before P2; product edits after lead release, then frozen build or 75m max. 45m held for preparation.",
           "history": "none",
           "routing": "gpt-6.2-sol/high"
         }
@@ -150,6 +150,11 @@
           "owner": "supplementary",
           "charged_minutes": 11,
           "unused_released": 39
+        },
+        {
+          "owner": "native-readiness",
+          "charged_minutes": 14,
+          "unused_released": 11
         }
       ]
     }
