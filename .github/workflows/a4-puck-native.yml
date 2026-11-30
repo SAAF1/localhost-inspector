@@ -1,0 +1,42 @@
+name: A4 public Puck basis repair
+on:
+  push:
+    branches: [experiment/preview-frameworks-20261130-r01/a4-puck-native-basis-repair]
+    paths:
+      - ".github/workflows/a4-puck-native.yml"
+      - "experiments/a4-puck-native/**"
+      - "experiments/a4-sprint/**"
+permissions:
+  contents: read
+jobs:
+  public-native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.13.0"
+      - name: Install locked host, ordinary app, and browser
+        run: |
+          git clone https://github.com/limyaoqi/psw-2025-2-sprint-planner.git "$RUNNER_TEMP/a4-ordinary"
+          git -C "$RUNNER_TEMP/a4-ordinary" checkout --detach 30a4551194bee02a735d12a72953a836068e2e8c
+          npm ci
+          npm --prefix "$RUNNER_TEMP/a4-ordinary" ci
+          npm --prefix experiments/a4-puck-native ci
+          npx playwright install --with-deps chromium
+      - name: Build, check, and exercise the public Sprint counterpart
+        run: |
+          node experiments/a4-sprint/prepare.mjs "$RUNNER_TEMP/a4-ordinary" "$RUNNER_TEMP/a4-preparation" http://127.0.0.1:54141
+          export A4_PREPARATION="$RUNNER_TEMP/a4-preparation/preparation.json"
+          export A4_STATE="$RUNNER_TEMP/a4-build-state"
+          npm --prefix experiments/a4-puck-native run check
+          npm --prefix experiments/a4-puck-native run build
+          node experiments/a4-sprint/public-witness.mjs "$RUNNER_TEMP/a4-ordinary" "$A4_PREPARATION" "$RUNNER_TEMP/a4-evidence"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: a4-public-native-evidence
+          path: ${{ runner.temp }}/a4-evidence
