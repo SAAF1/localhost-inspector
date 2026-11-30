@@ -10,25 +10,37 @@
   "start": "2026-11-30T15:43:00Z",
   "deadline": "2026-12-01T03:43:00Z",
   "feature_cutoff": "2026-12-01T01:43:00Z",
-  "status": "claimed",
-  "latest_checkpoint": "2026-11-30T15:45:53.184761+00:00",
+  "status": "running",
+  "latest_checkpoint": "2026-11-30T15:54:30.610738+00:00",
   "caps_minutes": {
     "aggregate": 1440,
     "elapsed": 720,
     "qa": 360
   },
-  "charged_estimate_minutes": 3,
+  "charged_estimate_minutes": 52,
   "reservations": {
     "W0": 60,
     "W1": 180,
-    "W5": 360
+    "W2": 120,
+    "W3": 150,
+    "W4": 150,
+    "W5": 360,
+    "W6": 120
   },
-  "active_jobs": [],
+  "active_jobs": [
+    "foundation",
+    "qualification",
+    "authority",
+    "selection",
+    "onlook",
+    "gui"
+  ],
   "record": "runs/20261130-i01/run.json",
   "slots": 7,
   "routing": {
-    "master": "requested GPT-6.2 Astra High; backend unverified",
-    "workers": "gpt-6.2-sol high requested explicitly; awaiting dispatch"
+    "master": "requested Astra High; serving identity unverified",
+    "workers": "six clean GPT-6.2 Sol High routed assignments; serving backends unverified",
+    "W6": "master until worker slot releases; count master once"
   },
   "protocol_hashes": {
     "00-start-here.md": "bb3069597a636ae70012a9d1fe6d223806b075af29176e77a345088dd4d9476d",
@@ -65,5 +77,23 @@
     "W5": 360,
     "W6": 120,
     "flex": 120
-  }
+  },
+  "ci": [
+    {
+      "role": "W0",
+      "run": 46455299835,
+      "status": "failed-before-runner",
+      "correction": "feb7bf77a0335fefef6b5f8558069e4320681b6d"
+    }
+  ],
+  "private_qa_commitment": {
+    "time": "2026-11-30T15:50:30.149346Z",
+    "sha256": "aa460e4d1b2493ef3c7d820d42df28fcad9980f35351fd785d675b39f6f3009c"
+  },
+  "worktree_root": "/workspace/scratch/af3861e9c039",
+  "leases": {
+    "hosted-installed": "W0",
+    "local-ordinary": "W5/W3 coordinate"
+  },
+  "next_gate": "W0 installed proof; W1 guarded source/merged-original gates; integrate actual controller mounts."
 }

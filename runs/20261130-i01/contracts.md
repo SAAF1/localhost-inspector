@@ -1,0 +1,4 @@
+# Studio integration contract checkpoint
+W1 owns physical application and final source acceptance. Candidate verification may authorize applying its patch to the original. Only a fresh ordinary review of the actual merged original can finish the proposal. Manual journal settlement is a separate authority surface.
+W2 owns actual selected node, saved identity, pending edit restoration and the normal commit path. W3 supplies source-derived Tailwind v4 literal radius identity, runtime projection and deterministic write planning. W4 owns one versioned set within the existing source proposal and genuine separate generation and Keep requests. W6 binds normal Studio controls and the ordinary-build review. W5 preserves a private source oracle until candidate freeze.
+The declared coexistence policy is to block overlapping source alternatives until verified settlement of the earlier edit. An independent disjoint pending operation must remain usable.
