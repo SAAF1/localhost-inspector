@@ -12,19 +12,19 @@
       "owner_claim_id": "b9a53e7c-1c98-44eb-a5ae-55d9c1097deb",
       "claim_parent_commit": null,
       "claimed_at": "2026-11-30T10:49:14Z",
-      "last_checkpoint_at": "2026-11-30T11:09:41.275Z",
+      "last_checkpoint_at": "2026-11-30T11:10:24.017Z",
       "owner_released_at": null,
       "release_reason": null,
       "campaign_started_at": "2026-11-30T10:46:00Z",
       "elapsed_deadline": "2026-11-30T22:46:00Z",
       "latest_checkpoint_url": "https://docs.google.com/document/d/1Mfv7opPMjDD6VTnFQ1FFYLn00rdxAUho/edit?usp=drivesdk&ouid=101423320139262818481&rtpof=true&sd=true",
       "candidate_manifest_url": null,
-      "aggregate_minutes_spent": 59,
-      "qa_minutes_spent": 9,
+      "aggregate_minutes_spent": 139,
+      "qa_minutes_spent": 21,
       "outstanding_assignment_reservations": [
         {
           "owner": "QA-reservations",
-          "minutes": 26,
+          "minutes": 14,
           "pool": "QA",
           "stop": "receipt or allocation, whichever comes first",
           "routing": "gpt-6.2-sol/high",
@@ -33,7 +33,7 @@
         },
         {
           "owner": "common-regressions",
-          "minutes": 46,
+          "minutes": 34,
           "pool": "common",
           "stop": "receipt or allocation, whichever comes first",
           "routing": "gpt-6.2-sol/high",
@@ -42,7 +42,7 @@
         },
         {
           "owner": "pilot-observer",
-          "minutes": 38,
+          "minutes": 26,
           "pool": "common",
           "stop": "calibration or 45 minutes",
           "routing": "gpt-6.2-sol/high",
@@ -50,19 +50,10 @@
           "allocated_minutes": 45
         },
         {
-          "owner": "history-replay",
-          "minutes": 32,
-          "pool": "common",
-          "stop": "historical subject prep and first installed replay or 35 min",
-          "routing": "gpt-6.2-sol/high",
-          "history": "none",
-          "allocated_minutes": 35
-        },
-        {
           "owner": "control-preparation",
           "pool": "common; flex covers any common oversubscription",
           "allocated_minutes": 35,
-          "minutes": 35,
+          "minutes": 27,
           "stop": "30 admitted minute checkpoint, 35 max; frozen public preparation or observed setup failure",
           "history": "none",
           "routing": "gpt-6.2-sol/high"
@@ -71,19 +62,68 @@
           "owner": "a1_builder",
           "pool": "A1",
           "allocated_minutes": 75,
-          "minutes": 75,
+          "minutes": 69,
           "stop": "read-only source inventory before P2; product edits after lead release, then frozen build or 75m max. 45m held for preparation.",
+          "history": "none",
+          "routing": "gpt-6.2-sol/high"
+        },
+        {
+          "owner": "a2_builder",
+          "allocated_minutes": 75,
+          "minutes": 75,
+          "pool": "A2",
+          "status": "reserved for next clean slot",
+          "stop": "first testable frozen candidate or bounded concrete blocker; retains 45m first U1 preparation for standard arms",
+          "history": "none",
+          "routing": "gpt-6.2-sol/high"
+        },
+        {
+          "owner": "a3_native_ui",
+          "allocated_minutes": 23,
+          "minutes": 23,
+          "pool": "A3",
+          "status": "reserved for next clean slot",
+          "stop": "first testable frozen candidate or bounded concrete blocker; retains 45m first U1 preparation for standard arms",
+          "history": "none",
+          "routing": "gpt-6.2-sol/high"
+        },
+        {
+          "owner": "a4_builder",
+          "allocated_minutes": 75,
+          "minutes": 75,
+          "pool": "A4",
+          "status": "reserved for next clean slot",
+          "stop": "first testable frozen candidate or bounded concrete blocker; retains 45m first U1 preparation for standard arms",
+          "history": "none",
+          "routing": "gpt-6.2-sol/high"
+        },
+        {
+          "owner": "a5_builder",
+          "allocated_minutes": 75,
+          "minutes": 75,
+          "pool": "A5",
+          "status": "reserved for next clean slot",
+          "stop": "first testable frozen candidate or bounded concrete blocker; retains 45m first U1 preparation for standard arms",
+          "history": "none",
+          "routing": "gpt-6.2-sol/high"
+        },
+        {
+          "owner": "a6_builder",
+          "allocated_minutes": 75,
+          "minutes": 75,
+          "pool": "A6",
+          "status": "reserved for next clean slot",
+          "stop": "first testable frozen candidate or bounded concrete blocker; retains 45m first U1 preparation for standard arms",
           "history": "none",
           "routing": "gpt-6.2-sol/high"
         }
       ],
       "live_worker_or_job_ids": [
+        "a1_builder",
         "qa_reserve",
-        "native_readiness",
-        "common_regressions",
         "pilot_observer",
-        "history_replay",
-        "qa-provision CI, see branch latest; first workflow validation run completed without jobs"
+        "common_regressions",
+        "control_prepare"
       ],
       "process_ledger_url": null,
       "closed_reason": null,
@@ -103,33 +143,27 @@
         }
       ],
       "accounting": {
-        "method": "Conservative elapsed assignment intervals, including tool waits. Start bounds floor actual dispatch; ignore billed model/dollars which are opaque.",
-        "lead_minutes": 13,
-        "workers": {
-          "qa_reserve": {
-            "start_bound": "2026-11-30T10:49:45Z",
-            "charged_minutes": 9
-          },
-          "supplementary": {
-            "start_bound": "2026-11-30T10:49:45Z",
-            "charged_minutes": 11
-          },
-          "native_readiness": {
-            "start_bound": "2026-11-30T10:49:45Z",
-            "charged_minutes": 9
-          },
-          "common_regressions": {
-            "start_bound": "2026-11-30T10:49:45Z",
-            "charged_minutes": 9
-          },
-          "pilot_observer": {
-            "start_bound": "2026-11-30T10:52:02Z",
-            "charged_minutes": 7
-          },
-          "history_replay": {
-            "start_bound": "2026-11-30T10:55:30Z",
-            "charged_minutes": 3
-          }
+        "at": "2026-11-30T11:10:24.017Z",
+        "method": "Conservative monotonic wall assignment bounds with tool waits included; no provider bill visibility",
+        "lead_minutes": 25,
+        "closed": {
+          "supplementary": 11,
+          "native-readiness": 14,
+          "history-replay": 14
+        },
+        "active_charged_minutes": {
+          "QA-reservations": 21,
+          "common-regressions": 21,
+          "pilot-observer": 19,
+          "control-preparation": 8,
+          "a1_builder": 6
+        },
+        "start_bounds_utc": {
+          "QA-reservations": "10:49:45",
+          "common-regressions": "10:49:45",
+          "pilot-observer": "10:52:02",
+          "control-preparation": "11:03:10",
+          "a1_builder": "11:05:15"
         }
       },
       "reserved_QA_first_screen_minutes": 147,
@@ -155,6 +189,11 @@
           "owner": "native-readiness",
           "charged_minutes": 14,
           "unused_released": 11
+        },
+        {
+          "owner": "history-replay",
+          "charged_minutes": 14,
+          "unused_released": 21
         }
       ],
       "b1_sha": "24cd8ffa3434f2733db1629f1fa6ac0d8ea9770c",
@@ -191,7 +230,14 @@
         "routing": "Explicit gpt-6.2-sol high + fork none for all children. Provider serving ID/billing opaque. No stronger matched worker assumption.",
         "timings": "Precommitted file 03; 10s ordinary; 30s A3 timeout; 5min AI source; real transitions only. Per-host cards QA-frozen; refine entry/history details before scoring, preserve row.",
         "funded": "Seven 21-minute minimum QA blocks before optional repeats; separate matched endpoint/control or no comparative U2 claim."
-      }
+      },
+      "pending_route_assignments": [
+        "a2_builder",
+        "a3_native_ui",
+        "a4_builder",
+        "a5_builder",
+        "a6_builder"
+      ]
     }
   ]
 }
