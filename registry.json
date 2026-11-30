@@ -12,7 +12,7 @@
       "owner_claim_id": "b9a53e7c-1c98-44eb-a5ae-55d9c1097deb",
       "claim_parent_commit": null,
       "claimed_at": "2026-11-30T10:49:14Z",
-      "last_checkpoint_at": "2026-11-30T12:44:10.799Z",
+      "last_checkpoint_at": "2026-11-30T12:48:43.665Z",
       "owner_released_at": null,
       "release_reason": null,
       "campaign_started_at": "2026-11-30T10:46:00Z",
@@ -486,7 +486,7 @@
       "a1_preparation_url": "https://drive.google.com/file/d/13zJdbZdX_N9EReOD93HUhYFmljYoykFA/view",
       "a5_preparation_url": "https://drive.google.com/file/d/1oqC-ftD-S7g7gOizN0brxh8oAy-hFXMV/view",
       "independent_screen_checkpoint_url": "https://drive.google.com/file/d/1NF5tRoPvwDS2aJHOnq9rmGswAYankY-W/view",
-      "review_branch": "https://github.com/SAAF1/localhost-inspector/blob/cfacbe79a105295c6b04c3998eb74846c8d37195/docs/experiments/framework-review/README.md",
+      "review_branch": "https://github.com/SAAF1/localhost-inspector/blob/7f90ad5cfd2d51965bd87390654374990e2a58d6/docs/experiments/framework-review/README.md",
       "corrections": [
         {
           "arm": "A4",
