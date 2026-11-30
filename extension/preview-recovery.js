@@ -109,12 +109,25 @@
     return JSON.stringify(Array.from(node.classList).sort())
   }
 
-  function dataContext(node, legacySelectedDepth = -1) {
+  function semiTabScrollList(node) {
+    // Semi UI TabBar creates this UUID on mount solely to scope tab scrolling.
+    // Its stable tab ID and tab key remain part of the occurrence evidence.
+    const tab = node.closest?.('.semi-tabs-tab[role="tab"][id][data-tabkey]')
+    const list = tab?.parentElement?.closest('.semi-tabs-bar[role="tablist"]')
+    return list && tab.id.startsWith('semiTab') && tab.id === tab.getAttribute('data-tabkey') &&
+      tab.getAttribute('aria-controls') === 'semiTabPanel' + tab.id.slice('semiTab'.length) &&
+      /^[a-f\d]{8}-[a-f\d]{4}-4[a-f\d]{3}-[89ab][a-f\d]{3}-[a-f\d]{12}$/i.test(list.getAttribute('data-uuid'))
+      ? list : null
+  }
+
+  function dataContext(node, legacySelectedDepth = -1, exactInstance = false) {
+    const scrollList = exactInstance ? null : semiTabScrollList(node)
     const evidence = []
     for (let depth = 0; node && depth < 6; depth++, node = node.parentElement) {
       const marked = node.hasAttribute('data-li-onlook-source')
       const attrs = Array.from(node.attributes)
-        .filter(attr => contextAttribute(attr.name) && (!marked || !ownerMarkers.has(attr.name)))
+        .filter(attr => contextAttribute(attr.name) && (!marked || !ownerMarkers.has(attr.name)) &&
+          (node !== scrollList || attr.name !== 'data-uuid'))
         .map(attr => [attr.name, attr.value])
       if (depth === legacySelectedDepth) attrs.push(['data-localhost-inspector-selected', ''])
       attrs.sort(([left], [right]) => left.localeCompare(right))
@@ -199,6 +212,17 @@
       node.style.getPropertyPriority(property) === ''
   }
 
+  async function matchesSavedContext(node, context, expected) {
+    if (await fingerprint(context ?? '') === expected) return true
+    // Older records remain exact matches when their original tablist is mounted.
+    const exact = dataContext(node, -1, true)
+    if (exact !== context && await fingerprint(exact) === expected) return true
+    // Earlier variant journals included the Inspector's own selection marker.
+    if (!window.localhostInspectorDock?.matches('#variant-dock')) return false
+    const legacy = await Promise.all(Array.from({ length: 6 }, (_, depth) => fingerprint(dataContext(node, depth, true))))
+    return legacy.includes(expected)
+  }
+
   async function verifySavedNode(edit, node, identity, isCurrent, verifiedOwner) {
     const { key, anchor, textFingerprint, regionFingerprint, classFingerprint, contextFingerprint } = edit.target
     if (anchor && (!textFingerprint || !regionFingerprint || !classFingerprint)) return false
@@ -210,13 +234,7 @@
       ])
       if (text !== textFingerprint || region !== regionFingerprint || (!verifiedOwner && classes !== classFingerprint)) return false
     }
-    if (contextFingerprint && await fingerprint(identity.context ?? '') !== contextFingerprint) {
-      // Earlier variant journals included the Inspector's own selection marker
-      // on the target or one of its ancestors. Require the exact old fingerprint.
-      if (!window.localhostInspectorDock?.matches('#variant-dock')) return false
-      const legacy = await Promise.all(Array.from({ length: 6 }, (_, depth) => fingerprint(dataContext(node, depth))))
-      if (!legacy.includes(contextFingerprint)) return false
-    }
+    if (contextFingerprint && !await matchesSavedContext(node, identity.context, contextFingerprint)) return false
     return isCurrent() && findTarget(edit.target, node) === node && matchesTarget(node, identity, true)
   }
 
@@ -487,6 +505,23 @@
       return groups
     }
 
+    function reconnectableOccurrence(id, node) {
+      const edit = saved.get(id)
+      const target = edit?.target
+      if (!node?.isConnected || edit?.restore !== 'unique' || edit.previewHidden || edit.group || edit.template ||
+          edit.authoredOwner || target.mount || target.key || target.anchor || !target.id || target.id !== node.id ||
+          !target.contextFingerprint || !target.classFingerprint || !target.regionFingerprint || !target.textFingerprint ||
+          edit.colorToken || edit.pendingColor || edit.spacingToken || edit.textStyleToken ||
+          edit.pendingTextStyle || edit.pendingTextStyleName || attached.has(id)) return null
+      if (findTarget(target, node) !== node || !canEdit(node, edit.property) ||
+          readFrameState() !== (edit.frameState ?? undefined) ||
+          topEntries().some(entry => entry.node === node && entry.property === edit.property)) return null
+      // Do not waive an app's authored record markers when the former context
+      // is available only as a hash. This compatibility proof covers bare tabs.
+      if (!semiTabScrollList(node) || dataContext(node) !== JSON.stringify([[0, [['data-tabkey', node.id]]]])) return null
+      return edit
+    }
+
     function sharedGroupValid(edits) {
       return !edits[0].sharedPadding ||
         (!edits.some(edit => conflicts.has(edit.id)) && ui.sharedPadding.matchesGroup(edits))
@@ -686,6 +721,22 @@
       invalidateAuthoredSource: authored.invalidateSource,
       clearAuthoredProjection: authored.clear,
       get hasAuthoredEdits() { return Array.from(saved.values()).some(edit => edit.authoredOwner) },
+      canReconnectOccurrence(id, node) {
+        const edit = saved.get(id)
+        const target = node ?? (edit?.target.id && findTarget(edit.target))
+        return Boolean(reconnectableOccurrence(id, target))
+      },
+      async occurrenceForReconnect(id, node, isCurrent) {
+        const edit = reconnectableOccurrence(id, node)
+        if (!edit || !isCurrent() || getComputedStyle(node).getPropertyValue(edit.property) !== edit.before) return null
+        const target = await ui.previewTargetForJournal(describe(node))
+        if (!isCurrent() || reconnectableOccurrence(id, node) !== edit ||
+            getComputedStyle(node).getPropertyValue(edit.property) !== edit.before ||
+            target.contextFingerprint === edit.target.contextFingerprint ||
+            ['textFingerprint', 'regionFingerprint', 'classFingerprint'].some(key => target[key] !== edit.target[key])) return null
+        const { property, before, requested, frameState } = edit
+        return { target, property, before, requested, frameState }
+      },
       hasAuthoredConflict(owner, property) { return authored.blocked(owner, property, authoredRecords()) },
       authoredRevalidationEdits({ owner, members }, property) {
         const samePropertyPreview = topEntries().some(entry =>
@@ -789,7 +840,7 @@
       matchesSnapshot(edits) {
         return edits.length === saved.size && edits.every(edit => {
           const before = saved.get(edit.id)
-          return before?.before === edit.before && (!edit.authoredOwner ||
+          return before?.before === edit.before && before.target.contextFingerprint === edit.target.contextFingerprint && (!edit.authoredOwner ||
             (before.requested === edit.requested && JSON.stringify(before.authoredOwner) === JSON.stringify(edit.authoredOwner)))
         })
       },

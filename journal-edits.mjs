@@ -1,4 +1,5 @@
 import { authoredOwnerKey } from './journal-lineage.mjs'
+import { targetFingerprint, validValue } from './journal-values.mjs'
 
 function operations(edits) {
   const groups = new Map()
@@ -67,6 +68,47 @@ function literal(edit) {
   return !edit.group && !edit.colorToken && !edit.spacingToken && !edit.pendingColor &&
     !edit.textStyleToken && !edit.pendingTextStyle && !edit.pendingTextStyleName && edit.property !== 'button-size' &&
     !edit.requested.startsWith('var(')
+}
+
+function overlappingProperty(left, right) {
+  if (left === right) return true
+  const groups = [
+    ['gap', 'row-gap', 'column-gap'],
+    ['padding', 'padding-top', 'padding-right', 'padding-bottom', 'padding-left'],
+    ['border-color', 'border-top-color', 'border-right-color', 'border-bottom-color', 'border-left-color'],
+  ]
+  return groups.some(([shorthand, ...longhands]) => left === shorthand && longhands.includes(right) ||
+    right === shorthand && longhands.includes(left))
+}
+
+export function rebindOccurrence(edits, { id, route, frameState, property, before, target }) {
+  const matches = edits.filter(edit => edit.id === id)
+  const [edit] = matches
+  if (matches.length !== 1 || edit.undone || edit.restore !== 'unique' || edit.authoredOwner || edit.template ||
+    edit.templateSourceFingerprint || !literal(edit) || !validValue(edit.property, edit.requested) ||
+    edits.some(entry => entry.group === id) || route !== edit.route || frameState !== edit.frameState ||
+    property !== edit.property || before !== edit.before) {
+    throw Error('The saved edit’s route, app state, property or baseline no longer matches this occurrence.')
+  }
+  const saved = edit.target
+  const fingerprints = ['textFingerprint', 'regionFingerprint', 'classFingerprint']
+  if (!target || typeof saved?.id !== 'string' || !saved.id || saved.id.length > 120 ||
+    typeof saved.tag !== 'string' || !/^[a-z][a-z0-9-]*$/.test(saved.tag) ||
+    [saved, target].some(evidence => evidence.key != null || evidence.anchor != null || evidence.mount != null) ||
+    ['id', 'tag', 'slot'].some(field => target[field] !== saved[field]) ||
+    fingerprints.some(field => !targetFingerprint(saved[field]) || target[field] !== saved[field]) ||
+    !targetFingerprint(saved.contextFingerprint) || !targetFingerprint(target.contextFingerprint) ||
+    target.contextFingerprint === saved.contextFingerprint) {
+    throw Error('Select the exact saved element. Only its surrounding layout may change.')
+  }
+  const ambiguous = edits.some(entry => {
+    if (entry === edit || entry.undone || (entry.route !== route && !entry.template && !entry.authoredOwner) ||
+      (entry.frameState && frameState && entry.frameState !== frameState) || !overlappingProperty(property, entry.property)) return false
+    const other = entry.target
+    return other?.id ? other.id === saved.id : !other || other.tag === saved.tag && other.slot === saved.slot
+  })
+  if (ambiguous) throw Error('Another pending edit may affect this occurrence and property. Resolve it before rebinding.')
+  return edits.map(entry => entry === edit ? { ...edit, target: { ...saved, contextFingerprint: target.contextFingerprint } } : entry)
 }
 
 export function removePendingEdit(edits, id) {
