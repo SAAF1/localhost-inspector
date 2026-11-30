@@ -17,6 +17,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Fetch only the frozen candidate commit for the tree comparison
+        run: git fetch --no-tags --depth=1 origin baa0d1b69abc9fda2f413566e231b5dda78cd9e0
       - uses: actions/setup-node@v4
         with:
           node-version: 24

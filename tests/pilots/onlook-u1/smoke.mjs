@@ -178,7 +178,8 @@ try {
     return updated.cards.every(card => card.radius === '37px') && updated.css?.includes('border-radius:37px')
   }, 'Installed A2 donor preview did not reach the repeated public cards')
   const previewMs = performance.now() - start
-  const pending = await handoff()
+  let pending
+  await waitFor(async () => (pending = await handoff()).operations.length === 1, 'Pending radius operation did not reach the helper')
   const [operation] = pending.operations
   assert.equal(pending.operations.length, 1)
   assert.equal(operation.scope, 'feature-template')
