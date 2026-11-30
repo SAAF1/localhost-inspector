@@ -12,7 +12,7 @@
       "owner_claim_id": "b9a53e7c-1c98-44eb-a5ae-55d9c1097deb",
       "claim_parent_commit": null,
       "claimed_at": "2026-11-30T10:49:14Z",
-      "last_checkpoint_at": "2026-11-30T12:34:42.581Z",
+      "last_checkpoint_at": "2026-11-30T12:36:19.060Z",
       "owner_released_at": null,
       "release_reason": null,
       "campaign_started_at": "2026-11-30T10:46:00Z",
@@ -66,6 +66,15 @@
           "status": "assigned",
           "routing": "gpt-6.2-sol/high",
           "stop": "first accountable witness then bounded verification; 15-min first maintenance outcome"
+        },
+        {
+          "owner": "p4_b1_d02_source",
+          "pool": "QA-source",
+          "allocated_minutes": 5,
+          "minutes": 5,
+          "status": "assigned",
+          "stop": "five minutes; one normal source turn, no evaluator targets",
+          "routing": "gpt-6.2-sol/high"
         }
       ],
       "live_worker_or_job_ids": [
@@ -74,7 +83,8 @@
         "p4_native_prep",
         "p4_b1_control",
         "p4_native_qa",
-        "p4_native_maintenance"
+        "p4_native_maintenance",
+        "p4_b1_d02_source"
       ],
       "process_ledger_url": "https://drive.google.com/file/d/1phgzqpGWRp9eF2SsAzr2HmcSo4pOiN55/view",
       "closed_reason": null,
@@ -174,7 +184,8 @@
           "p4_native_prep": 10,
           "p4_b1_control": 9,
           "p4_native_qa": 5,
-          "p4_native_maintenance": 3
+          "p4_native_maintenance": 3,
+          "p4_b1_d02_source": 0
         },
         "start_bounds_utc": {
           "pilot-observer": "10:52:02",
@@ -204,7 +215,8 @@
           "p4_native_prep": "12:25:33",
           "p4_b1_control": "12:26:35",
           "p4_native_qa": "12:29:59",
-          "p4_native_maintenance": "12:32:23"
+          "p4_native_maintenance": "12:32:23",
+          "p4_b1_d02_source": "12:36:19"
         }
       },
       "reserved_QA_first_screen_minutes": 147,
