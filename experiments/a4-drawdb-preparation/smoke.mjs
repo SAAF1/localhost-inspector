@@ -98,7 +98,7 @@ async function nativeDrawDb(browser) {
     const name = page.getByRole("textbox", { name: "Table name override" });
     await name.fill(edited);
     await canvasTable(frame, edited).waitFor();
-    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await page.locator("header").getByText("Save", { exact: true }).filter({ visible: true }).click();
     await page.getByRole("status").filter({ hasText: /^Saved revision 1$/ }).waitFor();
     const durable = await readDocument("native-original");
     assert.equal(sourceData(durable.variants[0]).name, edited);
