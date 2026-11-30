@@ -236,7 +236,7 @@ async function addNote(title, tag) {
   await tags.press('Enter')
   await nativeClick('Save Note', frame.getByRole('button', { name: 'Save Note', exact: true }))
   const item = await until(async () => (await notes()).find(note => note.title === title && note.id), 'Native record not persisted')
-  record('native-record-created', { id: createHashOf(item.id), visibleArchiveActions: await archive().count() })
+  record('native-record-created', { id: createHashOf(JSON.stringify(item.id)), visibleArchiveActions: await archive().count() })
   return item
 }
 
@@ -300,7 +300,7 @@ try {
     await nativeClick('Edit', edit().first())
     const title = frame.getByPlaceholder('Title', { exact: true })
     await title.fill('Updated browser note')
-    await frame.getByRole('button', { name: /^(save|update)( note)?$/i }).click()
+    await nativeClick('Save edited note', frame.getByRole('button', { name: /^(save|update)( note)?$/i }))
     const saved = await until(async () => (await notes()).find(note => note.title === 'Updated browser note'), 'Native edit was not persisted')
     return { sameKnownRecord: [first.id, second.id, third.id].includes(saved.id), nativeIds: idsDigest(await notes()), ...await nativeSnapshot() }
   })
@@ -316,9 +316,9 @@ try {
   await userCheck('native-theme', async () => {
     const control = frame.getByRole('button', { name: /dark|light|theme/i }).or(frame.locator('button[title*="theme" i],button[title*="dark" i],button[title*="light" i]')).first()
     const before = await nativeView()
-    await control.click()
+    await nativeClick('Theme', control)
     const after = await nativeView()
-    await control.click()
+    await nativeClick('Theme', control)
     return { switched: after.theme !== before.theme, restored: (await nativeView()).theme === before.theme }
   })
   stage = 'native archive and restore'
