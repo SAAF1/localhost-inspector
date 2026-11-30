@@ -61,7 +61,7 @@ for (const [kind, method] of Object.entries({ primary: 'primary', undo_companion
   }
   let stage = 'prepare'
   try {
-    activeTrial = await prepareTrial(repo, source, record)
+    activeTrial = await prepareTrial(repo, source, record, { traceWrites: kind === 'failure_probe' })
     if (interrupted) throw Error(`Interrupted by ${interrupted}`)
     const checks = scenarios(repo, directory, activeTrial, contract, record)
     stage = 'installed entry and baseline'

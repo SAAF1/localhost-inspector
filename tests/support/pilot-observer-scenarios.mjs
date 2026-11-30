@@ -120,9 +120,8 @@ export function scenarios(repo, evidence, trial, contract, record) {
     const expected = expectedWith({ heading: contract.v2_px, independent: contract.independent_px })
     const exactHandoff = await trial.handoff()
     await observe('01-v2', { screenshot: true })
-    const [away] = await Promise.all([driver.page.waitForURL('**/about'),
+    await Promise.all([driver.page.waitForURL('**/about'),
       driver.page.getByRole('link', { name: 'About this workspace', exact: true }).click()])
-    assert.equal(away, undefined)
     await driver.page.getByRole('heading', { name: 'About this workspace', exact: true }).waitFor()
     await observe('02-away', { fresh: true, checkStyles: false })
     assert.deepEqual(await trial.journalState(), saved)
@@ -137,11 +136,14 @@ export function scenarios(repo, evidence, trial, contract, record) {
     await verifyContinuity(expected, saved, 'Ordinary category change damaged pending edits')
 
     await driver.page.locator(contract.targets.heading).click({ modifiers: ['Meta'] })
+    await driver.clickPanel('#edits-tab')
     const compare = await driver.clickPanel('#clear')
     assert.equal(compare.label, 'Show original')
     await verifyContinuity(expectedBaseline, saved, 'Compare did not display original application styles')
+    await driver.clickPanel('#design-tab')
     await until(async () => (await driver.panel(fontControl))?.disabled, 'Compare left edit control enabled')
     await observe('04-compare-original', { screenshot: true })
+    await driver.clickPanel('#edits-tab')
     const preview = await driver.clickPanel('#clear')
     assert.equal(preview.label, 'Show previews')
     await verifyContinuity(expected, saved, 'Compare exit did not reinstate original pending V2')
@@ -235,23 +237,27 @@ export function scenarios(repo, evidence, trial, contract, record) {
         const found = await driver.panel('#status')
         return found?.error && found.text && found.text
       }, 'User-visible save failure did not arrive')
-      assert.match(notice, /EACCES: permission denied, open /)
-      assert.ok(notice.includes(trial.journal + '.') && notice.includes('.tmp'), notice)
+      assert.match(notice, /Could not confirm the change. Reload the page before editing again\./)
+      const fault = await until(() => trial.writerFault(), 'Actual journal temporary-file open with EACCES was not observed')
+      assert.match(fault.syscall, /openat2?\(/)
       timings = await driver.timings()
       assert.ok(timings.events.some(event => event.observed === `${requested}px`), 'No optimistic preview was observed before rollback')
       await correct(expected, 'Save failure did not roll back to the previous app result')
       assert.deepEqual(await trial.journalState(), preFaultState.journal)
       record('real_writer_failure_rolled_back', { faultTarget: 'atomic temp open', pathReached: true, faultConfirmed: true,
-        preFaultState, observedBoundary: notice, falseAcknowledgment: false, timings, restoredApp: await read(),
+        preFaultState, observedBoundary: fault, userNotice: notice, falseAcknowledgment: false, timings, restoredApp: await read(),
         unchangedJournal: await trial.journalState() })
       await observe('01-durable-save-error', { screenshot: true })
     } finally { await chmod(trial.state, mode) }
     assert.equal((await stat(trial.state)).mode & 0o777, mode)
+    await driver.page.reload()
+    await verifyContinuity(expected, preFaultState.journal, 'Reload after failure did not reinstate previously acknowledged edits')
+    await observe('02-reloaded-after-error', { fresh: true })
     const retried = await save('heading', requested)
     assert.equal((await driver.panel('#status'))?.error, false)
     assert.deepEqual(retried.saved.edits.slice(0, -1), preFaultState.journal.edits)
-    await observe('02-successful-retry', { screenshot: true })
-    record('real_writer_recovery', { restoredMode: mode, preservedIndependentId: independent.operation.id,
+    await observe('03-successful-retry', { screenshot: true })
+    record('real_writer_recovery', { restoredMode: mode, normalRecovery: 'reload then repeat the same UI edit', preservedIndependentId: independent.operation.id,
       priorOperationId: prior.operation.id, retryOperationId: retried.operation.id, durableRevision: retried.saved.revision })
   }
 

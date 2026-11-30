@@ -26,9 +26,9 @@ jobs:
           mkdir -p "$RUNNER_TEMP/observer-calibration"
           (
             set -e
-            if ! test -x /usr/bin/lsof; then
+            if ! test -x /usr/bin/lsof || ! test -x /usr/bin/strace; then
               sudo apt-get update
-              sudo apt-get install -y lsof
+              sudo apt-get install -y lsof strace
             fi
             npm ci
             npx playwright install --with-deps chromium
