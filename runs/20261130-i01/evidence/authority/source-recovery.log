@@ -1,0 +1,24 @@
+✔ proposal starts from saved source and applies only its delta without touching the Git index (783.612648ms)
+✔ overlapping source edits keep the draft and leave all target files untouched (243.791655ms)
+✔ accept combines independent changes in the same file of a nested Git app (761.747524ms)
+✔ accept respects outer project ignore rules for generated files in a nested app (696.8408ms)
+✔ status reports each draft against its saved local basis and preserves both indexes (160.619688ms)
+✔ refresh merges candidate edits onto one new basis while retaining the original draft and its sibling (985.004477ms)
+✔ conflicting refresh removes only its own unfinished destination (188.172748ms)
+✔ refresh refuses a draft addition which collides with an existing ignored source file (112.986167ms)
+✔ same-HEAD source, journal revision and post-observation source races refuse completion, then V2 supersedes only V1 (428.455147ms)
+✔ an actual permission failure reaches the source writer, then the same operation retries and competes at final publication (223.442348ms)
+✔ a cold direct-write journal can distinguish the written bytes from a pending or conflicting patch (153.683437ms)
+✔ Gui cleaned source is choice-bound; ordinary R needs its own uninstrumented proof and a final recheck (1304.11021ms)
+✔ a killed apply discovers the actual original on reopen; checked recovery preserves disjoint work and refuses overlap (576.283155ms)
+✔ interrupted candidate publication retains its checkpoints; normal refresh preserves semantic identities but stales old receipts (507.526237ms)
+✔ missing preview-session state and legacy accepted flags provide no verification bypass (110.370632ms)
+✔ verified incoming source requalifies the same radius gestures, preserves Q, and exposes the incoming value after Undo (86.365652ms)
+ℹ tests 16
+ℹ suites 0
+ℹ pass 16
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 4051.692118

@@ -1,0 +1,10 @@
+✔ a fresh Canvas dock stays mounted when the first journal load fails (673.623987ms)
+✔ normal saved-row return waits for the original app record to mount (799.882904ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1970.201534

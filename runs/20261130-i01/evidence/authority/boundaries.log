@@ -1,0 +1,25 @@
+✔ identical values on separately identified elements do not form a removal chain (2.298432ms)
+✔ removing an edit preserves the baseline of a lookalike in another app state (0.337388ms)
+✔ removing a template edit rebases the same template across routes and preserves neighboring templates (0.538091ms)
+✔ ambiguous or nonliteral scope preserves the journal instead of rebasing a possible dependency (0.722248ms)
+✔ an equal-value edit on an unidentified target can be removed from the saved list (0.263417ms)
+✔ an unrelated baseline on a lookalike does not block removal (0.248084ms)
+✔ removing a template edit only rebases later edits to the same CSS declaration (0.422877ms)
+✔ hiding a grouped operation keeps both sides saved for handoff and leaves other previews visible (1.687722ms)
+✔ removing a baseline shared by two branches cannot strand a later preview (0.696078ms)
+✔ same-HEAD source, journal revision and post-observation source races refuse completion, then V2 supersedes only V1 (549.853733ms)
+✔ an actual permission failure reaches the source writer, then the same operation retries and competes at final publication (232.614159ms)
+✔ a cold direct-write journal can distinguish the written bytes from a pending or conflicting patch (169.676383ms)
+✔ Gui cleaned source is choice-bound; ordinary R needs its own uninstrumented proof and a final recheck (1050.555033ms)
+✔ a killed apply discovers the actual original on reopen; checked recovery preserves disjoint work and refuses overlap (856.568963ms)
+✔ interrupted candidate publication retains its checkpoints; normal refresh preserves semantic identities but stales old receipts (469.332432ms)
+✔ missing preview-session state and legacy accepted flags provide no verification bypass (98.639892ms)
+✔ verified incoming source requalifies the same radius gestures, preserves Q, and exposes the incoming value after Undo (81.617466ms)
+ℹ tests 17
+ℹ suites 0
+ℹ pass 17
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3666.775165

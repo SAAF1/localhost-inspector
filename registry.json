@@ -11,55 +11,57 @@
   "deadline": "2026-12-01T03:43:00Z",
   "feature_cutoff": "2026-12-01T01:43:00Z",
   "status": "running",
-  "latest_checkpoint": "2026-11-30T16:14:28.753624+00:00",
+  "latest_checkpoint": "2026-11-30T16:22:18.369256+00:00",
   "caps_minutes": {
     "aggregate": 1440,
     "elapsed": 720,
     "qa": 360
   },
-  "charged_estimate_minutes": 183,
+  "charged_estimate_minutes": 219,
   "reservations": {
     "W0": 0,
-    "W1": 0,
-    "W2": 120,
+    "W1": 40,
+    "W2": 20,
     "W3": 0,
-    "W4": 150,
+    "W4": 140,
     "W5": 360,
-    "W6": 120,
-    "flex": 40
+    "W6": 100,
+    "flex": 30
   },
   "active_jobs": [
-    "W5 private independent durable + installed",
-    "W4 public hosted T2",
-    "W6 public hosted T1 (W0 reassigned)",
-    "W2 hosted regression review",
-    "W6 proposal refresh smoke (W3 reassigned)"
+    "W5 independent same-lineage T1/T2",
+    "W4 public installed T2 and independent Keep worker on issue",
+    "W6 public T1 primary plus separate maintenance/Undo/fault",
+    "W1 isolated integrity companions",
+    "W2 normal proposal native route recheck",
+    "W6 master regression/evidence and assembly"
   ],
   "record": "runs/20261130-i01/run.json",
   "ci": [
     {
-      "run": 46458526899,
-      "stage": "rc2 integrated full check",
-      "status": "success"
-    },
-    {
-      "run": 46459017833,
-      "stage": "rc3 full check",
+      "run": 46460429490,
+      "stage": "rc4 full hosted",
       "status": "running"
     },
     {
-      "run": 46458895810,
-      "stage": "public T1",
-      "status": "dispatched"
+      "run": 46460075176,
+      "stage": "rc3 genuine generation live hosted",
+      "status": "running"
     },
     {
-      "run": 46458608969,
-      "stage": "W5 installed",
-      "status": "dispatched"
+      "run": 46459583772,
+      "stage": "public T1 first saved-return failure",
+      "status": "archived"
+    },
+    {
+      "run": 46459017833,
+      "stage": "rc3 full hosted",
+      "status": "199/200"
     }
   ],
   "control": "df05c9d1334c742110bfb90794e38dcaf1369a0b",
-  "candidate": "ec50b894948c5c7fd823432dd231d6e58d009a02",
-  "candidate_tree": "31b4427020b4464878461854dfaff664b041a539",
-  "candidate_ref": "experiment/inspector-integration/20261130-i01/review"
+  "candidate": "4e01474f5e624227165da089fb76406bcf2e28fb",
+  "candidate_tree": "8440ab28f96bdbe653890b035d83ff3cfe003f78",
+  "candidate_ref": "experiment/inspector-integration/20261130-i01/review",
+  "browser_lease": "W5 local; project-only hosted runner per public trial"
 }
