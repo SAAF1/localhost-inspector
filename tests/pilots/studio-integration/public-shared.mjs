@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict'
-import { chmod, mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { join, resolve } from 'node:path'
 import { chromium } from 'playwright'
 import { attach, browserIdentity, launch, pair } from '../studio-foundation/browser.mjs'
 import { closeService, exec, listeners, profileProcesses, sha, startService, until } from '../studio-foundation/host.mjs'
 import { closedPanel } from './closed-panel.mjs'
 import { customTemplates, databaseIdentity, defaultTemplates, expectCards, nativeFork, selectCard, templateTitle } from './drawdb.mjs'
 import { afterBothSeeds, revalidateIncoming, undoRevalidated, updateFile } from './maintenance.mjs'
+import { settlePublicShared } from './review-source.mjs'
 
 const [engineArg, appArg, evidenceArg] = process.argv.slice(2)
 assert.ok(engineArg && appArg && evidenceArg, 'Usage: public-shared.mjs W6_CHECKOUT DRAWDB_CHECKOUT EVIDENCE_DIRECTORY')
@@ -16,7 +17,7 @@ const app = await realpath(appArg)
 const evidence = resolve(evidenceArg)
 const subjectCommit = '0d963ec24f550eb86d0947f8d4a6f1443267b057'
 const subjectTree = '9ad3c5781a388d87b9fa1f89de10720ec775753b'
-const expected = process.env.INSPECTOR_W6_COMMIT ?? '24f95454174c58ab346b9dd33efad674369bf631'
+const expected = process.env.INSPECTOR_W6_COMMIT ?? '9bb39e9b5ae270aeb3810048a1a16ed68274fcf5'
 const executable = process.env.INSPECTOR_BROWSER && await realpath(process.env.INSPECTOR_BROWSER)
 const appPort = 5267
 const helperPort = 5188
@@ -28,8 +29,8 @@ const ownerPath = join(app, ownerFile)
 const initialSource = await readFile(ownerPath, 'utf8')
 const trial = process.env.INSPECTOR_W6_TRIAL ?? 'primary'
 const barrier = process.env.INSPECTOR_W6_SEED_BARRIER
-const updates = process.env.INSPECTOR_W6_UPDATES && JSON.parse(await readFile(process.env.INSPECTOR_W6_UPDATES, 'utf8'))
-assert.ok(['primary', 'undo'].includes(trial) && (!updates || barrier) && (trial === 'primary' || updates))
+const updatesPath = process.env.INSPECTOR_W6_UPDATES
+assert.ok(['primary', 'undo'].includes(trial) && (!updatesPath || barrier) && (trial === 'primary' || updatesPath))
 const root = await mkdtemp(join(tmpdir(), 'inspector-i01-w6-public-'))
 const capture = join(root, 'capture'), canvas = join(root, 'canvas'), state = join(root, 'helper'), profile = join(root, 'chromium')
 const host = join(engine, 'scripts/flow/serve.mjs')
@@ -39,7 +40,7 @@ await mkdir(process.env.TMPDIR)
 await mkdir(evidence, { recursive: true })
 
 const timeline = [], active = [], reviewPorts = new Set(), errors = []
-let context, page, frame, panel, journalFile, initialGeneration, deniedRestore
+let context, page, frame, panel, journalFile, initialGeneration
 let stage = 'identity and paired durable startup'
 function record(step, facts = {}) {
   const entry = { at: new Date().toISOString(), step, ...facts }
@@ -55,7 +56,16 @@ const journal = async () => JSON.parse(await readFile(journalFile, 'utf8'))
 const program = (label, args, cwd, port) => startService(label, args, cwd, port, evidence, active)
 const frameGeneration = () => templateTitle(frame).evaluate(() => ({ route: location.pathname, generation: performance.timeOrigin,
   viewport: [innerWidth, innerHeight], outer: [top.innerWidth, top.innerHeight], theme: document.body.getAttribute('theme-mode') }))
-const font = target => templateTitle(target).evaluate(node => getComputedStyle(node).fontSize)
+const font = target => defaultTemplates(target).evaluate(node => getComputedStyle(node).fontSize)
+
+async function settledRoute() {
+  return page.locator('#app-preview').evaluate(async node => {
+    const app = node.contentWindow
+    const loading = app.phaseAInspectorReady
+    await loading
+    return loading && app.localhostInspectorGeneration?.() ? app.location.pathname : null
+  })
+}
 
 async function services(boot) {
   const storage = await program('helper-' + boot, [helperPath, state, 'serve'], engine, helperPort)
@@ -113,10 +123,16 @@ function sameOperations(handoff, ids) {
 }
 
 async function saveIndependent() {
-  await templateTitle(frame).click({ modifiers: ['Meta'] })
+  const target = defaultTemplates(frame)
+  const nativeId = await target.getAttribute('id')
+  assert.ok(nativeId, 'The independent control must have its naturally authored runtime identity')
+  await target.click({ modifiers: ['Meta'], position: { x: 3, y: 12 } })
   await panel.set('#control-font-size', 29)
   await until(async () => (await font(frame)) === '29px', 'Independent font edit did not render')
-  return until(async () => (await handoff()).operations.find(operation => operation.changes[0].property === 'font-size'), 'Independent edit did not save')
+  const operation = await until(async () => (await handoff()).operations.find(operation => operation.changes[0].property === 'font-size'), 'Independent edit did not save')
+  assert.equal(operation.changes[0].target.id, nativeId)
+  assert.equal(operation.changes[0].previewRestore, 'unique')
+  return operation
 }
 
 async function observe() {
@@ -186,14 +202,27 @@ async function observe() {
 
   stage = 'navigate away and return through saved edit'
   await frame.getByRole('link').filter({ has: frame.getByAltText('logo') }).click()
-  await until(async () => page.locator('#app-preview').evaluate(node => node.contentWindow?.location.pathname === '/'), 'Ordinary logo did not navigate home')
+  const homeLink = frame.getByRole('link', { name: 'Templates', exact: true }).first()
+  await homeLink.waitFor()
+  await until(async () => (await settledRoute()) === '/', 'Ordinary Home route had no settled Inspector generation')
   if (!(await panel.read('#edits-tab'))?.point) await page.locator('#inspector-toggle').click()
   await panel.click('#edits-tab')
   await panel.click('button.li-pending-open[data-edit-id="' + ids[1] + '"]')
+  const savedReturn = await until(async () => (await settledRoute()) === route, 'The saved edit did not return to its application route', 8000).then(() => true, () => false)
+  if (!savedReturn) {
+    const current = await handoff()
+    const saved = current.operations.find(operation => operation.id === ids[1])
+    const error = await panel.read('#pending-status') ?? await panel.read('#status')
+    const actual = await page.locator('#app-preview').evaluate(node => node.contentWindow.location.href)
+    record('saved entry navigation did not return; continuing original IDs via native link', { error, ids: pending,
+      intended: saved?.changes[0].route, frameState: (await journal()).edits.find(edit => edit.id === ids[1])?.frameState, protectedRecord: recordId, actual })
+    await screenshot('saved-entry-failed')
+    await homeLink.click()
+  }
   await expectCards(frame, 6, '14px')
   await until(async () => (await font(frame)) === '29px', 'Q was unavailable after saved entry return')
   sameOperations(await handoff(), pending)
-  record('original operations usable after saved entry return', { generation: await frameGeneration(), ids: pending })
+  record('original operations usable after returning to Templates', { savedReturn, generation: await frameGeneration(), ids: pending })
 
   stage = 'compare original and cold restart'
   await panel.click('#edits-tab')
@@ -225,96 +254,31 @@ async function observe() {
   record('same V1 V2 Q and protected app record usable after cold restart', { ids: pending, generation: reopened, recordId })
   await screenshot('03-cold-return')
 
-  let settlementBaseline = initialSource, expectedDirty = [ownerFile], dirtyNote
-  if (updates) {
+  let settlementBaseline = initialSource, dirtyNote
+  if (updatesPath) {
     stage = 'both independent old-basis seeds before actual incoming update'
     await afterBothSeeds({ barrier, trial, closeBrowser, stopServices, services, browser, pending, record })
     stage = 'actual incoming Git updates and explicit normal revalidation'
+    const updates = JSON.parse(await readFile(updatesPath, 'utf8'))
     const result = await revalidateIncoming({ updates, app, ownerFile, git, page, frame, panel, handoff,
       ids, q: q.id, expectPending: sameOperations, reviewDialog, font, record, screenshot })
     settlementBaseline = result.newSource
     dirtyNote = result.dirtyNote
-    expectedDirty.unshift(updateFile)
     if (trial === 'undo') {
       stage = 'independent two-gesture undo companion'
       await undoRevalidated({ page, frame, panel, handoff, ids, q: q.id, expectPending: sameOperations, font, record, screenshot })
       await json('journal-after-undo-companion', await journal())
       assert.equal(await readFile(ownerPath, 'utf8'), settlementBaseline)
       assert.equal(await readFile(join(app, updateFile), 'utf8'), dirtyNote)
+      assert.equal(savedReturn, true, 'The saved-entry return required normal app navigation recovery')
       return
     }
   }
-  stage = 'rejected real source staging and ordinary retry'
-  let dialog = await reviewDialog()
-  const dir = dirname(ownerPath)
-  const originalMode = (await stat(dir)).mode & 0o777
-  const probe = join(dir, '.inspector-i01-write-probe')
-  await chmod(dir, 0o555)
-  deniedRestore = async () => chmod(dir, originalMode)
-  try {
-    await writeFile(probe, '', { flag: 'wx' })
-    await rm(probe)
-    await exec('mount', ['--bind', dir, dir])
-    deniedRestore = async () => { await exec('umount', [dir]); await chmod(dir, originalMode) }
-    await exec('mount', ['-o', 'remount,bind,ro', dir])
-  } catch (error) { if (error.code !== 'EACCES') throw error }
-  const denied = page.waitForResponse(response => response.url().endsWith('/shared-source') && response.request().postDataJSON().type === 'prepare')
-  await dialog.getByRole('button', { name: 'Apply to source and prepare review' }).click()
-  const failure = await denied
-  const failureReceipt = await failure.json()
-  assert.equal(failure.status(), 409)
-  assert.match(failureReceipt.error, /(EACCES|EROFS).+open/i)
-  await deniedRestore()
-  deniedRestore = undefined
-  assert.equal(await readFile(ownerPath, 'utf8'), settlementBaseline)
-  sameOperations(await handoff(), pending)
-  await expectCards(frame, 6, '14px')
-  record('physical write refused before source mutation', { failureReceipt, ids: pending, sha: sha(settlementBaseline) })
-  await screenshot('04-refused-write')
-  await dialog.getByRole('button', { name: 'Close', exact: true }).click()
-  dialog = await reviewDialog()
-  await dialog.getByRole('button', { name: 'Apply to source and prepare review' }).click()
-  const ordinaryLink = dialog.getByRole('link', { name: 'Open ordinary app' })
-  await ordinaryLink.waitFor({ timeout: 170_000 })
-  const url = await ordinaryLink.getAttribute('href')
-  reviewPorts.add(Number(new URL(url).port))
+  await settlePublicShared({ app, ownerFile, settlementBaseline, dirtyNote, originalFont, ids, q: q.id, pending,
+    page, frame, context, reviewDialog, handoff, journal, sameOperations, font, git, json, screenshot, evidence,
+    record, reviewPorts, markStage: next => { stage = next } })
+  assert.equal(savedReturn, true, 'The saved-entry return required normal app navigation recovery')
 
-  stage = 'ordinary observed source, direct user confirmation and settlement'
-  const ordinary = context.waitForEvent('page')
-  await ordinaryLink.click()
-  const realApp = await ordinary
-  const realCards = await expectCards(realApp, 6, '14px')
-  assert.ok(realCards.every(card => card.owner === null), 'Ordinary app was instrumented')
-  assert.equal(await realApp.locator('style[data-li-onlook-runtime], #localhost-inspector').count(), 0)
-  assert.equal(await font(realApp), originalFont)
-  const realFork = await nativeFork(realApp, realApp, { saveAsTemplate: true })
-  await customTemplates(realApp).click()
-  const realProtected = (await expectCards(realApp, 1, '6px'))[0]
-  await defaultTemplates(realApp).click()
-  const changed = await git(app, 'diff', '--', ownerFile)
-  assert.deepEqual((await git(app, 'diff', '--name-only')).split('\n'), expectedDirty)
-  assert.equal((await git(app, 'diff', '--cached', '--name-only')), '')
-  const after = await readFile(ownerPath, 'utf8')
-  assert.equal(after, settlementBaseline.replace(updates ? 'border rounded-lg"' : 'border rounded-md"', 'border rounded-[14px]"'))
-  if (updates) assert.equal(await readFile(join(app, updateFile), 'utf8'), dirtyNote)
-  await writeFile(join(evidence, 'accepted-source.patch'), changed + '\n')
-  record('ordinary app and source diff verified', { url, realCards, realProtected, realFork, sha: sha(after) })
-  await screenshot('05-ordinary-verified-14', realApp)
-  await realApp.close()
-  await dialog.getByLabel('Result you observed').fill('Six default cards rendered 14px in the ordinary DrawDB production build.')
-  await dialog.getByLabel('Unaffected use and app behavior you checked').fill('All thumbnails and the separately authored custom template stayed 6px. Native fork and Save as template worked.')
-  await dialog.getByRole('button', { name: 'Confirm verified source' }).click()
-  await dialog.getByRole('status').filter({ hasText: 'Source verified.' }).waitFor()
-  const settled = await handoff()
-  sameOperations(settled, [q.id])
-  await json('journal-after-confirm', await journal())
-  await json('handoff-after-confirm', settled)
-  await screenshot('06-source-verified')
-  await dialog.getByRole('button', { name: 'Close', exact: true }).click()
-  await page.reload()
-  await expectCards(frame, 6, '14px')
-  await until(async () => (await font(frame)) === '29px', 'Q no longer usable after source confirmation')
-  record('public integrated flow complete', { v1: ids[0], v2: ids[1], independent: q.id, revision: settled.revision, pageErrors: errors })
 }
 
 try {
@@ -325,7 +289,6 @@ try {
   if (journalFile) await journal().then(value => json('journal-on-failure', value)).catch(() => {})
   throw error
 } finally {
-  await deniedRestore?.()
   const cleanup = await Promise.allSettled([closeBrowser(), stopServices()])
   record('cleanup', { cleanup, remainingBrowser: await profileProcesses(profile), previewPorts: [...reviewPorts] })
   await json('timeline', timeline)

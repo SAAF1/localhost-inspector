@@ -16,8 +16,8 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 20
     env:
-      INSPECTOR_W6_COMMIT: 24f95454174c58ab346b9dd33efad674369bf631
-      INSPECTOR_W6_TREE: e0ce7ae90f72d4fcada314cc428550dc28bed553
+      INSPECTOR_W6_COMMIT: 9bb39e9b5ae270aeb3810048a1a16ed68274fcf5
+      INSPECTOR_W6_TREE: 6242c176d9aa4be35a108802240637076166e4f6
     steps:
       - name: Reserve public evidence directory
         run: |
@@ -29,7 +29,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: 24f95454174c58ab346b9dd33efad674369bf631
+          ref: 9bb39e9b5ae270aeb3810048a1a16ed68274fcf5
           path: product
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -59,10 +59,10 @@ jobs:
             git -C "$RUNNER_TEMP/drawdb" checkout --detach 0d963ec24f550eb86d0947f8d4a6f1443267b057
             HUSKY=0 npm ci --prefix "$RUNNER_TEMP/drawdb"
           ) 2>&1 | tee "$PUBLIC_STUDIO_EVIDENCE/setup.log"
-      - name: Use normal durable Studio to reach ordinary source
+      - name: Use normal durable Studio for real incoming updates, settlement, and separate Undo
         run: |
           set -o pipefail
-          node driver/tests/pilots/studio-integration/public-shared.mjs \
+          bash driver/tests/pilots/studio-integration/run-maintenance.sh \
             product "$RUNNER_TEMP/drawdb" "$PUBLIC_STUDIO_EVIDENCE" 2>&1 | tee "$PUBLIC_STUDIO_EVIDENCE/observer.log"
       - uses: actions/upload-artifact@v4
         if: always()
