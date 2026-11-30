@@ -1,0 +1,155 @@
+{
+  "metadata": {
+    "commit": "614538a06160ecf0b90bad02c66aa1727a761aaf",
+    "tree": "6242c176d9aa4be35a108802240637076166e4f6",
+    "trackedStatusBefore": "",
+    "scope": "Deterministic HTTP companions, original journal is actual standalone SQLite. No browser, source worker or normal visual workflow claimed."
+  },
+  "trackedStatusAfter": "",
+  "result": {
+    "ordinary-original-retires": {
+      "status": "pass",
+      "setId": "v-ed6e01ba49b146019006c07b6bbb09a3",
+      "c": "ec43e2986334b94169c26d4ea77d50aa9f5bd15b",
+      "r": "683e2d5e22d3da096678e3e7cda37dd47c3f356f",
+      "verification": {
+        "version": 1,
+        "id": "046c6a08-6c20-438f-b431-0c067c51d844",
+        "basis": {
+          "version": 1,
+          "stage": "original",
+          "projectId": "original",
+          "source": {
+            "version": 1,
+            "root": "/workspace/scratch/af3861e9c039/w1-evidence/rc4-companions/attempt-18uW6Z/ordinary-original-retires/original",
+            "directoryId": "65040:429745",
+            "digest": "a2080bf694e08825be50c7263a632cca4e7b5794b4f09442d21133a2ea0be481",
+            "artifacts": [],
+            "exclude": null,
+            "originalRoot": null
+          },
+          "journal": {
+            "projectId": "original",
+            "revision": 1,
+            "digest": "1c49cd4931c3b20ea4e2c46adc171b7b80bab9647c2675cd848bb3b772d45d1b"
+          },
+          "operationIds": [],
+          "proposal": {
+            "directory": "/workspace/scratch/af3861e9c039/w1-evidence/rc4-companions/attempt-18uW6Z/ordinary-original-retires/proposal",
+            "appRoot": "/workspace/scratch/af3861e9c039/w1-evidence/rc4-companions/attempt-18uW6Z/ordinary-original-retires/proposal/app",
+            "sourceRoot": "/workspace/scratch/af3861e9c039/w1-evidence/rc4-companions/attempt-18uW6Z/ordinary-original-retires/original",
+            "basis": "ce413535071995a2d5d75964ed09b619a5eeedd6",
+            "candidateJournal": null,
+            "application": "0054f8b66097ae1708888eb98b17580af4df746c"
+          },
+          "selection": {
+            "setId": "v-ed6e01ba49b146019006c07b6bbb09a3",
+            "revision": 4,
+            "choiceId": "b",
+            "requestId": "a157bac6-9bee-411c-ac87-18d1250a38c3"
+          }
+        },
+        "endpoint": "http://127.0.0.1:40113/",
+        "buildId": "50a250858d12108b57fb30201f1594e069926f8378ebce79cf5de72d954ee849",
+        "evidence": [
+          "Observed the exact requested design fragment in the ordinary compiled app",
+          "The independently compiled heading and separate peer bytes stayed present."
+        ]
+      },
+      "readback": {
+        "enabled": false,
+        "mutable": false,
+        "reviewAvailable": true,
+        "revision": 4,
+        "phase": "accepted",
+        "originalRecovery": false,
+        "setId": "v-ed6e01ba49b146019006c07b6bbb09a3",
+        "route": "/",
+        "frame": "frame-1",
+        "owner": "src/Owner.jsx",
+        "choices": [
+          {
+            "id": "original",
+            "name": "Original"
+          },
+          {
+            "id": "a",
+            "name": "Restrained"
+          },
+          {
+            "id": "b",
+            "name": "Enlarged"
+          }
+        ],
+        "chosen": {
+          "id": "b",
+          "name": "Enlarged"
+        },
+        "target": {
+          "tag": "div",
+          "id": "fixture"
+        },
+        "sourceDigest": "49de0e80857ed5809fbf3a1be146fda428ff64e661810a14dad29eb5d576b27a",
+        "stale": false,
+        "requestStale": true
+      },
+      "q": {
+        "q": "78e0ff10-694d-401f-add7-bc7f2ae2e581",
+        "revision": 1
+      }
+    },
+    "shared-write-failure-retry-stale-and-settle": {
+      "status": "pass",
+      "oldId": "bd760e3d-8951-4ed8-81bb-6ddfa234a4b2",
+      "latestId": "b7fc5462-e5a7-47df-a356-6733117865ee",
+      "independentId": "b1a171c4-5224-49d2-9a10-61008b753c58",
+      "failure": {
+        "ok": false,
+        "error": "EACCES: permission denied, open '/workspace/scratch/af3861e9c039/w1-evidence/rc4-companions/attempt-18uW6Z/shared-write-failure-retry-stale-and-settle/original/src/.Owner.jsx.inspector-159b5537-fa9c-43c8-9e37-5e8db7fcdc58'",
+        "code": "WRITE_REJECTED"
+      },
+      "stale": {
+        "ok": false,
+        "error": "The verified source or build output changed. Recheck the ordinary app and submit a fresh verification basis.",
+        "code": "WRITE_REJECTED"
+      },
+      "final": {
+        "ok": true,
+        "value": {
+          "accepted": true,
+          "revision": 7
+        }
+      },
+      "actualOwner": "export const card = () => <div className=\"card rounded-[14px]\"/>\n",
+      "remaining": [
+        {
+          "id": "b1a171c4-5224-49d2-9a10-61008b753c58",
+          "status": "pending",
+          "scope": "feature-template",
+          "sourceOwner": "unresolved",
+          "changes": [
+            {
+              "id": "b1a171c4-5224-49d2-9a10-61008b753c58",
+              "route": "/",
+              "target": {
+                "tag": "div",
+                "id": null,
+                "slot": null,
+                "key": "independent"
+              },
+              "previewRestore": "unique",
+              "property": "font-size",
+              "affectedProperties": [
+                "font-size"
+              ],
+              "requested": "27px",
+              "before": "6px",
+              "observed": "27px"
+            }
+          ]
+        }
+      ],
+      "index": "c7bbfbbff229457dba219375c204719b0b5f78773291394b181ea1a031ff1429"
+    }
+  }
+}

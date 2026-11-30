@@ -11,13 +11,13 @@
   "deadline": "2026-12-01T03:43:00Z",
   "feature_cutoff": "2026-12-01T01:43:00Z",
   "status": "running",
-  "latest_checkpoint": "2026-11-30T16:22:18.369256+00:00",
+  "latest_checkpoint": "2026-11-30T16:29:58.722543+00:00",
   "caps_minutes": {
     "aggregate": 1440,
     "elapsed": 720,
     "qa": 360
   },
-  "charged_estimate_minutes": 219,
+  "charged_estimate_minutes": 262,
   "reservations": {
     "W0": 0,
     "W1": 40,
@@ -83,22 +83,22 @@
     {
       "run": 46460429490,
       "stage": "rc4 full hosted",
+      "result": "71/71 node, 200/200 browser, build green"
+    },
+    {
+      "run": 46460928411,
+      "stage": "rc5 full hosted",
+      "result": "71/71 node, 199/200 browser; old late-return recurrence"
+    },
+    {
+      "run": 46461531494,
+      "stage": "public hosted T2 genuine worker",
       "status": "running"
     },
     {
-      "run": 46460075176,
-      "stage": "rc3 genuine generation live hosted",
-      "status": "running"
-    },
-    {
-      "run": 46459583772,
-      "stage": "public T1 first saved-return failure",
+      "run": 46461636870,
+      "stage": "public T1-fault normal endpoint and actual remaining O2 check",
       "status": "archived"
-    },
-    {
-      "run": 46459017833,
-      "stage": "rc3 full hosted",
-      "status": "199/200"
     }
   ],
   "private_qa_commitment": {
@@ -111,15 +111,17 @@
     "hosted-public-T2": "W4",
     "public-T1": "W6 pilot preparing; W0 role reassigned"
   },
-  "next_gate": "Actual Studio shared save and proposed set import/Keep on public + presealed new opportunity. Full browser checks repaired on rc2; rc3 addresses first-attach error. Fresh profile 403 with nonstandard shell flags under investigation using official full browser with normal web security.",
+  "next_gate": "Same original T1 through returned Q and source; T2 after observed genuine generation, native start; repair & falsify refreshed owner mismatch and premature pending selection; distinct heldout confirmation.",
   "control": "df05c9d1334c742110bfb90794e38dcaf1369a0b",
-  "candidate": "4e01474f5e624227165da089fb76406bcf2e28fb",
-  "candidate_tree": "8440ab28f96bdbe653890b035d83ff3cfe003f78",
+  "candidate": "dfb9966d08868e31f6bb25b36adffb151f27ee77",
+  "candidate_tree": "77a0572d53509d299b220723829cbac3609a8505",
   "candidate_ref": "experiment/inspector-integration/20261130-i01/review",
   "w0_evidence": "6a6f301e58d5c025af60791831f1fd879bb0b074",
   "w3_done": "cb7ba6e9e9792f581f048c2850f8063fb3a228c5",
   "first_product_tree": "ac0c54e0d47a477576df1277cb3f61563719f095",
   "pending_integrations": [
-    "Physical proposal refresh launcher assembled locally for dedicated source/binding smoke"
-  ]
+    "W1 cleaned-owner refresh guard",
+    "W2 saved-row selected only after location"
+  ],
+  "report": "runs/20261130-i01/review.md"
 }

@@ -1,0 +1,82 @@
+{
+  "metadata": {
+    "commit": "614538a06160ecf0b90bad02c66aa1727a761aaf",
+    "tree": "6242c176d9aa4be35a108802240637076166e4f6",
+    "trackedStatusBefore": "",
+    "scope": "Deterministic HTTP companions, original journal is actual standalone SQLite. No browser, source worker or normal visual workflow claimed."
+  },
+  "trackedStatusAfter": "",
+  "result": {
+    "sequential-same-owner-keep": {
+      "status": "pass",
+      "onlookId": "ef733fea-b2cb-4451-909d-6825cc11ab41",
+      "q": {
+        "q": "3264e87a-571f-4da1-a872-1d5795d18012",
+        "revision": 5
+      },
+      "blocked": {
+        "status": 409,
+        "body": {
+          "error": "Settle the pending source edit in Inspector before exploring alternatives on this owner."
+        }
+      },
+      "settled": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "value": {
+            "accepted": true,
+            "revision": 5
+          }
+        }
+      },
+      "guiSet": {
+        "enabled": false,
+        "mutable": false,
+        "reviewAvailable": true,
+        "revision": 4,
+        "phase": "accepted",
+        "originalRecovery": false,
+        "setId": "v-2c1e5f8bb1e14e7c8aa476c2da648cbb",
+        "route": "/",
+        "frame": "frame-1",
+        "owner": "src/Owner.jsx",
+        "choices": [
+          {
+            "id": "original",
+            "name": "Original"
+          },
+          {
+            "id": "a",
+            "name": "Restrained"
+          },
+          {
+            "id": "b",
+            "name": "Enlarged"
+          }
+        ],
+        "chosen": {
+          "id": "b",
+          "name": "Enlarged"
+        },
+        "target": {
+          "tag": "div",
+          "id": "fixture"
+        },
+        "sourceDigest": "a6fa0cccc9967190cdf748f1c67d28d0e29ae02e42970027fe8acb441892372e",
+        "stale": false,
+        "requestStale": true
+      },
+      "predecessor": "/workspace/scratch/af3861e9c039/w1-evidence/rc4-companions/attempt-czHSpF/sequential-same-owner-keep/proposal",
+      "successor": "/workspace/scratch/af3861e9c039/w1-evidence/rc4-companions/attempt-czHSpF/sequential-same-owner-keep/proposal-successor",
+      "c": "cafd0e2c75c5187505c3959f55c4c5f5540e265a",
+      "r": "8458cb5229fa0c8117c8d397ba901842f08321de",
+      "staged": "61a9fbaac87b3aa4b7391c7a2085225178143e8effd77fecde099da912f93a6d",
+      "finalSource": "export const card = () => <div className=\"card rounded-[18px]\"/>\n",
+      "finalPeer": "export const peer = 'peer-original'\nexport const peerCard = () => <div className=\"rounded-[6px]\"/>\n",
+      "finalHeading": "export const heading = 'heading-later-original'\n",
+      "coldOrdinaryAuthorityBuildId": "1c86fe3f8f7816424713cd961b11259d96772e1fc3655bf68ed5a55a52aba964",
+      "sourceModeAssetDigestOnColdReopen": "142f5f635df4c465cda9badb1ed9fbcf78bf2bb18b7d64207c4c259473a644c1"
+    }
+  }
+}

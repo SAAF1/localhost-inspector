@@ -1,0 +1,15 @@
+{
+  "metadata": {
+    "commit": "614538a06160ecf0b90bad02c66aa1727a761aaf",
+    "tree": "6242c176d9aa4be35a108802240637076166e4f6",
+    "trackedStatusBefore": "",
+    "scope": "Deterministic HTTP companions, original journal is actual standalone SQLite. No browser, source worker or normal visual workflow claimed."
+  },
+  "trackedStatusAfter": "",
+  "result": {
+    "stale-cleaned-owner-refresh": {
+      "status": "fail",
+      "error": "AssertionError [ERR_ASSERTION]: Integrity gap: new explicit 17 review accepted the reportedly retained 18 B after refresh\n\n200 !== 409\n\n    at stale-cleaned-owner-refresh (file:///workspace/scratch/af3861e9c039/w1-evidence/rc4-companions/run.mjs:558:12)\n    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)\n    at async file:///workspace/scratch/af3861e9c039/w1-evidence/rc4-companions/run.mjs:585:46"
+    }
+  }
+}
