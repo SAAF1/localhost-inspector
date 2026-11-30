@@ -57,7 +57,7 @@ async function panel(selector, click = false) {
         const root = host && chrome.dom.openOrClosedShadowRoot(host)
         const node = root?.querySelector(selector)
         if (!node) return null
-        if (!requestClick) return { text: node.textContent, value: node.value, error: node.hasAttribute('data-error') }
+        if (!requestClick) return { text: node.textContent, value: node.value, error: node.hasAttribute('data-error'), focused: root.activeElement === node }
         if (node.disabled || node.readOnly || !node.getClientRects().length) return null
         node.scrollIntoView({ block: 'nearest' })
         const { x, y, width, height } = node.getBoundingClientRect()
@@ -81,6 +81,20 @@ async function traceTransport() {
         globalThis.a1Fault = null
         await chrome.debugger.detach(target)
         console.info('A1_TRACE ' + JSON.stringify({ method, pathReached: true, faultConfirmed: true, fault: 'detach' }))
+      }
+      if (method === 'CSS.setStyleTexts' && globalThis.a1Fault === 'replace sheet') {
+        globalThis.a1Fault = null
+        const [{ result }] = await chrome.scripting.executeScript({
+          target: { tabId: target.tabId },
+          func: () => {
+            const sheet = document.querySelector('style[data-vite-dev-id$="/src/index.css"]')
+            const next = sheet?.cloneNode(true)
+            if (!next) return false
+            sheet.replaceWith(next)
+            return !sheet.isConnected && next.isConnected
+          },
+        })
+        console.info('A1_TRACE ' + JSON.stringify({ method, pathReached: true, faultConfirmed: result === true, fault: 'replace sheet' }))
       }
       try {
         const response = await send(target, method, params)
@@ -113,6 +127,7 @@ async function traceTransport() {
       if (globalThis.a1Fault === 'save' && options?.body && JSON.parse(options.body).type === 'save') {
         globalThis.a1Fault = null
         console.info('A1_TRACE ' + JSON.stringify({ method: 'durable save', pathReached: true, faultConfirmed: true, fault: 'save' }))
+        await new Promise(resolve => { globalThis.a1ResumeSave = resolve })
         return new Response(JSON.stringify({ error: 'Public test rejected durable save', code: 'WRITE_REJECTED' }), { status: 409 })
       }
       return nativeFetch(url, options)
@@ -158,7 +173,9 @@ async function open(profile, address = origin) {
 
 const styles = (target, property) => target.evaluateAll((nodes, key) => nodes.map(node => {
   const { x, y, width, height } = node.getBoundingClientRect()
-  return { value: getComputedStyle(node).getPropertyValue(key), inline: node.style.getPropertyValue(key), box: [x, y, width, height] }
+  const [first, second] = node.children
+  const separation = first && second && key === 'gap' ? second.getBoundingClientRect().left - first.getBoundingClientRect().right : undefined
+  return { value: getComputedStyle(node).getPropertyValue(key), inline: node.style.getPropertyValue(key), box: [x, y, width, height], separation }
 }), property)
 const values = receipts => receipts.map(receipt => receipt.value)
 const dashboard = '.stat__label'
@@ -188,10 +205,14 @@ async function chooseShared() {
 }
 
 async function enter(property, pixels) {
-  await panel('#control-' + property, true)
+  const selector = '#control-' + property
+  await panel(selector, true)
+  assert.equal((await panel(selector))?.focused, true, 'The ordinary inspector input did not receive focus')
   await page.keyboard.press('Control+a')
-  await page.keyboard.type(String(pixels))
-  assert.equal((await panel('#control-' + property)).value, String(pixels))
+  // Browser text insertion exercises the native focused field without invoking
+  // Tasker's existing window-level shortcuts for individual digits.
+  await page.keyboard.insertText(String(pixels))
+  assert.equal((await panel(selector))?.value, String(pixels))
   await page.keyboard.press('Enter')
   return performance.now()
 }
@@ -206,6 +227,7 @@ async function saved(view, selector, property, pixels, count, peers, peersBefore
     return evidence.length === count && evidence.every(item => item.value === expected && item.inline === '') && evidence
   }, 'Explicit CSS declaration did not reach all mounted cohort members')
   const visibleMs = performance.now() - started
+  if (property === 'gap') assert.ok(observed.every(item => item.separation === pixels), 'The layout did not show the requested item spacing')
   if (peers) assert.deepEqual(values(await styles(view.locator(peers), property)), peersBefore)
   const operation = await waitFor(() => handoff().operations.find(item => item.changes.some(change =>
     change.property === property && change.requested === expected && change.cssOwner?.selector === selector)), 'No durable CSS source handoff receipt')
@@ -319,19 +341,45 @@ async function spacingAndFaults() {
   await expectValues(page, sharedGap, 'gap', '21px', gapCount)
   await expectValues(page, calendar, 'font-size', '26px', 1)
   const revision = handoff().revision
-  for (const fault of ['save', 'detach']) {
+  for (const fault of ['save', 'detach', 'replace sheet']) {
     await worker.evaluate(value => { globalThis.a1Fault = value }, fault)
     await enter('gap', 23)
+    await waitFor(() => events.some(row => row.fault === fault && row.pathReached && row.faultConfirmed), fault + ' missed the named boundary')
+    if (fault === 'save') {
+      await expectValues(page, sharedGap, 'gap', '23px', gapCount)
+      await externalRuleUpdate(sharedGap, 'padding-right', '19px')
+      await expectValues(page, sharedGap, 'padding-right', '19px', gapCount)
+      await worker.evaluate(() => globalThis.a1ResumeSave())
+    }
     await waitFor(async () => (await panel('#status'))?.error, 'No visible error for ' + fault)
-    await expectValues(page, sharedGap, 'gap', '21px', gapCount)
+    await expectValues(page, sharedGap, 'gap', fault === 'replace sheet' ? '10px' : '21px', gapCount)
+    if (fault === 'save') await expectValues(page, sharedGap, 'padding-right', '19px', gapCount)
     assert.equal(handoff().revision, revision)
-    assert.ok(events.some(row => row.fault === fault && row.pathReached && row.faultConfirmed))
-    record('normal control fault preserved pending and prior preview', { fault, revision, notice: (await panel('#status')).text })
+    record('normal control fault preserved pending work', { fault, revision, notice: (await panel('#status')).text,
+      ...(fault === 'save' ? { visibleBeforeRejection: '23px', unrelatedLaterEditKept: 'padding-right: 19px' } : {}) })
+    await page.reload()
+    await expectValues(page, sharedGap, 'gap', '21px', gapCount)
+    await select(page.locator(sharedGap).first(), 'gap', { x: 8, y: 8 })
   }
-  await page.reload()
-  await expectValues(page, sharedGap, 'gap', '21px', gapCount)
   await page.screenshot({ path: join(evidence, '09-gap-fault-return.png') })
+  await externalRuleUpdate(sharedGap, 'gap', '24px')
+  await expectValues(page, sharedGap, 'gap', '24px', gapCount)
+  await panel('#undo', true)
+  await waitFor(async () => (await panel('#status'))?.error, 'Undo accepted an external edit to the same declaration')
+  await expectValues(page, sharedGap, 'gap', '24px', gapCount)
+  assert.equal(handoff().revision, revision)
+  record('Undo refused external change to the same live declaration', { revision, externalValue: '24px', notice: (await panel('#status')).text })
   await cascadeNegative(title, revision)
+}
+
+async function externalRuleUpdate(selector, property, value) {
+  const updated = await page.evaluate(({ selector, property, value }) => {
+    const sheet = document.querySelector('style[data-vite-dev-id$="/src/index.css"]')?.sheet
+    const rule = [...(sheet?.cssRules ?? [])].find(rule => rule.selectorText === selector)
+    rule?.style.setProperty(property, value)
+    return rule?.style.getPropertyValue(property)
+  }, { selector, property, value })
+  assert.equal(updated, value)
 }
 
 async function cascadeNegative(title, revision) {
