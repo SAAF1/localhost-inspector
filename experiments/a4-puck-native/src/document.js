@@ -5,7 +5,7 @@ export async function loadDocument(changes) {
     body: JSON.stringify(changes),
   });
   const result = await response.json();
-  if (!response.ok) throw new Error(result.error);
+  if (!response.ok) throw Object.assign(new Error(result.error), { boundary: result.boundary });
   return result;
 }
 

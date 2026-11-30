@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { closeSync, fsyncSync, mkdirSync, openSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 
@@ -48,28 +48,47 @@ export function openStore(directory, basis, initialData) {
     }
   }
 
-  try { read(); } catch (error) {
-    if (error.code !== "ENOENT") throw error;
+  function existingDocument() {
+    try { return read(); } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+      return null;
+    }
+  }
+
+  if (!existingDocument()?.storeId) {
     update(() => {
-      try { read(); return null; } catch (readError) {
-        if (readError.code !== "ENOENT") throw readError;
-      }
+      const existing = existingDocument();
+      if (existing?.storeId) return null;
       return {
-        basis,
-        baseline: initialData,
-        variants: [{ id: "original", label: "Original", revision: 0, data: initialData }],
+        ...(existing ?? {
+          basis,
+          baseline: initialData,
+          variants: [{ id: "original", label: "Original", revision: 0, data: initialData }],
+        }),
+        storeId: randomUUID(),
       };
     });
   }
 
-  function write({ action, id, revision, data }) {
+  function tokenFor(document) {
+    return createHash("sha256").update(JSON.stringify([document.storeId, document.basis])).digest("hex");
+  }
+
+  function snapshot(document) {
+    return { ...document, basisToken: tokenFor(document) };
+  }
+
+  function write({ action, id, revision, data, basisToken }) {
     if (!["save", "fork"].includes(action) || typeof id !== "string" ||
         !Number.isSafeInteger(revision) || revision < 0 || !data ||
         typeof data.root !== "object" || !data.root || !Array.isArray(data.content)) {
       throw new StoreError(400, "Invalid Puck document request.", "request");
     }
-    return update(() => {
+    const result = update(() => {
       const document = read();
+      if (basisToken !== tokenFor(document)) {
+        throw new StoreError(409, "This draft belongs to a different preparation or saved document. Download the draft before opening the current preparation.", "basis");
+      }
       const variant = document.variants.find(item => item.id === id);
       if (!variant) throw new StoreError(404, "Variant does not exist.", "revision");
       if (revision > variant.revision || (action === "save" && revision !== variant.revision)) {
@@ -89,9 +108,10 @@ export function openStore(directory, basis, initialData) {
       }
       return document;
     });
+    return snapshot(result);
   }
 
-  return { read, write };
+  return { read: () => snapshot(read()), write };
 }
 
 export function documentMiddleware(store) {

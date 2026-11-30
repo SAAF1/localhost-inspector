@@ -8,7 +8,7 @@
     "dev": "vite --host 127.0.0.1 --strictPort",
     "build": "vite build",
     "preview": "vite preview --host 127.0.0.1 --strictPort",
-    "check": "node --check store.mjs && node --check vite.config.js"
+    "check": "node --check store.mjs && node --check vite.config.js && node --test store.test.mjs"
   },
   "dependencies": {
     "@emotion/react": "11.14.0",

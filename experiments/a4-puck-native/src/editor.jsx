@@ -13,7 +13,8 @@ function Editor({ initialDocument, initialId }) {
   const [comparing, setComparing] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(null);
+  const basisConflict = error?.boundary === "basis";
   const active = saved.variants.find(item => item.id === activeId);
   const latest = useRef(active.data);
   const inFlight = useRef(false);
@@ -35,7 +36,7 @@ function Editor({ initialDocument, initialId }) {
     setActiveId(variant.id);
     setComparing(false);
     setDirty(false);
-    setError("");
+    setError(null);
     history.replaceState(null, "", `?variant=${encodeURIComponent(variant.id)}`);
   }
 
@@ -45,13 +46,19 @@ function Editor({ initialDocument, initialId }) {
   }
 
   async function persist(action, data) {
-    if (comparing || inFlight.current) return;
+    if (comparing || basisConflict || inFlight.current) return;
     inFlight.current = true;
     setBusy(true);
-    setError("");
+    setError(null);
     const prior = active;
     try {
-      const next = await loadDocument({ action, id: prior.id, revision: prior.revision, data });
+      const next = await loadDocument({
+        action,
+        id: prior.id,
+        revision: prior.revision,
+        basisToken: initialDocument.basisToken,
+        data,
+      });
       setSaved(next);
       if (action === "fork") {
         const fork = next.variants.at(-1);
@@ -62,11 +69,26 @@ function Editor({ initialDocument, initialId }) {
         change(latest.current, next.variants.find(item => item.id === prior.id).data);
       }
     } catch (failure) {
-      setError(failure.message);
+      setError(failure);
     } finally {
       inFlight.current = false;
       setBusy(false);
     }
+  }
+
+  function downloadDraft() {
+    const draft = {
+      basis: initialDocument.basis,
+      variantId: active.id,
+      baseRevision: active.revision,
+      data: latest.current,
+    };
+    const url = URL.createObjectURL(new Blob([JSON.stringify(draft, null, 2) + "\n"], { type: "application/json" }));
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `puck-draft-${active.id}-r${active.revision}.json`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   return (
@@ -74,22 +96,24 @@ function Editor({ initialDocument, initialId }) {
       <nav aria-label="Saved region" className="region-bar">
         <label>
           Variant{" "}
-          <select value={activeId} disabled={dirty || busy} onChange={event => select(saved.variants.find(item => item.id === event.target.value))}>
+          <select value={activeId} disabled={basisConflict || dirty || busy} onChange={event => select(saved.variants.find(item => item.id === event.target.value))}>
             {saved.variants.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
           </select>
         </label>
-        <button disabled={comparing || busy} onClick={() => persist("fork", latest.current)}>
+        <button disabled={basisConflict || comparing || busy} onClick={() => persist("fork", latest.current)}>
           {dirty ? "Save draft as alternative" : "Duplicate as alternative"}
         </button>
         <button disabled={busy} onClick={() => setComparing(!comparing)}>
           {comparing ? "Return to editing" : "Compare with initial region"}
         </button>
-        <a href={renderAddress(activeId)} target="_blank" rel="noreferrer">Open saved render</a>
+        {basisConflict
+          ? <button type="button" onClick={downloadDraft}>Download draft</button>
+          : <a href={renderAddress(activeId)} target="_blank" rel="noreferrer">Open saved render</a>}
         <output role="status">
-          {busy ? "Saving…" : dirty ? `Unsaved draft · saved revision ${active.revision}` : `Saved revision ${active.revision}`}
+          {basisConflict ? "Preparation changed · draft kept" : busy ? "Saving…" : dirty ? `Unsaved draft · saved revision ${active.revision}` : `Saved revision ${active.revision}`}
         </output>
       </nav>
-      {error && <p className="region-error" role="alert">{error}</p>}
+      {error && <p className="region-error" role="alert">{error.message}</p>}
       <div hidden={comparing} inert={comparing ? "" : undefined}>
         <Puck
           key={activeId}
