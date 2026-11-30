@@ -1,4 +1,4 @@
-name: QA ordinary subject provisioning
+name: QA ordinary qualification subject provisioning
 on:
   push:
     branches: [experiment/preview-frameworks-20261130-r01/qa-provision]
@@ -9,9 +9,10 @@ permissions:
 jobs:
   ordinary-subject:
     runs-on: ubuntu-24.04
-    timeout-minutes: 9
+    timeout-minutes: 10
     env:
-      HUSKY: "0"
+      NEXT_TELEMETRY_DISABLED: '1'
+      TURBO_TELEMETRY_DISABLED: '1'
     steps:
       - name: Prepare owned paths
         run: |
@@ -25,7 +26,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24.22.3
-      - name: Provision exact source and browser
+      - name: Provision pinned ordinary source and browser
         run: |
           set -Eeuo pipefail
           mkdir -p "$SUBJECT_QA_SOURCE" "$SUBJECT_QA_EVIDENCE"
@@ -38,19 +39,23 @@ jobs:
             "$(node -p 'require("playwright").chromium.executablePath()')" --version
             sha256sum "$(node -p 'require("playwright").chromium.executablePath()')"
             git -C "$SUBJECT_QA_SOURCE" init -q
-            git -C "$SUBJECT_QA_SOURCE" fetch -q --depth 1 https://github.com/drawdb-io/drawdb.git 0d963ec24f550eb86d0947f8d4a6f1443267b057
+            git -C "$SUBJECT_QA_SOURCE" fetch -q --depth 1 https://github.com/AykutSarac/jsoncrack.com.git c30e379df2c35af5f7d6e81476acf329d3980598
             git -C "$SUBJECT_QA_SOURCE" checkout -q --detach FETCH_HEAD
-            test "$(git -C "$SUBJECT_QA_SOURCE" rev-parse HEAD)" = 0d963ec24f550eb86d0947f8d4a6f1443267b057
+            test "$(git -C "$SUBJECT_QA_SOURCE" rev-parse HEAD)" = c30e379df2c35af5f7d6e81476acf329d3980598
             git -C "$SUBJECT_QA_SOURCE" rev-parse HEAD 'HEAD^{tree}'
-            (cd "$SUBJECT_QA_SOURCE" && printf '%s\n' 'c793e2893337dfb24f5534d8a8cf86ef5c5abf375c2b7bb688e56fa66600b4c1  package-lock.json' | sha256sum -c)
-            npm ci --prefix "$SUBJECT_QA_SOURCE" --no-audit --no-fund
-            npm run --prefix "$SUBJECT_QA_SOURCE" build
-            git -C "$SUBJECT_QA_SOURCE" status --porcelain
+            (cd "$SUBJECT_QA_SOURCE" && printf '%s\n' 'af5871f7a2e77bfd5128fbe58fb86b418f792027ffdc1e1392549756caff7935  pnpm-lock.yaml' | sha256sum -c)
+            (
+              cd "$SUBJECT_QA_SOURCE"
+              corepack pnpm@10.20.0 --version
+              corepack pnpm@10.20.0 --filter www... install --frozen-lockfile
+              corepack pnpm@10.20.0 build:www --env-mode=loose
+              git status --porcelain
+            )
           } 2>&1 | tee "$SUBJECT_QA_EVIDENCE/setup.log"
-      - name: Open production app, create a record, save and reopen
+      - name: Open production export, import data, reload and reset
         run: |
           set -Eeuo pipefail
-          timeout --signal=TERM --kill-after=10s 90s node tests/pilots/blind/ordinary-qa-subject.cjs 2>&1 |
+          timeout --signal=TERM --kill-after=10s 90s node tests/pilots/blind/ordinary-qa-qualification.cjs 2>&1 |
             tee "$SUBJECT_QA_EVIDENCE/observer.log"
       - name: Verify cleanup
         if: always()
@@ -58,15 +63,15 @@ jobs:
           set -Eeuo pipefail
           mkdir -p "$SUBJECT_QA_EVIDENCE"
           {
-            if lsof -nP -iTCP:4175 -sTCP:LISTEN; then exit 1; fi
-            if ps -eo comm,args | awk -v path="$RUNNER_TEMP/ordinary-u1-profile" '$1 ~ /^chrome/ && index($0,path) {print; found=1} END {exit !found}'; then exit 1; fi
+            if lsof -nP -iTCP:4176 -sTCP:LISTEN; then exit 1; fi
+            if ps -eo comm,args | awk -v path="$RUNNER_TEMP/ordinary-u2-profile" '$1 ~ /^chrome/ && index($0,path) {print; found=1} END {exit !found}'; then exit 1; fi
             echo "No QA browser or preview remains"
           } | tee "$SUBJECT_QA_EVIDENCE/cleanup.log"
-      - name: Retain ordinary-session evidence
+      - name: Retain QA-only ordinary-session evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: qa-ordinary-browser
+          name: qa-ordinary-qualification-browser
           path: ${{ runner.temp }}/qa-ordinary-evidence
           if-no-files-found: error
           retention-days: 7
