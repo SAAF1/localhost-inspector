@@ -1,0 +1,152 @@
+{
+  "basis": {
+    "source": {
+      "repository": "https://github.com/AykutSarac/jsoncrack.com",
+      "revision": "c30e379df2c35af5f7d6e81476acf329d3980598",
+      "tree": "88b05e8853ad6b043b14c630b06bc9b581384636"
+    },
+    "schema": 1,
+    "registration": "f6957e792336d6982e7e85f09805b6853dc3610fe46a8845e8662c8e4e11a109",
+    "seed": "372d02a68f6d7b667d8cf392e038a7f4163557c6a211fa72035c12298d786365",
+    "puck": "0.24.2",
+    "scope": "Declared JSON Crack graph and tree design region",
+    "scenario": {
+      "theme": "dark",
+      "dataset": "upstream included editor example",
+      "css": "5642ce5a8c6c27304453604113935ae69e101bc8018a76e7524b0fd81ecb77e2",
+      "graphBundle": "61d1cf1648ad4b810b64e3a03145c713b935e1cad54f88d123b16ea48b8a4d20",
+      "registration": "709e0320665b2020949aa90a52858898db3f42de9a0c6359b3c2df675b10787b",
+      "assets": {
+        "cursor.svg": "880d98bb90d63795c7d4f7c82cf5a6601b09c282992db671e3c7869f168deed0",
+        "open-in-todiagram.svg": "92564e486255a91f8402b86e6f10e533b5c0361411d635410deb7e9cc3921876"
+      }
+    }
+  },
+  "baseline": {
+    "root": {
+      "props": {}
+    },
+    "content": [
+      {
+        "type": "ThemeToggle",
+        "props": {
+          "id": "ThemeToggle-app"
+        }
+      },
+      {
+        "type": "EditorBar",
+        "props": {
+          "id": "EditorBar-app"
+        }
+      },
+      {
+        "type": "Panel",
+        "props": {
+          "id": "Panel-library-graph",
+          "height": 560,
+          "padding": 0,
+          "content": [
+            {
+              "type": "LibraryGraph",
+              "props": {
+                "id": "LibraryGraph-library-graph",
+                "layoutDirection": "RIGHT",
+                "trackpadZoom": false,
+                "showGrid": true,
+                "theme": "inherit",
+                "showControls": true,
+                "centerOnLayout": true,
+                "json": "{\n  \"fruits\": [\n    {\n      \"name\": \"Apple\",\n      \"color\": \"#FF0000\",\n      \"details\": {\n        \"type\": \"Pome\",\n        \"season\": \"Fall\"\n      },\n      \"nutrients\": {\n        \"calories\": 52,\n        \"fiber\": \"2.4g\",\n        \"vitaminC\": \"4.6mg\"\n      }\n    },\n    {\n      \"name\": \"Banana\",\n      \"color\": \"#FFFF00\",\n      \"details\": {\n        \"type\": \"Berry\",\n        \"season\": \"Year-round\"\n      },\n      \"nutrients\": {\n        \"calories\": 89,\n        \"fiber\": \"2.6g\",\n        \"potassium\": \"358mg\"\n      }\n    },\n    {\n      \"name\": \"Orange\",\n      \"color\": \"#FFA500\",\n      \"details\": {\n        \"type\": \"Citrus\",\n        \"season\": \"Winter\"\n      },\n      \"nutrients\": {\n        \"calories\": 47,\n        \"fiber\": \"2.4g\",\n        \"vitaminC\": \"53.2mg\"\n      }\n    }\n  ]\n}",
+                "showAppOverlays": true
+              }
+            }
+          ]
+        }
+      },
+      {
+        "type": "Panel",
+        "props": {
+          "id": "Panel-tree",
+          "height": 240,
+          "padding": 0,
+          "content": [
+            {
+              "type": "TreeView",
+              "props": {
+                "id": "TreeView-tree"
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "variants": [
+    {
+      "id": "original",
+      "label": "Original",
+      "revision": 1,
+      "data": {
+        "root": {
+          "props": {}
+        },
+        "content": [
+          {
+            "type": "ThemeToggle",
+            "props": {
+              "id": "ThemeToggle-app"
+            }
+          },
+          {
+            "type": "EditorBar",
+            "props": {
+              "id": "EditorBar-app"
+            }
+          },
+          {
+            "type": "Panel",
+            "props": {
+              "content": [
+                {
+                  "type": "LibraryGraph",
+                  "props": {
+                    "id": "LibraryGraph-library-graph",
+                    "layoutDirection": "RIGHT",
+                    "trackpadZoom": false,
+                    "showGrid": true,
+                    "theme": "light",
+                    "showControls": true,
+                    "centerOnLayout": true,
+                    "json": "{\n  \"fruits\": [\n    {\n      \"name\": \"Apple\",\n      \"color\": \"#FF0000\",\n      \"details\": {\n        \"type\": \"Pome\",\n        \"season\": \"Fall\"\n      },\n      \"nutrients\": {\n        \"calories\": 52,\n        \"fiber\": \"2.4g\",\n        \"vitaminC\": \"4.6mg\"\n      }\n    },\n    {\n      \"name\": \"Banana\",\n      \"color\": \"#FFFF00\",\n      \"details\": {\n        \"type\": \"Berry\",\n        \"season\": \"Year-round\"\n      },\n      \"nutrients\": {\n        \"calories\": 89,\n        \"fiber\": \"2.6g\",\n        \"potassium\": \"358mg\"\n      }\n    },\n    {\n      \"name\": \"Orange\",\n      \"color\": \"#FFA500\",\n      \"details\": {\n        \"type\": \"Citrus\",\n        \"season\": \"Winter\"\n      },\n      \"nutrients\": {\n        \"calories\": 47,\n        \"fiber\": \"2.4g\",\n        \"vitaminC\": \"53.2mg\"\n      }\n    }\n  ]\n}",
+                    "showAppOverlays": true
+                  }
+                }
+              ],
+              "id": "Panel-library-graph",
+              "height": 560,
+              "padding": 0
+            }
+          },
+          {
+            "type": "Panel",
+            "props": {
+              "content": [
+                {
+                  "type": "TreeView",
+                  "props": {
+                    "id": "TreeView-tree"
+                  }
+                }
+              ],
+              "id": "Panel-tree",
+              "height": 240,
+              "padding": 0
+            }
+          }
+        ],
+        "zones": {}
+      }
+    }
+  ],
+  "storeId": "c6f19361-eb1f-4e57-ad22-1a190eb53bcb"
+}

@@ -1,0 +1,13 @@
+{
+  "publicRunId": 46422054877,
+  "publicArtifactId": 15379787021,
+  "publicArtifactSha256": "289ddcb07c28ba1b0575f1ca015d83101351ae6b36b2b4fa7704d275ff9ac6a3",
+  "publicObserverCommit": "1938c6d15744276c9d32c33a02fcaaaf5996455a",
+  "publicPrepCommit": "4d92ea1f232469e11ace3b10174dcb7ff81ba6e3",
+  "publicSaveSha256": "79f01356a9cf5025171aaadb858c6b1d6674b5bdec8f34c877408908de2fe562",
+  "publicSaveStoreId": "c6f19361-eb1f-4e57-ad22-1a190eb53bcb",
+  "sourceSaveVariant": "original",
+  "sourceSaveRevision": 1,
+  "patchMode": "generate with exact frozen adoption.sh using native UI save because the public cold renderer stopped before the patch step",
+  "patchSha256": null
+}

@@ -1,0 +1,46 @@
+name: A4 JSON Crack production adoption verification
+on:
+  push:
+    branches: [experiment/preview-frameworks-20261130-r01/p4-puck-adoption-verification]
+permissions:
+  contents: read
+concurrency:
+  group: p4-puck-adoption-verification-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  production-adoption:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    env:
+      ADOPTION_SOURCE: ${{ runner.temp }}/adopted-jsoncrack
+      ADOPTION_EVIDENCE: ${{ runner.temp }}/p4-puck-adoption-evidence
+      ADOPTION_CHECK: experiments/a4-jsoncrack-adoption-verification
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.22.3
+      - name: Apply the exact public patch and run ordinary production build
+        run: bash "${ADOPTION_CHECK}/build.sh"
+      - name: Install the pinned independent browser observer
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/adoption-observer" --no-package-lock --no-audit --no-fund playwright@1.62.1
+          curl -fSsL --retry 2 --max-time 120 https://storage.googleapis.com/chrome-for-testing-public/158.0.8127.18/linux64/chrome-linux64.zip -o "$RUNNER_TEMP/adoption-chrome.zip"
+          unzip -q "$RUNNER_TEMP/adoption-chrome.zip" -d "$RUNNER_TEMP/adoption-browser"
+      - name: Open native region and ordinary editor in the static export
+        env:
+          A4_CHROME: ${{ runner.temp }}/adoption-browser/chrome-linux64/chrome
+          A4_PLAYWRIGHT: ${{ runner.temp }}/adoption-observer/node_modules/playwright/index.mjs
+        run: bash "${ADOPTION_CHECK}/browse.sh"
+      - name: Retain patch, logs, and browser evidence
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: p4-puck-jsoncrack-production-adoption
+          path: ${{ runner.temp }}/p4-puck-adoption-evidence
+          if-no-files-found: error
+          retention-days: 30
