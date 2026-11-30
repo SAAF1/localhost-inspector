@@ -25,7 +25,7 @@ jobs:
           VITE_LOCAL_ONLY: 'true'
         run: |
           set -euo pipefail
-          git worktree add --detach "$RUNNER_TEMP/inspector-i01" ec50b894948c5c7fd823432dd231d6e58d009a02
+          git worktree add --detach "$RUNNER_TEMP/inspector-i01" 9bb39e9b5ae270aeb3810048a1a16ed68274fcf5
           git clone --quiet https://github.com/timh-dev/startup-page.git "$RUNNER_TEMP/public-input-i01"
           git -C "$RUNNER_TEMP/public-input-i01" checkout --quiet --detach 01352d61776c29101463b5501aec1a8f198df6d6
           if ! command -v lsof; then sudo apt-get update && sudo apt-get install -y lsof; fi

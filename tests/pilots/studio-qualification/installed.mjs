@@ -5,7 +5,7 @@ import { attach, browserIdentity, clickPanel, launch, pair, readAttachment } fro
 import { bundle, closeService, exec, listeners, profileProcesses, sha, startService, until } from './host.mjs'
 
 const [product, source, runtime, evidence] = process.argv.slice(2).map(path => resolve(path))
-const expected = { product: 'ec50b894948c5c7fd823432dd231d6e58d009a02', tree: '31b4427020b4464878461854dfaff664b041a539',
+const expected = { product: '9bb39e9b5ae270aeb3810048a1a16ed68274fcf5', tree: '6242c176d9aa4be35a108802240637076166e4f6',
   subject: '01352d61776c29101463b5501aec1a8f198df6d6', subjectTree: '82a8ab97aa361db70332ebddcd4e5139fc39dfe9',
   subjectLock: '096c2398d5cb8c9c3e15524d0f6eb56496c2b173fb22c597584fbe6e7e14f64f' }
 const port = 5257
@@ -81,7 +81,7 @@ try {
     innerWidth: node.contentWindow.innerWidth, innerHeight: node.contentWindow.innerHeight,
     dock: document.querySelector('#localhost-inspector-dock').getBoundingClientRect().width, generation: node.dataset.inspectorDocument }))
   assert.ok(report.frame.dock > 0 && report.frame.generation === attachment.documentId)
-  await clickPanel(worker, page, '#control-border-radius')
+  await clickPanel(worker, page, attachment.tabId, '#control-border-radius')
   await page.keyboard.press('Control+a')
   await page.keyboard.insertText('10')
   await page.keyboard.press('Enter')
@@ -93,8 +93,8 @@ try {
   report.authoredOwnerRecorded = Boolean(operation.changes[0]?.authoredOwner)
   assert.ok(report.authoredOwnerRecorded)
   report.stage = 'ordinary Undo'
-  await clickPanel(worker, page, '#edits-tab')
-  await clickPanel(worker, page, '#undo')
+  await clickPanel(worker, page, attachment.tabId, '#edits-tab')
+  await clickPanel(worker, page, attachment.tabId, '#undo')
   await until(async () => JSON.stringify(await radii()) === JSON.stringify(report.before), 'Undo did not restore original rendered radii')
   await until(async () => !(await handoff()).operations.some(op => op.id === operation.id && op.status === 'pending'), 'Undo left original operation actionable')
   report.stage = 'complete'
