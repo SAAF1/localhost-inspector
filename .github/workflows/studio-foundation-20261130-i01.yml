@@ -16,9 +16,11 @@ jobs:
     # The predecessor verified Chromium's sandbox on this hosted image.
     runs-on: ubuntu-22.04
     timeout-minutes: 20
-    env:
-      INSPECTOR_FOUNDATION_EVIDENCE: ${{ runner.temp }}/inspector-foundation-evidence
     steps:
+      - name: Reserve evidence directory
+        run: |
+          echo "INSPECTOR_FOUNDATION_EVIDENCE=$RUNNER_TEMP/inspector-foundation-evidence" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/inspector-foundation-evidence"
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -33,14 +35,16 @@ jobs:
       - name: Provision locked dependencies and real system prerequisites
         run: |
           set -o pipefail
-          mkdir -p "$INSPECTOR_FOUNDATION_EVIDENCE"
           (
             set -e
             uname -sr
             node --version
             npm --version
             pnpm --version
-            command -v lsof || sudo apt-get install -y lsof
+            if ! command -v lsof; then
+              sudo apt-get update
+              sudo apt-get install -y lsof
+            fi
             if ! test -x /usr/sbin/lsof; then
               sudo ln -s "$(command -v lsof)" /usr/sbin/lsof
             fi
