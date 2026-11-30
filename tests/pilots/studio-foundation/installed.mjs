@@ -141,7 +141,7 @@ try {
   await screenshot('01-selected')
 
   stage = 'ordinary radius edit saved through real helper'
-  await clickPanel(worker, page, '#control-border-radius')
+  await clickPanel(worker, page, attachment.tabId, '#control-border-radius')
   await page.keyboard.press('Control+a')
   await page.keyboard.insertText('19')
   await page.keyboard.press('Enter')
@@ -162,7 +162,7 @@ try {
   await screenshot('02-saved-edit')
 
   stage = 'ordinary Undo and app interaction'
-  await clickPanel(worker, page, 'button[aria-label="Undo last preview"]')
+  await clickPanel(worker, page, attachment.tabId, 'button[aria-label="Undo last preview"]')
   await until(async () => (await style(create)).radius === before.radius, 'Undo did not restore the button radius')
   const undone = await until(async () => {
     const current = await handoff()

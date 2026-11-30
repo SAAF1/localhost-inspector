@@ -56,17 +56,18 @@ export async function attach(context, page, extensionId) {
 
 export async function readAttachment(worker, page) {
   return worker.evaluate(async url => {
-    const [tab] = await chrome.tabs.query({ url })
+    const tabs = await chrome.tabs.query({ url: new URL(url).origin + '/*' })
+    const tab = tabs.find(candidate => candidate.url === url)
+    if (!tab) throw Error('Studio tab missing from the mounted loopback origin')
     const values = await chrome.storage.session.get(['tab:' + tab.id, 'flow:' + tab.id])
     return { tabId: tab.id, origin: values['tab:' + tab.id], documentId: values['flow:' + tab.id] }
   }, page.url())
 }
 
-export async function clickPanel(worker, page, selector) {
+export async function clickPanel(worker, page, tabId, selector) {
   // Only measure the hidden Inspector control here. The browser performs the real click.
-  const point = await until(() => worker.evaluate(async ({ url, selector }) => {
-    const [tab] = await chrome.tabs.query({ url })
-    const [{ result }] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, func: selector => {
+  const point = await until(() => worker.evaluate(async ({ tabId, selector }) => {
+    const [{ result }] = await chrome.scripting.executeScript({ target: { tabId }, func: selector => {
       const host = document.querySelector('#localhost-inspector-dock #localhost-inspector')
       const control = host && chrome.dom.openOrClosedShadowRoot(host).querySelector(selector)
       if (!control || control.disabled || control.readOnly || !control.getClientRects().length) return null
@@ -75,6 +76,6 @@ export async function clickPanel(worker, page, selector) {
       return { x: x + width / 2, y: y + height / 2 }
     }, args: [selector] })
     return result
-  }, { url: page.url(), selector }), 'Unavailable installed Inspector control ' + selector)
+  }, { tabId, selector }), 'Unavailable installed Inspector control ' + selector)
   await page.mouse.click(point.x, point.y)
 }
