@@ -2,6 +2,12 @@
 
 Frozen public examples for run 20261130-r01. Each row links to the normal entry and its independent cloud machine. The pinned checkout and disposable state are necessary if you want to rerun the interaction. GitHub Actions runners stop after collecting results; the screenshots below are recordings of real test runs.
 
+## Which snapshots to use
+
+For **Puck**, run the [repaired native host](https://github.com/SAAF1/localhost-inspector/commit/c97b04a6bf1e918f4a0353081eb98311d436188e). The first host shown in the historical examples below could overwrite a separately prepared document when both revision numbers matched. The repaired host keeps the stale draft available and rejects that write. [Public failure and repair replay](https://github.com/SAAF1/localhost-inspector/actions/runs/46416054632)
+
+For **Onlook v1**, the public Apps catalog demonstrates the bounded shared-corner writer. The independent same-preparation comparison on DrawDB is preserved in [run 46414799384](https://github.com/SAAF1/localhost-inspector/actions/runs/46414799384). For **Gui**, the public Tasker pilot replays an already generated example. The [independent original-set trial](https://github.com/SAAF1/localhost-inspector/actions/runs/46415178281/attempts/2) instead used two real source-worker turns. Its [separate cold and fault trials](https://github.com/SAAF1/localhost-inspector/actions/runs/46415178281/attempts/3) show the limits when a session restarts.
+
 | Experience | Try it | Observe a failure and recovery |
 |---|---|---|
 | Chrome-native CSS under Inspector | Open the public Tasker Dashboard through the normal Studio frame. Command-click a statistic label, enable the prepared class owner and use its Inspector font-size field. The other three labels follow. The value in the separately open same-route tab stays at baseline. [Pinned candidate](https://github.com/SAAF1/localhost-inspector/tree/8e2fb82876428db12dc0ac0448912c11d14eb74c) · [Installed browser, helper, and Tasker commands](https://github.com/SAAF1/localhost-inspector/tree/8e2fb82876428db12dc0ac0448912c11d14eb74c/tests/pilots/cdp) | Chrome debugger detach at the write boundary and reload-based recovery. [Three installed trials](https://github.com/SAAF1/localhost-inspector/actions/runs/46412794839) |
