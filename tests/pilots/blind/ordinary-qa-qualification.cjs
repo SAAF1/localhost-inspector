@@ -45,7 +45,8 @@ async function run() {
     page.on('requestfailed', r => record('request_failed', { url: r.url(), failure: r.failure() }));
     await page.goto(url, { waitUntil: 'domcontentloaded' });
     const stay = page.getByRole('button', { name: 'Stay in JSON Crack', exact: true });
-    if (await stay.isVisible({ timeout: 1000 })) await stay.click();
+    await stay.waitFor({ state: 'visible', timeout: 3500 }).catch(() => {});
+    if (await stay.isVisible()) await stay.click();
     const graph = page.locator('[aria-label="JSON data visualization"]');
     await graph.locator('foreignObject').filter({ hasText: 'Apple' }).first().waitFor();
     const before = await graph.locator('foreignObject').allTextContents();
@@ -76,7 +77,8 @@ async function run() {
     const fresh = await context.newPage();
     await fresh.goto(url, { waitUntil: 'domcontentloaded' });
     const freshStay = fresh.getByRole('button', { name: 'Stay in JSON Crack', exact: true });
-    if (await freshStay.isVisible({ timeout: 1000 })) await freshStay.click();
+    await freshStay.waitFor({ state: 'visible', timeout: 3500 }).catch(() => {});
+    if (await freshStay.isVisible()) await freshStay.click();
     await fresh.locator('[aria-label="JSON data visualization"] foreignObject').filter({ hasText: 'Apple' }).first().waitFor();
     assert.equal(await fresh.locator('[aria-label="JSON data visualization"] foreignObject').filter({ hasText: 'PEAR-32761' }).count(), 0);
     record('ordinary_fresh_data_reset', { visible: await fresh.locator('[aria-label="JSON data visualization"] foreignObject').allTextContents() });

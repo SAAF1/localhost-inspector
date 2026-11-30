@@ -46,9 +46,13 @@ jobs:
             (cd "$SUBJECT_QA_SOURCE" && printf '%s\n' 'af5871f7a2e77bfd5128fbe58fb86b418f792027ffdc1e1392549756caff7935  pnpm-lock.yaml' | sha256sum -c)
             (
               cd "$SUBJECT_QA_SOURCE"
-              corepack pnpm@10.20.0 --version
-              corepack pnpm@10.20.0 --filter www... install --frozen-lockfile
-              corepack pnpm@10.20.0 build:www --env-mode=loose
+              mkdir -p "$RUNNER_TEMP/qa-bin"
+              corepack enable --install-directory "$RUNNER_TEMP/qa-bin"
+              export PATH="$RUNNER_TEMP/qa-bin:$PATH"
+              test "$(pnpm --version)" = 10.20.0
+              pnpm --version
+              pnpm --filter www... install --frozen-lockfile
+              pnpm build:www --env-mode=loose
               git status --porcelain
             )
           } 2>&1 | tee "$SUBJECT_QA_EVIDENCE/setup.log"
