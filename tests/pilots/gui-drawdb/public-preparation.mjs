@@ -172,7 +172,7 @@ try {
   await editor.getByText('Settings', { exact: true }).hover()
   await editor.getByText('Autosave', { exact: true }).click()
   await waitFor(async () => JSON.parse((await state(editor)).settings).autosave === false, 'DrawDB Autosave did not turn off')
-  const add = editor.locator('button').filter({ has: editor.locator('path[d^="M4 2 L20 2 A4 4"]') })
+  const add = editor.locator('button').filter({ has: editor.locator('path[d$="M18 21 L26 21 M1 8 L22 8"]') })
   await add.hover()
   await editor.getByText('Add table', { exact: true }).waitFor()
   await add.click()
