@@ -9,7 +9,7 @@ export const customTemplates = target => target.getByRole('tab', { name: 'Your t
 
 export async function snapshots(target) {
   return templateCard(target).evaluateAll(cards => cards.map(element => ({
-    title: element.querySelector('.font-bold')?.textContent,
+    title: element.querySelector(':scope > .px-4.py-3 .font-bold')?.textContent,
     radius: getComputedStyle(element).borderRadius,
     thumbnail: getComputedStyle(element.querySelector('.h-48 > svg')).borderRadius,
     owner: element.getAttribute('data-oid'),
@@ -63,7 +63,7 @@ export async function databaseIdentity(target) {
 
 export async function selectCard(target, panel, page) {
   const card = templateCard(target).first()
-  const title = card.getByText('users', { exact: true })
+  const title = card.locator(':scope > .px-4.py-3 .font-bold')
   await title.click({ modifiers: ['Meta'] })
   await page.locator('#localhost-inspector-dock[data-inspector-open]').waitFor()
   const child = await panel.read('.li-appearance-section')

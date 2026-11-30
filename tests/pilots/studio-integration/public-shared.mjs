@@ -7,6 +7,7 @@ import { attach, browserIdentity, launch, pair } from '../studio-foundation/brow
 import { closeService, exec, listeners, profileProcesses, sha, startService, until } from '../studio-foundation/host.mjs'
 import { closedPanel } from './closed-panel.mjs'
 import { customTemplates, databaseIdentity, defaultTemplates, expectCards, nativeFork, selectCard, templateTitle } from './drawdb.mjs'
+import { afterBothSeeds, revalidateIncoming, undoRevalidated, updateFile } from './maintenance.mjs'
 
 const [engineArg, appArg, evidenceArg] = process.argv.slice(2)
 assert.ok(engineArg && appArg && evidenceArg, 'Usage: public-shared.mjs W6_CHECKOUT DRAWDB_CHECKOUT EVIDENCE_DIRECTORY')
@@ -25,6 +26,10 @@ const studio = origin + '/__inspector-flow/?page=' + encodeURIComponent(route)
 const ownerFile = 'src/pages/Templates.jsx'
 const ownerPath = join(app, ownerFile)
 const initialSource = await readFile(ownerPath, 'utf8')
+const trial = process.env.INSPECTOR_W6_TRIAL ?? 'primary'
+const barrier = process.env.INSPECTOR_W6_SEED_BARRIER
+const updates = process.env.INSPECTOR_W6_UPDATES && JSON.parse(await readFile(process.env.INSPECTOR_W6_UPDATES, 'utf8'))
+assert.ok(['primary', 'undo'].includes(trial) && (!updates || barrier) && (trial === 'primary' || updates))
 const root = await mkdtemp(join(tmpdir(), 'inspector-i01-w6-public-'))
 const capture = join(root, 'capture'), canvas = join(root, 'canvas'), state = join(root, 'helper'), profile = join(root, 'chromium')
 const host = join(engine, 'scripts/flow/serve.mjs')
@@ -107,7 +112,14 @@ function sameOperations(handoff, ids) {
   assert.deepEqual(handoff.operations.map(operation => operation.id).sort(), [...ids].sort())
 }
 
-try {
+async function saveIndependent() {
+  await templateTitle(frame).click({ modifiers: ['Meta'] })
+  await panel.set('#control-font-size', 29)
+  await until(async () => (await font(frame)) === '29px', 'Independent font edit did not render')
+  return until(async () => (await handoff()).operations.find(operation => operation.changes[0].property === 'font-size'), 'Independent edit did not save')
+}
+
+async function observe() {
   assert.equal(await git(engine, 'rev-parse', 'HEAD'), expected)
   assert.equal(await git(engine, 'status', '--porcelain=v1'), '')
   assert.equal(await git(app, 'rev-parse', 'HEAD'), subjectCommit)
@@ -117,7 +129,7 @@ try {
   assert.deepEqual(await listeners(helperPort), [])
   record('verified public basis', { candidate: expected, tree: await git(engine, 'rev-parse', 'HEAD^{tree}'),
     subject: subjectCommit, subjectTree, node: process.version, browser: executable ? (await exec(executable, ['--version'])).stdout.trim() : 'matching Playwright Chromium',
-    app, initialSource: sha(initialSource), lockfile: sha(await readFile(join(app, 'package-lock.json'))), root, studio,
+    app, trial, initialSource: sha(initialSource), lockfile: sha(await readFile(join(app, 'package-lock.json'))), root, studio,
     topology: 'helper-backed embedded durable canvas' })
   await mkdir(capture)
   await writeFile(join(capture, 'map.json'), JSON.stringify({ origin, viewport: { width: 1180, height: 860 }, connections: [],
@@ -142,8 +154,10 @@ try {
   const protectedCard = (await expectCards(frame, 1, '6px'))[0]
   assert.notEqual(protectedCard.owner, original[0].owner)
   const recordId = (await databaseIdentity(frame)).templates.find(item => item.custom === 1 && item.title === protectedCard.title)
-  assert.ok(recordId?.id)
+  assert.ok(recordId?.id && recordId.templateId, 'Protected custom card did not match its native saved record')
   await defaultTemplates(frame).click()
+  const originalFont = await font(frame)
+  let q = trial === 'undo' ? await saveIndependent() : undefined
   const selection = await selectCard(frame, panel, page)
   initialGeneration = await frameGeneration()
   record('native protected record and shared selection', { selection, native, recordId, protectedCard, original, generation: initialGeneration })
@@ -163,11 +177,7 @@ try {
   await customTemplates(frame).click()
   assert.deepEqual((await expectCards(frame, 1, '6px'))[0], protectedCard)
   await defaultTemplates(frame).click()
-  const originalFont = await font(frame)
-  await templateTitle(frame).click({ modifiers: ['Meta'] })
-  await panel.set('#control-font-size', 29)
-  await until(async () => (await font(frame)) === '29px', 'Independent font edit did not render')
-  const q = await until(async () => (await handoff()).operations.find(operation => operation.changes[0].property === 'font-size'), 'Independent edit did not save')
+  q ??= await saveIndependent()
   const pending = [...ids, q.id]
   sameOperations(await handoff(), pending)
   await json('journal-initial-pending', await journal())
@@ -215,6 +225,25 @@ try {
   record('same V1 V2 Q and protected app record usable after cold restart', { ids: pending, generation: reopened, recordId })
   await screenshot('03-cold-return')
 
+  let settlementBaseline = initialSource, expectedDirty = [ownerFile], dirtyNote
+  if (updates) {
+    stage = 'both independent old-basis seeds before actual incoming update'
+    await afterBothSeeds({ barrier, trial, closeBrowser, stopServices, services, browser, pending, record })
+    stage = 'actual incoming Git updates and explicit normal revalidation'
+    const result = await revalidateIncoming({ updates, app, ownerFile, git, page, frame, panel, handoff,
+      ids, q: q.id, expectPending: sameOperations, reviewDialog, font, record, screenshot })
+    settlementBaseline = result.newSource
+    dirtyNote = result.dirtyNote
+    expectedDirty.unshift(updateFile)
+    if (trial === 'undo') {
+      stage = 'independent two-gesture undo companion'
+      await undoRevalidated({ page, frame, panel, handoff, ids, q: q.id, expectPending: sameOperations, font, record, screenshot })
+      await json('journal-after-undo-companion', await journal())
+      assert.equal(await readFile(ownerPath, 'utf8'), settlementBaseline)
+      assert.equal(await readFile(join(app, updateFile), 'utf8'), dirtyNote)
+      return
+    }
+  }
   stage = 'rejected real source staging and ordinary retry'
   let dialog = await reviewDialog()
   const dir = dirname(ownerPath)
@@ -237,10 +266,10 @@ try {
   assert.match(failureReceipt.error, /(EACCES|EROFS).+open/i)
   await deniedRestore()
   deniedRestore = undefined
-  assert.equal(await readFile(ownerPath, 'utf8'), initialSource)
+  assert.equal(await readFile(ownerPath, 'utf8'), settlementBaseline)
   sameOperations(await handoff(), pending)
   await expectCards(frame, 6, '14px')
-  record('physical write refused before source mutation', { failureReceipt, ids: pending, sha: sha(initialSource) })
+  record('physical write refused before source mutation', { failureReceipt, ids: pending, sha: sha(settlementBaseline) })
   await screenshot('04-refused-write')
   await dialog.getByRole('button', { name: 'Close', exact: true }).click()
   dialog = await reviewDialog()
@@ -263,10 +292,11 @@ try {
   const realProtected = (await expectCards(realApp, 1, '6px'))[0]
   await defaultTemplates(realApp).click()
   const changed = await git(app, 'diff', '--', ownerFile)
-  assert.equal((await git(app, 'diff', '--name-only')), ownerFile)
+  assert.deepEqual((await git(app, 'diff', '--name-only')).split('\n'), expectedDirty)
   assert.equal((await git(app, 'diff', '--cached', '--name-only')), '')
   const after = await readFile(ownerPath, 'utf8')
-  assert.equal(after, initialSource.replace('border rounded-md"', 'border rounded-[14px]"'))
+  assert.equal(after, settlementBaseline.replace(updates ? 'border rounded-lg"' : 'border rounded-md"', 'border rounded-[14px]"'))
+  if (updates) assert.equal(await readFile(join(app, updateFile), 'utf8'), dirtyNote)
   await writeFile(join(evidence, 'accepted-source.patch'), changed + '\n')
   record('ordinary app and source diff verified', { url, realCards, realProtected, realFork, sha: sha(after) })
   await screenshot('05-ordinary-verified-14', realApp)
@@ -285,6 +315,10 @@ try {
   await expectCards(frame, 6, '14px')
   await until(async () => (await font(frame)) === '29px', 'Q no longer usable after source confirmation')
   record('public integrated flow complete', { v1: ids[0], v2: ids[1], independent: q.id, revision: settled.revision, pageErrors: errors })
+}
+
+try {
+  await observe()
 } catch (error) {
   record('public observer stopped', { stage, error: error.stack, pageErrors: errors })
   if (page) await screenshot('failure').catch(() => {})
