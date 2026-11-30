@@ -5,6 +5,8 @@ import { basename, dirname, join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { isDeepStrictEqual } from 'node:util'
 import { currentSourceBasis, requireSourceBasis, staleSource } from './source-basis.mjs'
+import { authoredOwnerKey } from './journal-lineage.mjs'
+import { requalificationObservation } from './journal-requalification.mjs'
 import { inspectSourceWriteState, sourceWriteOperation, sourceWritePlan } from './journal-source-writes.mjs'
 import { directoryId, inside, validatePath } from './scripts/proposal-source.mjs'
 
@@ -179,5 +181,31 @@ export async function writeQualifiedSource({ sourceRoot, expectedBasis, admit, j
     const result = await journal.recordSourceWrite({ operationId, expectedRevision: planned.revision,
       application: { ...application, state: 'written', resultBasis: sourceBasis } })
     return { path: patch.path, sourceBasis, revision: result.revision }
+  })
+}
+
+// W6 supplies a live, unprojected cohort observation and the trusted W3
+// parser. The browser observation neither chooses an owner nor defines a patch.
+export async function revalidateSharedSource({ journal, sourceRoot, operationId, expectedRevision, observed, admit }) {
+  if (typeof admit !== 'function' || typeof journal?.sourceBasis !== 'function' || typeof journal.revalidateSource !== 'function') {
+    throw Error('Shared source revalidation needs the bound journal and trusted source parser.')
+  }
+  return withSourceLock(sourceRoot, async () => {
+    const root = realpathSync(sourceRoot)
+    const current = await journal.sourceState()
+    if (current.sourceRoot !== root) throw Error('The journal belongs to a different source working copy.')
+    if (current.revision !== expectedRevision) throw staleJournal()
+    const anchored = requalificationObservation(observed, expectedRevision)
+    const operation = sourceWriteOperation(current, operationId, anchored.authoredOwner)
+    const snapshot = await journal.handle({ type: 'load', route: anchored.route })
+    if (snapshot.revision !== expectedRevision) throw staleJournal()
+    if (snapshot.route !== operation.changes[0].route) throw Error('Select this saved operation on its current app page.')
+    const source = await journal.sourceBasis()
+    const owner = admit(operation.sourceOwner)
+    if (!owner || authoredOwnerKey(owner) !== authoredOwnerKey(operation.sourceOwner) || !isDeepStrictEqual(owner, anchored.authoredOwner)) {
+      throw Error('The parsed owner and the selected app scope do not agree.')
+    }
+    requireSourceBasis(source)
+    return journal.revalidateSource({ expectedRevision, operationId, observed: anchored, owner, route: snapshot.route, source })
   })
 }

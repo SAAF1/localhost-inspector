@@ -40,15 +40,14 @@ function sourcePreview() {
   const doc = preview.contentDocument
   const frame = currentFrame()
   if (!frame || !doc || doc.URL === 'about:blank') return null
-  return { document: doc, route: routeOf(preview), frame: frame.id, generation: documentVersions.get(doc),
+  return { document: doc, route: routeOf(preview), frame: frame.id, generation: [documentVersions.get(doc), doc.defaultView.localhostInspectorGeneration?.()].join(':'),
     selection: doc.defaultView.localhostInspectorSelection?.() }
 }
 if (data.sharedSource) {
   const { mountSharedSource } = await import('./shared-source-panel.mjs')
-  mountSharedSource(toolbar, () => routeOf(preview), () => {
-    const doc = preview.contentDocument
-    void doc?.defaultView.localhostInspectorRefresh?.()
-  })
+  mountSharedSource(toolbar, () => routeOf(preview),
+    () => preview.contentWindow?.localhostInspectorSharedRevalidation?.(),
+    revision => preview.contentWindow?.localhostInspectorRefresh?.(revision))
 }
 const presets = framePresets(data.viewport)
 let device = 'desktop'

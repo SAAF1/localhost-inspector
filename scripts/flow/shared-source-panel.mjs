@@ -1,4 +1,4 @@
-export function mountSharedSource(toolbar, getRoute, accepted) {
+export function mountSharedSource(toolbar, getRoute, currentObservation, refreshInspector) {
   const button = document.createElement('button')
   button.type = 'button'
   button.textContent = 'Review shared edits'
@@ -9,10 +9,11 @@ export function mountSharedSource(toolbar, getRoute, accepted) {
   dialog.setAttribute('aria-label', 'Review shared source edits')
   dialog.innerHTML = `<form method="dialog"><h2>Review shared edits</h2>
     <label>Pending shared edit<select></select></label>
+    <button type="button" data-action="revalidate" hidden>Revalidate shared edit</button>
     <button type="button" data-action="prepare">Apply to source and prepare review</button>
     <section hidden>
       <a target="_blank" rel="noopener">Open ordinary app</a>
-      <label>Result you observed<textarea name="outcome" maxlength="2000"></textarea></label>
+      <label>Result you observed<textarea name="outcome" maxlength="800"></textarea></label>
       <label>Unaffected use and app behavior you checked<textarea name="protectedBehavior" maxlength="2000"></textarea></label>
       <button type="button" data-action="confirm">Confirm verified source</button>
     </section>
@@ -22,6 +23,7 @@ export function mountSharedSource(toolbar, getRoute, accepted) {
   const status = dialog.querySelector('output')
   const section = dialog.querySelector('section')
   const prepare = dialog.querySelector('[data-action=prepare]')
+  const revalidate = dialog.querySelector('[data-action=revalidate]')
   let revision, ticket, busy = false
   async function send(type, extra = {}) {
     const response = await fetch('./shared-source', { method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -50,6 +52,7 @@ export function mountSharedSource(toolbar, getRoute, accepted) {
     revision = data.revision
     select.replaceChildren(...data.operations.map(row => new Option(
       row.tag + ' · ' + row.requested + ' corners · ' + row.route.split('?')[0], row.id)))
+    revalidate.hidden = !currentObservation()?.pendingIds?.includes(select.value)
     status.textContent = select.options.length ? '' : 'There are no pending shared corner edits.'
   }
   button.onclick = () => {
@@ -58,7 +61,20 @@ export function mountSharedSource(toolbar, getRoute, accepted) {
     clearReview()
     void run(load)
   }
-  select.onchange = clearReview
+  select.onchange = () => {
+    clearReview()
+    revalidate.hidden = !currentObservation()?.pendingIds?.includes(select.value)
+  }
+  revalidate.onclick = () => run(async () => {
+    const observed = currentObservation()
+    if (!observed || !observed.pendingIds.includes(select.value)) throw Error('Select the updated shared element and reopen this review.')
+    const result = await send('revalidate', { observed })
+    const refreshed = await refreshInspector(result.revision)
+    await load()
+    status.textContent = Number.isSafeInteger(refreshed)
+      ? 'The original pending edit now uses the updated source baseline.'
+      : 'The journal was revalidated. Reopen its app page to see the current preview.'
+  })
   prepare.onclick = () => run(async () => {
     clearReview()
     status.textContent = 'Checking the saved edit and building the ordinary application…'
@@ -71,10 +87,10 @@ export function mountSharedSource(toolbar, getRoute, accepted) {
   })
   dialog.querySelector('[data-action=confirm]').onclick = () => run(async () => {
     const confirmation = Object.fromEntries(new FormData(dialog.querySelector('form')))
-    await send('confirm', { ticket, confirmation })
+    const result = await send('confirm', { ticket, confirmation })
+    await refreshInspector(result.revision)
     clearReview()
     await load()
     status.textContent = 'Source verified. The completed preview has been retired.'
-    accepted()
   })
 }

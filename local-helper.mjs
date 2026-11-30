@@ -12,8 +12,9 @@ import { declaresVariable, journalTarget, textStyleProperties, validRoute, varia
 import { journalValidators } from './journal-records.mjs'
 import { applyJournalOperation, journalSnapshot, requireRevision } from './journal-operations.mjs'
 import { buildSourceHandoff, sourceJournalState } from './source-handoff.mjs'
+import { recordSourceRequalification } from './journal-requalification.mjs'
 import { recordSourceWrite } from './journal-source-writes.mjs'
-import { currentSourceBasis, importSourceReceipt, sourceVerificationBasis, transportSourceReceipt, verifySource, withSourceLock } from './source-verification.mjs'
+import { currentSourceBasis, importSourceReceipt, requireSourceBasis, sourceVerificationBasis, transportSourceReceipt, verifySource, withSourceLock } from './source-verification.mjs'
 import { addVisualEvidence, maxEvidenceLength, removeVisualEvidence, saveVisualEvidence } from './visual-evidence.mjs'
 
 const exec = promisify(execFile)
@@ -275,7 +276,7 @@ if (mode === 'verify-source') {
     source: currentSourceBasis(binding.source, { exclude: root, artifactPaths }), operationIds })
   if (!basis.operationIds.length) throw Error('Select at least one pending operation to verify.')
   const { observe } = await import(pathToFileURL(resolve(observerPath)).href)
-  const receipt = await verifySource(basis, observe)
+  const receipt = await verifySource(basis, observed => observe(observed, { project: binding }))
   const key = (await readFile(keyPath, 'utf8')).trim()
   await printJson(transportSourceReceipt(receipt, key))
   process.exit(0)
@@ -392,7 +393,7 @@ async function handle(message) {
     return { source: catalog.source, names: catalog.names, canCreate, canCreateDefinition: canCreate }
   }
   if (message.type === 'check') return { id: binding.id, visualEvidence: binding.visualEvidence === true }
-  const lockless = ['load', 'saveEvidence', 'sourceState', 'recordSourceWrite'].includes(message.type)
+  const lockless = ['load', 'saveEvidence', 'sourceState', 'recordSourceWrite', 'revalidateSource'].includes(message.type)
   return lockless ? handleJournal(message, binding) : withSourceLock(binding.source, () => handleJournal(message, binding))
 }
 
@@ -412,6 +413,12 @@ async function handleJournal(message, binding) {
   if (message.type === 'recordSourceWrite') {
     const result = recordSourceWrite(binding, journal, message)
     await atomic(file, journal)
+    return result
+  }
+  if (message.type === 'revalidateSource') {
+    const result = recordSourceRequalification(journal, message)
+    if (message.source?.root !== binding.source) throw Error('Expected the bound source basis for revalidation.')
+    await atomic(file, journal, () => requireSourceBasis(message.source))
     return result
   }
   if (message.type === 'saveEvidence') {

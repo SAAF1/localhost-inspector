@@ -7,9 +7,10 @@ import { journalValidators } from '../../journal-records.mjs'
 import { applyJournalOperation, journalSnapshot, requireRevision } from '../../journal-operations.mjs'
 import { validRoute } from '../../journal-values.mjs'
 import { completeHandoff, requireHandoffReceipt } from '../../complete-handoff.mjs'
+import { recordSourceRequalification } from '../../journal-requalification.mjs'
 import { recordSourceWrite } from '../../journal-source-writes.mjs'
 import { sourceJournalState } from '../../source-handoff.mjs'
-import { currentSourceBasis, withSourceLock } from '../../source-verification.mjs'
+import { currentSourceBasis, requireSourceBasis, withSourceLock } from '../../source-verification.mjs'
 import { variantCatalogs } from './variant-catalogs.mjs'
 
 // Separate preview instances use separate stores. Conditional database updates
@@ -71,6 +72,16 @@ export function variantJournal(directory, id, { seed = 'edits.json', catalogs = 
       const journal = await read()
       const baseline = JSON.stringify(journal)
       const result = recordSourceWrite(binding, journal, message)
+      publish(journal, message.expectedRevision, baseline)
+      return result
+    },
+    async revalidateSource(message) {
+      requireBoundSource()
+      const journal = await read()
+      const baseline = JSON.stringify(journal)
+      const result = recordSourceRequalification(journal, message)
+      if (message.source?.root !== sourceRoot) throw Error('Expected the bound source basis for revalidation.')
+      requireSourceBasis(message.source)
       publish(journal, message.expectedRevision, baseline)
       return result
     },

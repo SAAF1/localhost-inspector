@@ -78,6 +78,28 @@ test('original shared IDs survive revalidation, and a changed baseline conflicts
   assert.equal(fixture.engine.projected(records[1].id), false)
 })
 
+test('rebinding a compatible native baseline keeps both saved IDs and cold Undo restores that new baseline', async () => {
+  const fixture = preview()
+  const records = [edit('original-v1', '6px', '10px'), edit('original-v2', '10px', '14px')]
+  await fixture.engine.restore(records, () => true)
+  const owner = { ...authoredOwner, revision: 'current' }
+  fixture.replace([fixture.first, fixture.second], owner.revision)
+  fixture.updateBaseline('8px')
+  await fixture.engine.restore(records, () => true)
+  assert.equal(fixture.first.value, '8px')
+  assert.deepEqual(Array.from(fixture.engine.revalidationEdits(owner, property, records), record => record.id),
+    ['original-v1', 'original-v2'])
+  const rebound = records.map((record, index) => ({ ...record, authoredOwner: owner, before: index ? record.before : '8px' }))
+  fixture.engine.clear()
+  await fixture.engine.restore(rebound, () => true)
+  assert.equal(fixture.first.value, '14px')
+  assert.equal(fixture.engine.revalidationEdits(owner, property, rebound).length, 0)
+  await fixture.engine.restore(rebound.slice(0, 1), () => true)
+  assert.equal(fixture.first.value, '10px')
+  await fixture.engine.restore([], () => true)
+  assert.equal(fixture.first.value, '8px')
+})
+
 test('queried saved records reopen only from an app URL with the exact journal route identity', async () => {
   const ui = {}
   const origin = 'https://localhost'

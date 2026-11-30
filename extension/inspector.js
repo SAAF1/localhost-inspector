@@ -208,9 +208,10 @@
       waitingDestination = false
       renderActions()
     }
+    try { sessionStorage.removeItem(editDestinationKey) } catch { /* Standalone storage may be unavailable. */ }
     const isCurrent = () => isCurrentRoute(from, fromVersion) && navigation === editNavigation
     status('')
-    if (edit.route === savedRoute) {
+    if (edit.route === savedRoute || (edit.template && !edit.authoredOwner)) {
       if (await selectEditTarget(edit.id, navigation)) {
         if (panel.hidden) setOpen(true)
         if (isCanvasExpanded?.()) openEditRoute(route())
@@ -218,15 +219,17 @@
         return true
       }
       if (!isCurrent()) return false
-      if (edit.frameState && isCanvasExpanded && rememberEditDestination(edit)) {
+    }
+    if (edit.route === savedRoute) {
+      const wrongState = edit.frameState && edit.frameState !== readFrameState()
+      if (wrongState && isCanvasExpanded && rememberEditDestination(edit)) {
         if (!openEditRoute(route(), edit.frameState, edit.id)) return true
         sessionStorage.removeItem(editDestinationKey)
       }
       if (isCanvasExpanded?.()) openEditRoute(route())
-      if (recovery.canLocate(edit.id) && !edit.frameState) {
+      if (!wrongState && !edit.template && recovery.canLocate(edit.id)) {
         if (rememberEditDestination(edit)) return pickDestination(navigation)
       }
-      const wrongState = edit.frameState && edit.frameState !== readFrameState()
       status(wrongState ? 'Open the original Canvas view to locate this saved edit.' :
         'Couldn’t locate the element for this edit.', true)
       return false
@@ -352,9 +355,10 @@
     refreshing = true
     try {
       const snapshot = await send({ type: 'load', route: path })
-      if (busy || !isCurrentRoute(path, version) || journalRevision !== startedRevision || snapshot?.revision === journalRevision) return
+      if (busy || !isCurrentRoute(path, version) || journalRevision !== startedRevision) return
       if (!validSnapshot(snapshot)) throw Error('Invalid journal snapshot')
       if (snapshot.revision < minimumRevision) return
+      if (snapshot.revision === journalRevision) return journalRevision
       if (startedRevision !== null && recovery.matchesSnapshot(snapshot.edits.filter(edit => edit.route === snapshot.route || edit.template))) {
         const changes = new Map()
         for (const edit of snapshot.edits) {
@@ -374,7 +378,7 @@
           accept()
           syncPending()
         }
-        return
+        return isCurrentRoute(path, version) ? journalRevision : null
       }
       const savedIds = new Set(snapshot.edits.map(edit => edit.id))
       const retired = recovery.componentEntries().filter(entry => entry.target.mount && !savedIds.has(entry.id))
@@ -389,6 +393,7 @@
       }
       window.phaseAInspectorReady = loadRoute()
       await window.phaseAInspectorReady
+      if (isLiveDocument() && path === route() && journalRevision >= minimumRevision) return journalRevision
     } catch {
       if (isCurrentRoute(path, version)) status('Could not refresh pending edits from the local helper.', true)
     } finally { refreshing = false }
@@ -1382,16 +1387,33 @@
     return { node, document, generation, route: currentRoute, journalRevision,
       authoredOwner: scope?.owner, pending: pendingRows.map(edit => ({ ...edit })), target: ui.describePreviewTarget(node) }
   }
+  window.localhostInspectorSharedRevalidation = () => {
+    const current = window.localhostInspectorSelection()
+    if (!current || busy || waitingDestination) return null
+    const property = 'border-radius'
+    const scope = ui.onlookPreview?.qualify(current.node, property)
+    if (scope?.status !== 'supported') return null
+    const edits = recovery.authoredRevalidationEdits(scope, property)
+    if (!edits.length) return null
+    const frameState = readFrameState()
+    if (frameState === 'unverified') return null
+    const baseline = getComputedStyle(current.node).getPropertyValue(property)
+    if (!ui.onlookPreview.supportsValue(baseline) || scope.members.some(member =>
+      getComputedStyle(member).getPropertyValue(property) !== baseline ||
+      member.getAnimations().some(animation =>
+        animation.playState === 'running' && /^border-.*radius$/.test(animation.transitionProperty ?? ''),
+      ))) return null
+    return { generation: current.generation, route: current.route, frameState, journalRevision: current.journalRevision,
+      authoredOwner: scope.owner, pendingIds: edits.map(edit => edit.id), baseline, memberCount: scope.members.length }
+  }
   window.localhostInspectorRefresh = async (minimumRevision = 0) => {
     if (!Number.isSafeInteger(minimumRevision) || minimumRevision < 0) return null
     const path = currentRoute
     const deadline = performance.now() + 4500
     while (isLiveDocument() && currentRoute === path && route() === path && performance.now() < deadline) {
       if (!busy && !loadingRoute && !waitingDestination && !refreshing) {
-        await refreshJournal(minimumRevision)
-        if (isLiveDocument() && route() === path && journalRevision !== null && journalRevision >= minimumRevision) {
-          return journalRevision
-        }
+        const observed = await refreshJournal(minimumRevision)
+        if (isLiveDocument() && route() === path && Number.isSafeInteger(observed)) return observed
       }
       await new Promise(resolve => setTimeout(resolve, 50))
     }
@@ -1483,9 +1505,10 @@
     window.phaseAInspectorReady = loadRoute()
     selection.select(null)
   }
+  const ownerAttributes = new Set(['data-oid', 'data-li-revision', 'data-li-onlook-source'])
   const observedAttributes = new Set(['id', 'data-slot', 'data-inspector-target', 'role', 'style', 'class', 'data-theme', 'hidden',
     'fill', 'stroke', 'fill-opacity', 'stroke-opacity', 'opacity', 'visibility', 'data-localhost-inspector-layer-hidden', 'aria-hidden', 'aria-labelledby', 'aria-label', 'aria-selected', 'open', 'data-state',
-    ui.sharedPadding.attribute, ui.templatePreview.attribute, 'data-oid', 'data-li-revision', 'data-li-onlook-source'])
+    ui.sharedPadding.attribute, ui.templatePreview.attribute, ...ownerAttributes])
   const appStyle = node => node.matches?.('style:not([data-li-onlook-runtime]), link[rel~="stylesheet"]')
   function sourceChanged() {
     selectionVersion++
@@ -1507,6 +1530,8 @@
     onRouteChange()
     selection.refresh()
     const selected = selection.current
+    if (records.some(record => ownerAttributes.has(record.attributeName) ||
+      (record.attributeName === 'class' && record.target === selected))) selectionVersion++
     if (!busy && !loadingRoute && selected?.parentElement) {
       const template = templatePaddingPreviews && ui.templatePreview.of(selected)
       const marker = ui.templatePreview.attribute

@@ -139,6 +139,12 @@
         const key = ownerKey({ authoredOwner: owner, property })
         return edits.some(edit => ownerKey(edit) === key && mounted.get(edit.id)?.status === 'conflict')
       },
+      revalidationEdits(owner, property, edits) {
+        const key = ownerKey({ authoredOwner: owner, property })
+        if (applied.some(edit => ownerKey(edit) === key)) return []
+        const matching = edits.filter(edit => ownerKey(edit) === key)
+        return matching.some(edit => mounted.get(edit.id)?.status === 'conflict') ? matching : []
+      },
       projected: id => mounted.get(id)?.status === 'supported',
       get hasConflict() { return Array.from(mounted.values()).some(scope => scope.status === 'conflict') },
       get hasUnmounted() { return Array.from(mounted.values()).some(scope => scope.status === 'unmounted') },

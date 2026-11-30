@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { writeOnlookRadius } from '../../integrations/onlook-v1/source-write.mjs'
-import { inspectSourceWrite, sourceVerificationBasis, verifySource, writeQualifiedSource } from '../../source-verification.mjs'
+import { requalifyOnlookSource, writeOnlookRadius } from '../../integrations/onlook-v1/source-write.mjs'
+import { inspectSourceWrite, revalidateSharedSource, sourceVerificationBasis, verifySource, writeQualifiedSource } from '../../source-verification.mjs'
 
 function eligibleOperations(state) {
   return state.operations.filter(operation => operation.status === 'pending' &&
@@ -25,6 +25,11 @@ export function sharedSourceController(sourceRoot, journal, ordinary) {
       const operation = operations.find(row => row.id === message.id)
       if (!operation) throw Error('This shared edit is no longer the current pending choice.')
       const change = operation.changes[0]
+      if (message.type === 'revalidate') {
+        return revalidateSharedSource({ sourceRoot, journal, operationId: operation.id,
+          expectedRevision: state.revision, observed: message.observed,
+          admit: oldOwner => requalifyOnlookSource(sourceRoot, oldOwner) })
+      }
       if (message.type === 'confirm') {
         const ticket = tickets.get(operation.id)
         if (!ticket || ticket.id !== message.ticket) throw Error('Open a fresh ordinary application review.')
@@ -33,7 +38,7 @@ export function sharedSourceController(sourceRoot, journal, ordinary) {
         }))
         await journal.completeSource({ receipt, verified: [{ id: operation.id, summary: message.confirmation.outcome }] })
         tickets.delete(operation.id)
-        return { accepted: true }
+        return { accepted: true, revision: (await journal.sourceState()).revision }
       }
       if (message.type !== 'prepare') throw Error('Unknown shared source action.')
       const snapshot = await journal.handle({ type: 'load', route: message.route })

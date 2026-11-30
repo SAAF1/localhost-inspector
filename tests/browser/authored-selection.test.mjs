@@ -4,7 +4,7 @@ import { createHarness } from './harness.mjs'
 
 test('normal selection refuses an unmarked child and Parent makes the actual shared operation explicit', async () => {
   const h = await createHarness({ pendingEdits: true, appStyles: `
-    @layer utilities { .rounded-lg { border-radius: 6px } .rounded-sm { border-radius: 2px } }
+    @layer utilities { .rounded-lg { border-radius: 6px } .rounded-xl { border-radius: 8px } .rounded-sm { border-radius: 2px } }
     .card { box-sizing: border-box; display: block; width: 180px; height: 54px; padding: 12px }
     .thumbnail { display: inline-block; min-width: 80px; min-height: 20px }
   ` })
@@ -61,6 +61,43 @@ test('normal selection refuses an unmarked child and Parent makes the actual sha
     await h.settled()
     assert.equal(await radius('#card-b'), '14px')
     assert.equal((await h.journal()).at(-1).id, saved.id)
+
+    const changeOwner = async (selector, revision) => h.app.locator(selector).evaluate((card, revision) => {
+      const owner = JSON.parse(card.getAttribute('data-li-onlook-source'))
+      card.className = 'card rounded-xl'
+      card.setAttribute('data-li-revision', revision)
+      card.setAttribute('data-li-onlook-source', JSON.stringify({
+        ...owner, className: card.className, utility: 'rounded-xl', revision,
+      }))
+    }, revision)
+    const revision = 'c'.repeat(64)
+    await changeOwner('#card-a', revision)
+    assert.equal(await h.app.evaluate(() => window.localhostInspectorSharedRevalidation()), null)
+    await changeOwner('#card-b', revision)
+    await h.page.waitForFunction(() => Boolean(window.localhostInspectorSharedRevalidation()))
+    const revalidation = await h.app.evaluate(() => window.localhostInspectorSharedRevalidation())
+    assert.equal(revalidation.baseline, '8px')
+    assert.deepEqual(revalidation.pendingIds, [first.id, saved.id])
+    assert.equal(revalidation.memberCount, 2)
+    assert.equal(await radius('#card-b'), '8px')
+    const rebound = await h.app.evaluate(facts => {
+      // The browser harness uses a fixture journal. Simulate the already
+      // published W1 response, then use Inspector's real refresh path.
+      for (const [index, id] of facts.pendingIds.entries()) {
+        const record = window.__journal.find(edit => edit.id === id)
+        record.authoredOwner = facts.authoredOwner
+        if (!index) record.before = facts.baseline
+      }
+      return ++window.__revision
+    }, revalidation)
+    assert.equal(await h.app.evaluate(revision => window.localhostInspectorRefresh(revision), rebound), rebound)
+    assert.equal(await radius('#card-b'), '14px')
+    assert.deepEqual((await h.journal()).map(edit => edit.id), [first.id, independent.id, saved.id])
+    await h.showEdits()
+    await h.host.getByRole('button', { name: /10px → 14px/ }).click()
+    await h.host.locator('#pending-list [data-selected]').waitFor()
+    assert.equal(await h.app.evaluate(() => window.localhostInspectorSelection().node.id), 'card-a')
+
     await h.previewAction('Undo last preview')
     await h.settled()
     assert.equal(await radius('#card-b'), '10px')

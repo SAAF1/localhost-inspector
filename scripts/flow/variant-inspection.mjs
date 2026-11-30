@@ -177,7 +177,7 @@ export function connectVariantSelection(receiver, origin, generation, send) {
       active = true
       const point = event.data.point
       if (Number.isFinite(point?.x) && Number.isFinite(point?.y)) selectPoint(point, event.data.waitForContent === true)
-    } else if (event.data === 'stop-inspecting-variant' && active) {
+    } else if (event.data?.type === 'stop-inspecting-variant' && active) {
       cancelReplay?.()
       active = false
       clearPointer()

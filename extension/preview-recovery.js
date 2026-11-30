@@ -4,6 +4,7 @@
   // A repeated marker names one authored template part. Occurrence keys still identify individual records.
   const templateAttribute = 'data-inspector-template'
   const contextAttribute = name => /^data-(?!inspector-|localhost-inspector-|state$|slot$|theme$|active$|disabled$|open$|selected$|highlighted$|hovered$)/.test(name)
+  const ownerMarkers = new Set(['data-oid', 'data-li-revision', 'data-li-onlook-source'])
   const templateOf = node => {
     const value = node?.getAttribute(templateAttribute)
     return /^[a-z0-9][a-z0-9._:/-]{0,119}$/i.test(value ?? '') ? value : undefined
@@ -111,8 +112,9 @@
   function dataContext(node, legacySelectedDepth = -1) {
     const evidence = []
     for (let depth = 0; node && depth < 6; depth++, node = node.parentElement) {
+      const marked = node.hasAttribute('data-li-onlook-source')
       const attrs = Array.from(node.attributes)
-        .filter(attr => contextAttribute(attr.name))
+        .filter(attr => contextAttribute(attr.name) && (!marked || !ownerMarkers.has(attr.name)))
         .map(attr => [attr.name, attr.value])
       if (depth === legacySelectedDepth) attrs.push(['data-localhost-inspector-selected', ''])
       attrs.sort(([left], [right]) => left.localeCompare(right))
@@ -197,7 +199,7 @@
       node.style.getPropertyPriority(property) === ''
   }
 
-  async function verifySavedNode(edit, node, identity, isCurrent) {
+  async function verifySavedNode(edit, node, identity, isCurrent, verifiedOwner) {
     const { key, anchor, textFingerprint, regionFingerprint, classFingerprint, contextFingerprint } = edit.target
     if (anchor && (!textFingerprint || !regionFingerprint || !classFingerprint)) return false
     if (!key && (textFingerprint || regionFingerprint || classFingerprint)) {
@@ -206,7 +208,7 @@
         regionFingerprint && fingerprint(identity.region ?? ''),
         classFingerprint && fingerprint(identity.classes ?? ''),
       ])
-      if (text !== textFingerprint || region !== regionFingerprint || classes !== classFingerprint) return false
+      if (text !== textFingerprint || region !== regionFingerprint || (!verifiedOwner && classes !== classFingerprint)) return false
     }
     if (contextFingerprint && await fingerprint(identity.context ?? '') !== contextFingerprint) {
       // Earlier variant journals included the Inspector's own selection marker
@@ -218,12 +220,12 @@
     return isCurrent() && findTarget(edit.target, node) === node && matchesTarget(node, identity, true)
   }
 
-  async function resolveSavedNode(edit, isCurrent) {
+  async function resolveSavedNode(edit, isCurrent, verifiedOwner = false) {
     const { target } = edit
     if (target.anchor?.kind === 'section') {
       const candidates = candidatesFor(target)
       const matches = await Promise.all(candidates.map(node =>
-        verifySavedNode(edit, node, describe(node), isCurrent)))
+        verifySavedNode(edit, node, describe(node), isCurrent, verifiedOwner)))
       return matches.filter(Boolean).length === 1 ? candidates[matches.indexOf(true)] : null
     }
     let node = findTarget(target)
@@ -233,7 +235,7 @@
       const match = checks.find(([, digest]) => digest === target.textFingerprint)
       if (match) node = findTarget({ ...target, text: match[0] })
     }
-    return node && await verifySavedNode(edit, node, describe(node, false), isCurrent) ? node : null
+    return node && await verifySavedNode(edit, node, describe(node, false), isCurrent, verifiedOwner) ? node : null
   }
 
   ui.describeSourceContext = node => {
@@ -685,6 +687,11 @@
       clearAuthoredProjection: authored.clear,
       get hasAuthoredEdits() { return Array.from(saved.values()).some(edit => edit.authoredOwner) },
       hasAuthoredConflict(owner, property) { return authored.blocked(owner, property, authoredRecords()) },
+      authoredRevalidationEdits({ owner, members }, property) {
+        const samePropertyPreview = topEntries().some(entry =>
+          entry.property === property && members.includes(entry.node))
+        return samePropertyPreview ? [] : authored.revalidationEdits(owner, property, authoredRecords())
+      },
       async commitAuthored(edit, scope, node, isCurrent, persist) {
         const result = await authored.commit(edit, scope, isCurrent, persist)
         if (result) {
@@ -741,7 +748,9 @@
           if (members.includes(previous)) return previous
           let node
           if (edit.target.key || edit.target.id || edit.target.anchor) {
-            node = await resolveSavedNode(edit, isCurrent)
+            // A rebound authored owner proves its current exact class. Keep
+            // the independent saved occurrence guards across that change.
+            node = await resolveSavedNode(edit, isCurrent, true)
           } else if (edit.target.textFingerprint) {
             const hashes = await Promise.all(members.map(member => fingerprint(labelOf(member))))
             if (hashes.filter(hash => hash === edit.target.textFingerprint).length === 1) {

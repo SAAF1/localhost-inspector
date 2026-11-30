@@ -145,7 +145,9 @@ async function testCompletion(page, worker) {
 
   const source = join(fixture, 'identity.css')
   await writeFile(source, (await readFile(source, 'utf8')).replace('gap: 8px', 'gap: 12px'))
-  await exec(process.execPath, [join(here, 'visual-handoff-preview-check.mjs'), port, '8px', '12px'])
+  const requestPath = join(output, 'verification-request.json')
+  await writeFile(requestPath, JSON.stringify({ operationIds: [verified.id] }))
+  const proof = await runHelper('verify-source', port, requestPath, join(here, 'visual-handoff-observer.mjs'))
 
   const verifiedImage = verified.visualEvidence.imagePath
   const pendingImage = pending.visualEvidence.imagePath
@@ -154,7 +156,7 @@ async function testCompletion(page, worker) {
   const reportPath = join(output, 'completion.json')
   const summary = 'Verified identity.css gap in both Identity rules with Inspector off. Device rules still use 8px.'
   const complete = async (revision, ids) => {
-    const report = { projectId: batch.project.id, revision, verified: ids.map(id => ({ id, summary })) }
+    const report = { projectId: batch.project.id, revision, proof, verified: ids.map(id => ({ id, summary })) }
     await writeFile(reportPath, JSON.stringify(report))
     return runHelper('complete', port, reportPath)
   }

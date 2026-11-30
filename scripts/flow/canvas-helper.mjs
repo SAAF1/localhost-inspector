@@ -77,6 +77,9 @@ function pairedJournal(state, binding) {
     recordSourceWrite(message) {
       return call({ ...message, type: 'recordSourceWrite' })
     },
+    revalidateSource(message) {
+      return call({ ...message, type: 'revalidateSource' })
+    },
     async completeSource({ receipt, verified }) {
       const key = await keyForHelper()
       return call({ type: 'complete', expectedRevision: receipt?.basis?.journal?.revision,

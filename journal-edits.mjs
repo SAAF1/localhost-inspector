@@ -1,3 +1,5 @@
+import { authoredOwnerKey } from './journal-lineage.mjs'
+
 function operations(edits) {
   const groups = new Map()
   for (const edit of edits) {
@@ -39,6 +41,9 @@ export function setPreviewVisibility(edits, id, hidden) {
 }
 
 function sameOccurrence(a, b) {
+  if (a.authoredOwner || b.authoredOwner) return Boolean(a.authoredOwner && b.authoredOwner &&
+    authoredOwnerKey(a.authoredOwner) === authoredOwnerKey(b.authoredOwner) && a.route === b.route &&
+    a.frameState === b.frameState && a.intent === b.intent)
   const left = a.target
   const right = b.target
   if (a.template && b.template) {
@@ -81,7 +86,8 @@ export function removePendingEdit(edits, id) {
     }
     const possible = later.filter(entry => sameOccurrence(edit, entry) && entry.property === edit.property)
     const guarded = next => edit.target.id || (edit.target.anchor && next.target.anchor)
-    const sameVerifiedTarget = next => edit.template || next.template
+    const sameVerifiedTarget = next => edit.authoredOwner || next.authoredOwner ? sameOccurrence(edit, next)
+      : edit.template || next.template
       ? Boolean(edit.template && edit.template === next.template && edit.templateSourceFingerprint === next.templateSourceFingerprint)
       : edit.frameState === next.frameState && Boolean(edit.target.key ||
       (guarded(next) && edit.target.regionFingerprint &&
