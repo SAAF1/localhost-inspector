@@ -99,7 +99,27 @@ try {
   assert.notEqual(baseline[0].markers[0][0], baseline[1].markers[0][0])
   const pending = () => candidateHandoff(version.directory).operations
   const select = async (node, selected = false) => {
-    await node.click({ modifiers: ['Meta'], position: { x: 12, y: 6 } })
+    await node.scrollIntoViewIfNeeded()
+    const box = await node.boundingBox()
+    assert.ok(box, 'The selection target is visible')
+    const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+    const hit = await page.evaluate(({ x, y }) => {
+      const app = document.querySelector('#app-preview')
+      if (document.elementFromPoint(x, y) !== app) return null
+      const bounds = app.getBoundingClientRect()
+      const hit = app.contentDocument?.elementFromPoint(
+        (x - bounds.x) * app.clientWidth / bounds.width, (y - bounds.y) * app.clientHeight / bounds.height,
+      )
+      return hit?.closest('[data-note]')?.getAttribute('data-note')
+    }, point)
+    assert.equal(hit, await node.getAttribute('data-note'), 'The click reaches the app under the Canvas chrome')
+    record('App hit target checked', { hit, point })
+    await page.keyboard.down('Meta')
+    try {
+      await page.mouse.click(point.x, point.y)
+    } finally {
+      await page.keyboard.up('Meta')
+    }
     await panel('#design-tab')
     if (selected) {
       await panel('#authored-edit-scope', '', 'keyboard')
