@@ -11,10 +11,14 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 9
     env:
-      HUSKY: 0
-      SUBJECT_QA_SOURCE: ${{ runner.temp }}/qa-ordinary-subject
-      SUBJECT_QA_EVIDENCE: ${{ runner.temp }}/qa-ordinary-evidence
+      HUSKY: "0"
     steps:
+      - name: Prepare owned paths
+        run: |
+          {
+            printf 'SUBJECT_QA_SOURCE=%s/qa-ordinary-subject\n' "$RUNNER_TEMP"
+            printf 'SUBJECT_QA_EVIDENCE=%s/qa-ordinary-evidence\n' "$RUNNER_TEMP"
+          } >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -63,6 +67,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: qa-ordinary-browser
-          path: ${{ env.SUBJECT_QA_EVIDENCE }}
+          path: ${{ runner.temp }}/qa-ordinary-evidence
           if-no-files-found: error
           retention-days: 7
