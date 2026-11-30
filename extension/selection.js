@@ -2,6 +2,7 @@
   const ui = window.LocalhostInspector
   ui.createSelection = ({ host, panel, get, onSelect, onHover, openPanel, inspect, relatedPadding }) => {
     let selected
+    let selectedByGesture = false
     let selectedGroup = []
     let textPreview = []
     let hovered
@@ -58,12 +59,13 @@
       syncOutline()
       syncHoverOutline()
     }
-    function select(node, group = []) {
+    function select(node, group = [], byGesture = false) {
       selectedGroup = group
       textPreview = []
       showRelated = false
       menuTarget = null
       selected = node
+      selectedByGesture = Boolean(node && byGesture)
       selectionObserver?.disconnect()
       if (node || group.length) {
         selectionObserver = new ResizeObserver(syncOutline)
@@ -140,7 +142,7 @@
       if (!node) return
       inspect()
       if (panel.hidden) openPanel()
-      select(node)
+      select(node, [], true)
       panel.focus({ preventScroll: true })
     }, true)
     function parent() {
@@ -161,6 +163,7 @@
     }
     return {
       get current() { return selected },
+      get selectedByGesture() { return selectedByGesture },
       get group() { return selectedGroup },
       previewText(nodes) {
         textPreview = nodes

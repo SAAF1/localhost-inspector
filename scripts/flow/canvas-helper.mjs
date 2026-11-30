@@ -8,7 +8,7 @@ import { sessionFile } from '../proposal-journal.mjs'
 
 const allowed = new Set(('load check colorCatalog spacingCatalog textStyleCatalog fontFamilyCatalog variablesCatalog ' +
   'save saveTextStyleDefinition saveButtonSize saveComponentProperty saveSharedPadding savePairedPadding saveSelectionPaint ' +
-  'saveTextStyle setPreviewVisibility removeEdit undo reset resetAll').split(' '))
+  'saveTextStyle setPreviewVisibility rebindOccurrence removeEdit undo reset resetAll').split(' '))
 
 const optional = path => readFile(path, 'utf8').then(JSON.parse).catch(error => {
   if (error.code !== 'ENOENT') throw error

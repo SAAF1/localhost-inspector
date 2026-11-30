@@ -64,6 +64,7 @@
       align-items: center; padding-inline-end: var(--li-gap);
     }
     .li-pending-row + .li-pending-row { margin-block-start: var(--li-space-small); }
+    .li-pending-row[data-can-reconnect] { grid-template-columns: minmax(0, 1fr) repeat(3, var(--li-action-size)); }
     .li-pending-row:is(:hover, :focus-within) { background: var(--li-field); }
     .li-pending-open:disabled { color: var(--li-text); }
     .li-pending-row[data-selected] { background: var(--li-control-selected-surface); }
@@ -72,6 +73,7 @@
       .li-pending-row:not(:hover, :focus-within) > .li-icon-button:not([aria-pressed="false"]) {
         opacity: 0; pointer-events: none;
       }
+      .li-pending-row > .li-pending-reconnect.li-icon-button { opacity: 1; pointer-events: auto; }
     }
     .li-pending-open {
       display: grid; text-align: left; padding: var(--li-space-small) 0 var(--li-space-small) var(--li-inset);

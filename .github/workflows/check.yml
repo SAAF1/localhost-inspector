@@ -1,9 +1,9 @@
-name: W2 public route and readiness
+name: W2 public occurrence recovery
 on: [push]
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 6
     steps:
       - uses: actions/checkout@v4
         with:
@@ -17,42 +17,18 @@ jobs:
       - name: Verify the exact product tree
         run: |
           git restore --source=HEAD^2 --staged .github/workflows/check.yml
-          git rm --cached .github/w2-public-vite.mjs
-          test "$(git write-tree)" = 907b980558301cc47edc07783a082b8940064def
+          test "$(git write-tree)" = 7ab5dca6970d9e2084c330c5a11999750a74f180
           git reset --quiet HEAD
-      - name: Run the public browser baseline and repaired paths
+      - name: Recheck supported reconnect and unchanged ordinary replay
         shell: bash
         run: |
           set -euo pipefail
-          out="$RUNNER_TEMP/w2-public-evidence"
-          before="$RUNNER_TEMP/w2-rc5"
-          vite="$RUNNER_TEMP/w2-vite"
-          mkdir -p "$out" "$vite"
-          git worktree add --detach "$before" 4e01474f5e624227165da089fb76406bcf2e28fb
-          ln -s "$GITHUB_WORKSPACE/node_modules" "$before/node_modules"
-          cp tests/browser/pending-edits.test.mjs "$before/tests/browser/pending-edits.test.mjs"
-          npm install --no-audit --no-fund --prefix "$vite" vite@8.0.16
-          export VITE_FIXTURE_NODE_MODULES="$vite/node_modules"
-          set +e
-          (cd "$before"; node --test --test-name-pattern='a pending row stays unselected' tests/browser/pending-edits.test.mjs) > "$out/gated-rc5.log" 2>&1
-          gated_before=$?
-          node .github/w2-public-vite.mjs "$before" > "$out/vite-rc5.log" 2>&1
-          vite_before=$?
-          set -e
-          cat "$out/gated-rc5.log" "$out/vite-rc5.log"
-          test "$gated_before" -eq 1
-          grep -q '1 !== 0' "$out/gated-rc5.log"
-          test "$vite_before" -eq 1
-          grep -q 'This comparison page is outside the flow map.' "$out/vite-rc5.log"
-          node .github/w2-public-vite.mjs "$GITHUB_WORKSPACE" | tee "$out/vite-repair.log"
-          node --test --test-concurrency=1 --test-name-pattern='Open source proposal keeps|a pending row stays unselected' tests/browser/proposal-view.test.mjs tests/browser/pending-edits.test.mjs | tee "$out/focused.log"
-          for trial in $(seq 1 20); do
-            echo "Unchanged late-return test, trial $trial of 20" | tee -a "$out/late-return.log"
-            node --test --test-concurrency=1 --test-name-pattern='normal saved-row return waits for the original app record to mount' tests/browser/pending-edits.test.mjs | tee -a "$out/late-return.log"
-          done
-          git worktree remove --force "$before"
+          mkdir -p "$RUNNER_TEMP/w2-reconnect"
+          node --test tests/journal-rebind.test.mjs | tee "$RUNNER_TEMP/w2-reconnect/journal.log"
+          node --test --test-concurrency=1 tests/browser/occurrence-reconnect.test.mjs tests/browser/preview-recovery.test.mjs tests/browser/template-preview.test.mjs tests/browser/panel-actions.test.mjs | tee "$RUNNER_TEMP/w2-reconnect/browser.log"
+          npm run build | tee "$RUNNER_TEMP/w2-reconnect/build.log"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: w2-public-route-readiness
-          path: ${{ runner.temp }}/w2-public-evidence
+          name: w2-public-occurrence-recovery
+          path: ${{ runner.temp }}/w2-reconnect
