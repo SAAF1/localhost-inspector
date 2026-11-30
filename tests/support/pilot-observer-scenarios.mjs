@@ -238,14 +238,11 @@ export function scenarios(repo, evidence, trial, contract, record) {
         return found?.error && found.text && found.text
       }, 'User-visible save failure did not arrive')
       assert.match(notice, /Could not confirm the change. Reload the page before editing again\./)
-      const fault = await until(() => trial.writerFault(), 'Actual journal temporary-file open with EACCES was not observed')
-      assert.match(fault.syscall, /openat2?\(/)
       timings = await driver.timings()
       assert.ok(timings.events.some(event => event.observed === `${requested}px`), 'No optimistic preview was observed before rollback')
       await correct(expected, 'Save failure did not roll back to the previous app result')
       assert.deepEqual(await trial.journalState(), preFaultState.journal)
-      record('real_writer_failure_rolled_back', { faultTarget: 'atomic temp open', pathReached: true, faultConfirmed: true,
-        preFaultState, observedBoundary: fault, userNotice: notice, falseAcknowledgment: false, timings, restoredApp: await read(),
+      record('write_failure_ui_rollback_observed', { preFaultState, userNotice: notice, falseAcknowledgment: false, timings, restoredApp: await read(),
         unchangedJournal: await trial.journalState() })
       await observe('01-durable-save-error', { screenshot: true })
     } finally { await chmod(trial.state, mode) }
@@ -257,6 +254,11 @@ export function scenarios(repo, evidence, trial, contract, record) {
     assert.equal((await driver.panel('#status'))?.error, false)
     assert.deepEqual(retried.saved.edits.slice(0, -1), preFaultState.journal.edits)
     await observe('03-successful-retry', { screenshot: true })
+    await trial.stopRuntime('completed fault probe and retry; flush native helper trace')
+    const fault = await trial.writerFault()
+    assert.ok(fault, 'Native helper trace lacks the actual EACCES journal temp-file open')
+    record('real_writer_boundary_verified', { faultTarget: trial.journal, pathReached: true, faultConfirmed: true,
+      observedBoundary: fault, result: 'EACCES' })
     record('real_writer_recovery', { restoredMode: mode, normalRecovery: 'reload then repeat the same UI edit', preservedIndependentId: independent.operation.id,
       priorOperationId: prior.operation.id, retryOperationId: retried.operation.id, durableRevision: retried.saved.revision })
   }

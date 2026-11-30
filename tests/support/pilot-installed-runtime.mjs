@@ -7,7 +7,7 @@ import { createConnection, createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
-import { promisify } from 'node:util'
+import { getSystemErrorName, promisify } from 'node:util'
 
 export const horizonMs = 10_000
 export const run = promisify(execFile)
@@ -54,35 +54,25 @@ async function listening(port) {
   })
 }
 
-async function listenerIdentity(port, entry, cwd) {
-  const { child, traced } = entry
+export async function listenerIdentity(port, child, cwd) {
   const lsof = process.platform === 'linux' ? '/usr/bin/lsof' : '/usr/sbin/lsof'
   const { stdout } = await run(lsof, ['-nP', `-iTCP:${port}`, '-sTCP:LISTEN', '-t'])
-  const pids = [...new Set(stdout.trim().split(/\s+/))]
-  assert.equal(pids.length, 1)
-  const [pid] = pids.map(Number)
-  assert.ok(Number.isSafeInteger(pid) && pid > 1)
-  const observed = await run(lsof, ['-a', '-p', String(pid), '-d', 'cwd', '-Fn'])
+  assert.deepEqual([...new Set(stdout.trim().split(/\s+/))], [String(child.pid)])
+  const observed = await run(lsof, ['-a', '-p', String(child.pid), '-d', 'cwd', '-Fn'])
   const actualCwd = await realpath(observed.stdout.split('\n').find(line => line.startsWith('n')).slice(1))
   assert.equal(actualCwd, await realpath(cwd))
-  const ps = await run('ps', ['-o', 'pgid=,ppid=', '-p', String(pid)])
-  const [processGroup, parentPid] = ps.stdout.trim().split(/\s+/).map(Number)
-  if (traced) {
-    assert.equal(parentPid, child.pid)
-    assert.equal(processGroup, child.pid)
-  } else assert.equal(pid, child.pid)
-  return { actualCwd, pid, processGroup, port, executable: process.execPath, tracerPid: traced ? child.pid : null }
+  const ps = await run('ps', ['-o', 'pgid=', '-p', String(child.pid)])
+  return { actualCwd, pid: child.pid, processGroup: Number(ps.stdout.trim()), port, executable: process.execPath }
 }
 
 async function stop(entry) {
   const { child } = entry
   if (!child.pid || child.exitCode !== null || child.signalCode !== null) return
   const exit = once(child, 'exit')
-  const signal = name => entry.traced ? process.kill(-child.pid, name) : child.kill(name)
-  signal('SIGTERM')
+  child.kill('SIGTERM')
   if (await Promise.race([exit.then(() => true), delay(2500, false, { ref: false })])) return
   entry.escalated = true
-  signal('SIGKILL')
+  child.kill('SIGKILL')
   await exit
 }
 
@@ -91,7 +81,7 @@ export async function prepareTrial(repo, source, record, { traceWrites = false }
   const app = join(root, 'ordinary')
   const state = join(root, 'helper')
   const profile = join(root, 'profile')
-  const tracePrefix = 'helper-file-open'
+  const traceFile = join(root, 'helper-filesystem-trace.json')
   const ports = []
   const helperScript = join(repo, 'local-helper.mjs')
   let context
@@ -110,16 +100,18 @@ export async function prepareTrial(repo, source, record, { traceWrites = false }
 
   function start(label, args, cwd, port) {
     const traced = label === 'helper' && traceWrites
-    const executable = traced ? '/usr/bin/strace' : process.execPath
-    const actualArgs = traced ? ['-ff', '-s', '512', '-e', 'trace=openat,openat2', '-o', join(root, tracePrefix), process.execPath, ...args] : args
-    const child = spawn(executable, actualArgs, { cwd, env, detached: traced, stdio: ['ignore', 'pipe', 'pipe'] })
-    const entry = { label, child, traced, output: '', error: null, port }
+    // Node flushes the trace on normal exit. The handler runs only after the probe and its retry.
+    const flushAtStop = `data:text/javascript,${encodeURIComponent("process.once('SIGTERM', () => process.exit(0))")}`
+    const actualArgs = traced ? [`--import=${flushAtStop}`, '--trace-event-categories=node.fs.async',
+      `--trace-event-file-pattern=${traceFile}`, ...args] : args
+    const child = spawn(process.execPath, actualArgs, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] })
+    const entry = { label, child, output: '', error: null, port }
     child.on('error', error => { entry.error = error.message })
     for (const stream of [child.stdout, child.stderr]) {
       stream.on('data', chunk => { entry.output = (entry.output + chunk).slice(-1500) })
     }
-    record('process_started', { label, pid: child.pid, cwd, port, command: [executable, ...actualArgs],
-      node: process.version, stop: traced ? `kill -TERM -- -${child.pid}` : `kill -TERM ${child.pid}` })
+    record('process_started', { label, pid: child.pid, cwd, port, command: [process.execPath, ...actualArgs],
+      node: process.version, stop: `kill -TERM ${child.pid}` })
     return entry
   }
 
@@ -166,14 +158,14 @@ export async function prepareTrial(repo, source, record, { traceWrites = false }
     const ordinary = start('ordinary', ['server.mjs', String(appPort)], app, appPort)
     current.push(ordinary)
     await until(() => fetch(origin).then(response => response.ok, () => false), 'Ordinary app did not listen')
-    const observedApp = await listenerIdentity(appPort, ordinary, app)
+    const observedApp = await listenerIdentity(appPort, ordinary.child, app)
     const binding = restart ? (await cli('status')) : await cli('bind', String(appPort), app)
     assert.equal(binding.origin, origin)
     assert.equal(binding.source, await realpath(app))
     const helper = start('helper', [helperScript, state, 'serve'], repo, helperPort)
     current.push(helper)
     await until(() => helper.output.includes('helper listening'), 'Original helper did not start')
-    const observedHelper = await listenerIdentity(helperPort, helper, repo)
+    const observedHelper = await listenerIdentity(helperPort, helper.child, repo)
     const status = await cli('status')
     assert.equal(status.connection, 'verified')
     const stateResolved = await realpath(state)
@@ -197,13 +189,15 @@ export async function prepareTrial(repo, source, record, { traceWrites = false }
   }
 
   async function writerFault() {
-    assert.ok(traceWrites && journal, 'The independent writer trace is enabled for the fault trial')
-    const traces = (await readdir(root)).filter(name => name.startsWith(`${tracePrefix}.`))
-    for (const file of traces) {
-      const lines = (await readFile(join(root, file), 'utf8')).split('\n')
-      const syscall = lines.find(line => line.includes(`${journal}.`) && line.includes('.tmp"') &&
-        line.includes('O_EXCL') && line.includes(' = -1 EACCES'))
-      if (syscall) return { threadId: Number(file.split('.').at(-1)), syscall }
+    assert.ok(traceWrites && !current, 'Stop the fault trial runtime to flush its native trace')
+    const { traceEvents } = JSON.parse(await readFile(traceFile, 'utf8'))
+    for (const [index, begin] of traceEvents.entries()) {
+      if (begin.name !== 'open' || begin.ph !== 'b' || !begin.args?.path?.startsWith(`${journal}.`) ||
+          !begin.args.path.endsWith('.tmp')) continue
+      const end = traceEvents.slice(index + 1).find(event => event.name === 'open' && event.ph === 'e' &&
+        event.id === begin.id && event.pid === begin.pid)
+      const result = end?.args?.result
+      if (Number.isInteger(result) && result < 0 && getSystemErrorName(result) === 'EACCES') return { begin, end }
     }
     return null
   }
