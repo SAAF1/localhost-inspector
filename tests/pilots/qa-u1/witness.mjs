@@ -204,7 +204,50 @@ export async function runWitness({page, frame, worker, context, design, studioUr
   event('protect',{protectedPeer, thumbnailsUnchanged:edits.at(-1).thumbnailsUnchanged,sourceUnchanged:sourceSha===digest(await readFile(join(design.app,'src/pages/Templates.jsx')))})
   if (process.env.QA_SOURCE_GATE_DIR) {
     const {verifySourceOutput}=await import('./source-output.mjs')
-    await verifySourceOutput({design,evidence,record,helper,handoff:edits.at(-1).journal,baseline,customBaseline:customSeed,services,ports})
+    const accepted=await verifySourceOutput({design,evidence,record,helper,handoff:edits.at(-1).journal,baseline,customBaseline:customSeed,services,ports})
+    if(process.env.QA_POST_ACCEPT_REPLAY==='1'){
+      const observeAnyCard=()=>frame.locator('.grid > div:visible').evaluateAll(nodes=>nodes.flatMap(n=>{
+        const label=n.querySelector('.text-lg.font-bold')?.textContent
+        if(!label)return []
+        const style=getComputedStyle(n)
+        return [{label,radius:[style.borderTopLeftRadius,style.borderTopRightRadius,style.borderBottomRightRadius,style.borderBottomLeftRadius],
+          inline:n.style.borderRadius,viewport:[innerWidth,innerHeight,devicePixelRatio,visualViewport.scale]}]
+      }))
+      await page.reload({waitUntil:'domcontentloaded'})
+      await enterCatalog()
+      const first=await observeAnyCard()
+      let attachment='restored by reload'
+      try {
+        await page.waitForFunction(()=>document.querySelector('#app-preview')?.dataset.inspectorDocument,null,{timeout:6500})
+      } catch {
+        attachment='user browser action after reload'
+        const cdp=await context.browser().newBrowserCDPSession()
+        try {
+          const {targetInfos}=await cdp.send('Target.getTargets',{filter:[{type:'tab'}]})
+          const tab=targetInfos.find(tab=>tab.url===page.url())
+          assert.ok(tab)
+          await cdp.send('Extensions.triggerAction',{id:new URL(worker.url()).host,targetId:tab.targetId})
+        } finally{await cdp.detach()}
+        await page.waitForFunction(()=>document.querySelector('#app-preview')?.dataset.inspectorDocument)
+      }
+      await matchViewport('post-accept reload')
+      const observations=[]
+      const seen=Date.now()
+      do {
+        observations.push({ms:Date.now()-seen,cards:await observeAnyCard()})
+        await page.waitForTimeout(400)
+      }while(Date.now()-seen<10000)
+      await panel('#entry').catch(()=>{})
+      await panel('#edits-tab')
+      await matchViewport('post-accept pending row visible')
+      const final=await observeAnyCard()
+      const pending=await snapshot()
+      const payload={attachment,first,observations,final,panel:await observePanel(),pending,
+        acceptedId:accepted.completion.completed[0].id,priorIdsBeforeReload:accepted.remaining.operations.map(op=>op.id)}
+      event('post-accept-reload',payload)
+      await save('D01-post-accept-reload',payload)
+      await photograph(page,'D01-post-accept-reload')
+    }
   }
   if (!edits.every(result=>result.shared)) {
     event('qualified-continuity-blocked',{reason:'The selected card changed without the required shared catalog effect.',revision:edits.at(-1).journal.revision,

@@ -123,7 +123,7 @@ try {
   assert.equal(await git(source, 'rev-parse', 'HEAD^{tree}'), drawdb.tree)
   assert.equal(await git(source, 'status', '--porcelain', '--untracked-files=all'), '')
   assert.equal(await git(repo, 'rev-parse', b1 + '^{tree}'), b1Tree)
-  assert.equal(await git(repo, 'diff', b1, '--', '.', ':(exclude)tests/pilots/control-prep', ':(exclude)tests/pilots/qa-u1', ':(exclude).github/workflows/qa-u1.yml', ':(exclude).github/workflows/qa-u1-r01.yml', ':(exclude).github/workflows/qa-u1-source.yml', ':(exclude).github/workflows/check.yml', ':(exclude).github/workflows/control-prepare.yml'), '')
+  assert.equal(await git(repo, 'diff', b1, '--', '.', ':(exclude)tests/pilots/control-prep', ':(exclude)tests/pilots/qa-u1', ':(exclude)tests/pilots/qa-u1-extra', ':(exclude).github/workflows/qa-u1.yml', ':(exclude).github/workflows/qa-u1-r01.yml', ':(exclude).github/workflows/qa-u1-source.yml', ':(exclude).github/workflows/qa-u1-extra.yml', ':(exclude).github/workflows/check.yml', ':(exclude).github/workflows/control-prepare.yml'), '')
   const built = await inventory(join(source, 'dist'))
   const extension = await inventory(join(repo, 'dist/extension'))
   const browser = chromium.executablePath()

@@ -111,6 +111,7 @@ export async function verifySourceOutput({design,evidence,record,helper,handoff,
   record('B1/U1/D01/source-handoff-admitted',{project:handoff.project,revision:handoff.revision,operationIds:handoff.operations.map(op=>op.id),finalId:final.id})
   await writeFile(join(gate,'ready'),new Date().toISOString()+'\n')
   const patch=await awaitPatch(gate,evidence)
+  if(process.env.QA_EXPECT_RESPONSE_COMMIT) assert.equal(patch.commit,process.env.QA_EXPECT_RESPONSE_COMMIT)
   record('B1/U1/D01/source-response-received',patch)
   const app=design.app
   const args={cwd:app}
@@ -154,4 +155,5 @@ export async function verifySourceOutput({design,evidence,record,helper,handoff,
   assert.deepEqual(remaining.operations.map(op=>op.id),handoff.operations.filter(op=>op.id!==final.id).map(op=>op.id))
   record('B1/U1/D01/source-accepted',{completion,remaining:remaining.operations.map(op=>op.id),basis:basisAfter.digest,patch})
   await writeFile(join(evidence,'source-completion.json'),JSON.stringify({completion,remaining,basis:basisAfter},null,2)+'\n')
+  return {completion,remaining,basis:basisAfter}
 }
