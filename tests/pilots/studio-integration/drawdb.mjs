@@ -41,8 +41,8 @@ export async function nativeFork(top, target, { saveAsTemplate = false } = {}) {
   } finally { await editor.close() }
 }
 
-export async function databaseIdentity(target) {
-  return templateTitle(target).evaluate(async () => {
+export async function databaseIdentity(target, nativeRecord) {
+  return templateTitle(target).evaluate(async (_, nativeRecord) => {
     const database = await new Promise((resolve, reject) => {
       const request = indexedDB.open('drawDB')
       request.onerror = () => reject(request.error)
@@ -55,9 +55,28 @@ export async function databaseIdentity(target) {
         const diagrams = transaction.objectStore('diagrams').getAll()
         transaction.onerror = () => reject(transaction.error)
         transaction.oncomplete = () => resolve({ templates: templates.result.map(({ id, templateId, custom, title }) => ({ id, templateId, custom, title })),
-          diagrams: diagrams.result.map(({ id, diagramId, title }) => ({ id, diagramId, title })) })
+          diagrams: diagrams.result.map(({ id, diagramId, title }) => ({ id, diagramId, title })), ...(nativeRecord && {
+            savedTemplate: templates.result.find(row => row.templateId === nativeRecord.template),
+            savedDiagram: diagrams.result.find(row => row.diagramId === nativeRecord.diagram),
+          }) })
       })
     } finally { database.close() }
+  }, nativeRecord)
+}
+
+export async function tabPreview(target) {
+  return defaultTemplates(target).evaluate(async node => {
+    const window = node.ownerDocument.defaultView
+    const inspector = window.LocalhostInspector
+    const style = window.getComputedStyle(node)
+    const description = inspector?.describePreviewTarget?.(node, false)
+    const fingerprints = description && await inspector.previewTargetForJournal(description)
+    return {
+      id: node.id, role: node.getAttribute('role'), owner: node.getAttribute('data-li-onlook-source'),
+      computed: style.paddingLeft, inline: node.style.getPropertyValue('padding-left'),
+      inlinePriority: node.style.getPropertyPriority('padding-left'), declaration: node.getAttribute('style'),
+      href: window.location.href, generation: window.localhostInspectorGeneration?.(), fingerprints,
+    }
   })
 }
 

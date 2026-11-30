@@ -6,9 +6,10 @@ import { chromium } from 'playwright'
 import { attach, browserIdentity, launch, pair } from '../studio-foundation/browser.mjs'
 import { closeService, exec, listeners, profileProcesses, sha, startService, until } from '../studio-foundation/host.mjs'
 import { closedPanel } from './closed-panel.mjs'
-import { customTemplates, databaseIdentity, defaultTemplates, expectCards, nativeFork, selectCard, templateTitle } from './drawdb.mjs'
+import { customTemplates, databaseIdentity, defaultTemplates, expectCards, nativeFork, selectCard, tabPreview, templateTitle } from './drawdb.mjs'
 import { afterBothSeeds, revalidateIncoming, undoRevalidated, updateFile } from './maintenance.mjs'
 import { settlePublicShared } from './review-source.mjs'
+import { observeSavedRoute } from './route-observation.mjs'
 
 const [engineArg, appArg, evidenceArg] = process.argv.slice(2)
 assert.ok(engineArg && appArg && evidenceArg, 'Usage: public-shared.mjs W6_CHECKOUT DRAWDB_CHECKOUT EVIDENCE_DIRECTORY')
@@ -40,6 +41,7 @@ await mkdir(process.env.TMPDIR)
 await mkdir(evidence, { recursive: true })
 
 const timeline = [], active = [], reviewPorts = new Set(), errors = []
+const unachieved = []
 let context, page, frame, panel, journalFile, initialGeneration
 let stage = 'identity and paired durable startup'
 function record(step, facts = {}) {
@@ -136,6 +138,17 @@ async function saveIndependent() {
   return operation
 }
 
+async function observePendingQ(name) {
+  const initial = await tabPreview(frame)
+  let settled = initial
+  const usable = await until(async () => {
+    settled = await tabPreview(frame)
+    return settled.computed === '29px'
+  }, 'Q did not settle visibly', 4500).then(() => true, () => false)
+  record('observable independent pending Q', { name, usable, initial, settled })
+  if (!usable) unachieved.push('Q unavailable ' + name)
+}
+
 async function observe() {
   assert.equal(await git(engine, 'rev-parse', 'HEAD'), expected)
   assert.equal(await git(engine, 'status', '--porcelain=v1'), '')
@@ -150,8 +163,8 @@ async function observe() {
     topology: 'helper-backed embedded durable canvas' })
   await mkdir(capture)
   await writeFile(join(capture, 'map.json'), JSON.stringify({ origin, viewport: { width: 1180, height: 860 }, connections: [],
-    frames: [{ id: 'frame-1', route, label: 'Templates', heading: 'Database schema templates', steps: [], checkpoint: [] },
-      { id: 'frame-2', route: '/', label: 'DrawDB Home', heading: 'drawDB', steps: [], checkpoint: [] }] }))
+    frames: [{ id: 'frame-1', route, label: 'Templates', heading: 'Templates | drawDB', steps: [], checkpoint: [] },
+      { id: 'frame-2', route: '/', label: 'DrawDB Home', heading: 'Draw, Copy, and Paste', steps: [], checkpoint: [] }] }))
   record('seed ordinary source listener', await program('seed', [host, '--source', app, String(appPort), capture], app, appPort))
   const binding = JSON.parse((await cli('bind', String(appPort), app)).stdout)
   journalFile = join(state, binding.id + '-changes.json')
@@ -172,6 +185,8 @@ async function observe() {
   assert.notEqual(protectedCard.owner, original[0].owner)
   const recordId = (await databaseIdentity(frame)).templates.find(item => item.custom === 1 && item.title === protectedCard.title)
   assert.ok(recordId?.id && recordId.templateId, 'Protected custom card did not match its native saved record')
+  const forkState = await databaseIdentity(frame, { template: recordId.templateId, diagram: native.final.split('/').at(-1) })
+  await json('native-fork-work', { recordId, native, ...forkState })
   await defaultTemplates(frame).click()
   const originalQ = await qValue(frame)
   let q = trial === 'undo' ? await saveIndependent() : undefined
@@ -202,16 +217,27 @@ async function observe() {
   await screenshot('02-pending-14-and-q')
 
   async function settle(settlementBaseline, dirtyNote) {
+    const verifyNativeRecord = async () => {
+      await customTemplates(frame).click()
+      const [restored] = await expectCards(frame, 1, '6px')
+      assert.equal(restored.title, protectedCard.title)
+      assert.deepEqual((await databaseIdentity(frame)).templates.find(item => item.id === recordId.id), recordId)
+      await defaultTemplates(frame).click()
+      record('same protected native record after settled-source reopen', { recordId, restored })
+    }
     await settlePublicShared({ app, ownerFile, settlementBaseline, dirtyNote, originalQ, ids, q: q.id, pending,
       page, frame, context, reviewDialog, handoff, journal, sameOperations, qValue, git, json, screenshot, evidence,
-      record, reviewPorts, fault: trial === 'fault', markStage: next => { stage = next } })
+      record, reviewPorts, fault: trial === 'fault', observePendingQ, verifyNativeRecord, studio, settledRoute,
+      reopenFailed: () => { unachieved.push('post-confirm Studio reopen required manual entry') }, markStage: next => { stage = next } })
   }
   if (trial === 'fault') {
     await settle(initialSource)
+    assert.deepEqual(unachieved, [])
     return
   }
 
   stage = 'navigate away and return through saved edit'
+  const stopRouteObservation = await observeSavedRoute(page)
   await frame.getByRole('link').filter({ has: frame.getByAltText('logo') }).click()
   const homeLink = frame.getByRole('link', { name: 'Templates', exact: true }).first()
   await homeLink.waitFor()
@@ -220,6 +246,7 @@ async function observe() {
   await panel.click('#edits-tab')
   await panel.click('button.li-pending-open[data-edit-id="' + ids[1] + '"]')
   const savedReturn = await until(async () => (await settledRoute()) === route, 'The saved edit did not return to its application route', 8000).then(() => true, () => false)
+  await json('saved-route-observation', await stopRouteObservation())
   if (!savedReturn) {
     const current = await handoff()
     const saved = current.operations.find(operation => operation.id === ids[1])
@@ -229,9 +256,10 @@ async function observe() {
       intended: saved?.changes[0].route, frameState: (await journal()).edits.find(edit => edit.id === ids[1])?.frameState, protectedRecord: recordId, actual })
     await screenshot('saved-entry-failed')
     await homeLink.click()
+    unachieved.push('saved-entry navigation required native app recovery')
   }
   await expectCards(frame, 6, '14px')
-  await until(async () => (await qValue(frame)) === '29px', 'Q was unavailable after saved entry return')
+  await observePendingQ('after saved entry return')
   sameOperations(await handoff(), pending)
   record('original operations usable after returning to Templates', { savedReturn, generation: await frameGeneration(), ids: pending })
 
@@ -254,7 +282,7 @@ async function observe() {
   await services(2)
   await browser(2)
   await expectCards(frame, 6, '14px')
-  await until(async () => (await qValue(frame)) === '29px', 'Q was unavailable after cold restart')
+  await observePendingQ('after cold restart')
   await customTemplates(frame).click()
   assert.deepEqual((await expectCards(frame, 1, '6px'))[0], protectedCard)
   assert.deepEqual((await databaseIdentity(frame)).templates.find(item => item.id === recordId.id), recordId)
@@ -272,21 +300,21 @@ async function observe() {
     stage = 'actual incoming Git updates and explicit normal revalidation'
     const updates = JSON.parse(await readFile(updatesPath, 'utf8'))
     const result = await revalidateIncoming({ updates, app, ownerFile, git, page, frame, panel, handoff,
-      ids, q: q.id, expectPending: sameOperations, reviewDialog, qValue, record, screenshot })
+      ids, q: q.id, expectPending: sameOperations, reviewDialog, observePendingQ, record, screenshot })
     settlementBaseline = result.newSource
     dirtyNote = result.dirtyNote
     if (trial === 'undo') {
       stage = 'independent two-gesture undo companion'
-      await undoRevalidated({ page, frame, panel, handoff, ids, q: q.id, expectPending: sameOperations, qValue, record, screenshot })
+      await undoRevalidated({ page, frame, panel, handoff, ids, q: q.id, expectPending: sameOperations, observePendingQ, record, screenshot })
       await json('journal-after-undo-companion', await journal())
       assert.equal(await readFile(ownerPath, 'utf8'), settlementBaseline)
       assert.equal(await readFile(join(app, updateFile), 'utf8'), dirtyNote)
-      assert.equal(savedReturn, true, 'The saved-entry return required normal app navigation recovery')
+      assert.deepEqual(unachieved, [])
       return
     }
   }
   await settle(settlementBaseline, dirtyNote)
-  assert.equal(savedReturn, true, 'The saved-entry return required normal app navigation recovery')
+  assert.deepEqual(unachieved, [])
 
 }
 

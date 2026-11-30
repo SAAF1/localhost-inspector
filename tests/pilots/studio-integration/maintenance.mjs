@@ -18,7 +18,7 @@ export async function afterBothSeeds({ barrier, trial, closeBrowser, stopService
 }
 
 export async function revalidateIncoming({ updates, app, ownerFile, git, page, frame, panel, handoff,
-  ids, q, expectPending, reviewDialog, qValue, record, screenshot }) {
+  ids, q, expectPending, reviewDialog, observePendingQ, record, screenshot }) {
   const { developer, commits } = updates
   const local = join(app, updateFile)
   const dirtyNote = (await readFile(local, 'utf8')) + '\n<!-- Public fixture independent designer note. -->\n'
@@ -28,7 +28,7 @@ export async function revalidateIncoming({ updates, app, ownerFile, git, page, f
   assert.equal(await git(app, 'rev-parse', 'HEAD'), commits[0])
   await page.reload()
   await expectCards(frame, 6, '14px')
-  await until(async () => (await qValue(frame)) === '29px', 'Q did not survive the disjoint Git update')
+  await observePendingQ('after the disjoint Git update')
   expectPending(await handoff(), [...ids, q])
   assert.equal(await readFile(local, 'utf8'), dirtyNote)
   record('disjoint incoming Git update kept original V1 V2 Q usable', { commit: commits[0], ids: [...ids, q] })
@@ -38,7 +38,7 @@ export async function revalidateIncoming({ updates, app, ownerFile, git, page, f
   const newSource = await readFile(join(app, ownerFile), 'utf8')
   await page.reload()
   const updated = await expectCards(frame, 6, '8px')
-  await until(async () => (await qValue(frame)) === '29px', 'Q did not survive the controlling Git update')
+  await observePendingQ('after the controlling Git update')
   expectPending(await handoff(), [...ids, q])
   record('compatible controlling change reached the ordinary live app before revalidation', { commit: commits[1], updated })
   await selectCard(frame, panel, page)
@@ -48,7 +48,7 @@ export async function revalidateIncoming({ updates, app, ownerFile, git, page, f
   await status.filter({ hasText: 'now uses the updated source baseline' }).waitFor()
   await dialog.getByRole('button', { name: 'Close', exact: true }).click()
   await expectCards(frame, 6, '14px')
-  await until(async () => (await qValue(frame)) === '29px', 'Q did not survive shared revalidation')
+  await observePendingQ('after shared revalidation')
   expectPending(await handoff(), [...ids, q])
   assert.equal(await readFile(local, 'utf8'), dirtyNote)
   await screenshot('04-shared-revalidated')
@@ -56,7 +56,7 @@ export async function revalidateIncoming({ updates, app, ownerFile, git, page, f
   return { newSource, dirtyNote }
 }
 
-export async function undoRevalidated({ page, frame, panel, handoff, ids, q, expectPending, qValue, record, screenshot }) {
+export async function undoRevalidated({ page, frame, panel, handoff, ids, q, expectPending, observePendingQ, record, screenshot }) {
   for (const [index, expected] of [10, 8].entries()) {
     await panel.click('#edits-tab')
     await panel.click('#undo')
@@ -66,7 +66,7 @@ export async function undoRevalidated({ page, frame, panel, handoff, ids, q, exp
       const value = await panel.read('#control-border-radius')
       return value?.value === String(expected) && value
     }, 'The Design field did not refresh to the actual settled ' + expected + 'px result')
-    await until(async () => (await qValue(frame)) === '29px', 'Independent Q changed during Undo')
+    await observePendingQ('after Undo to ' + expected + 'px')
     expectPending(await handoff(), index ? [q] : [ids[0], q])
     await screenshot('0' + (5 + index) + '-undo-' + expected, page)
     record('user Undo returned to settled current baseline', { expected, field: field.value, observed, remaining: index ? [q] : [ids[0], q] })
