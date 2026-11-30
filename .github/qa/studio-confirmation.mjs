@@ -175,25 +175,55 @@ async function panel(selector, use = false) {
 
 const clickPanel = selector => until(() => panel(selector, true), 'Studio control unavailable: ' + selector)
 
-async function nativeClick(label, control, options) {
-  try { await control.click(options) }
-  catch (error) {
-    const rect = await control.boundingBox().catch(() => null)
-    const parentHit = rect && await page.evaluate(({ x, y, width, height }) => {
-      const hit = document.elementFromPoint(x + width / 2, y + height / 2)
-      return hit && { tag: hit.tagName, id: hit.id, role: hit.getAttribute('role'), label: hit.getAttribute('aria-label') }
-    }, rect)
-    const childHit = await control.evaluate(node => {
-      const rect = node.getBoundingClientRect()
-      const hit = node.ownerDocument.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)
-      return { targetTag: node.tagName, pointerEvents: getComputedStyle(node).pointerEvents, hitTag: hit?.tagName,
-        hitWithinTarget: node.contains(hit), hitLabel: hit?.getAttribute('aria-label'), hitTitle: hit?.title }
-    }).catch(() => null)
-    const hints = ['intercepts pointer events', 'not stable', 'not visible', 'not enabled', 'outside viewport', 'was detached', 'subtree']
-    const actionability = hints.filter(hint => error.message.includes(hint))
-    record('native-click-unavailable', { label, rect, parentHit, childHit, actionability })
-    throw error
+async function pointerLocations(control, requireOwner) {
+  const inner = await control.evaluate((node, requireOwner) => {
+    const r = node.getBoundingClientRect()
+    const ratios = [[.5, .5], [.15, .5], [.85, .5], [.5, .82], [.5, .18], [.15, .82], [.85, .82], [.15, .18], [.85, .18]]
+    return ratios.map(([x, y]) => {
+      const point = { x: r.x + r.width * x, y: r.y + r.height * y }
+      const hit = node.ownerDocument.elementFromPoint(point.x, point.y)
+      return { ...point, targetHit: requireOwner ? hit === node : node.contains(hit) }
+    })
+  }, requireOwner)
+  return page.locator('#app-preview').evaluate((iframe, locations) => {
+    const rect = iframe.getBoundingClientRect()
+    const sx = rect.width / iframe.offsetWidth
+    const sy = rect.height / iframe.offsetHeight
+    return locations.map(({ x, y, targetHit }) => {
+      x = rect.left + (x + iframe.clientLeft) * sx
+      y = rect.top + (y + iframe.clientTop) * sy
+      const hit = iframe.ownerDocument.elementFromPoint(x, y)
+      const parentHit = hit && hit !== iframe ? { tag: hit.tagName, id: hit.id, label: hit.getAttribute('aria-label'),
+        title: hit.title, buttonText: hit.tagName === 'BUTTON' ? hit.innerText.trim().slice(0, 48) : undefined } : null
+      return { x, y, targetHit, frameHit: hit === iframe, parentHit }
+    })
+  }, inner)
+}
+
+async function nativeClick(label, control, options = {}) {
+  await control.waitFor()
+  await control.scrollIntoViewIfNeeded()
+  const modifiers = options.modifiers ?? []
+  const locations = await pointerLocations(control, modifiers.length > 0)
+  const usable = locations.find(point => point.targetHit && point.frameHit)
+  if (usable) {
+    if (usable !== locations[0] || modifiers.length) record('native-pointer-location', { label, center: locations[0], used: usable, modifier: modifiers.length > 0 })
+    for (const modifier of modifiers) await page.keyboard.down(modifier)
+    try { await page.mouse.click(usable.x, usable.y) }
+    finally { for (const modifier of modifiers) await page.keyboard.up(modifier) }
+    return
   }
+  record('native-pointer-covered', { label, center: locations[0], candidatePoints: locations.length })
+  assert.equal(modifiers.length, 0, 'Selection has no exposed point on the native button')
+  for (let index = 0; index < 42; index++) {
+    if (await control.evaluate(node => node.ownerDocument.activeElement === node)) {
+      await page.keyboard.press('Enter')
+      record('native-keyboard-recovery', { label, tabs: index })
+      return
+    }
+    await page.keyboard.press('Tab')
+  }
+  throw Error('Native control could not be reached with a pointer or Tab: ' + label)
 }
 
 async function addNote(title, tag) {
