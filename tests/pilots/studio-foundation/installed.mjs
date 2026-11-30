@@ -162,6 +162,7 @@ try {
   await screenshot('02-saved-edit')
 
   stage = 'ordinary Undo and app interaction'
+  await clickPanel(worker, page, attachment.tabId, '#edits-tab')
   await clickPanel(worker, page, attachment.tabId, 'button[aria-label="Undo last preview"]')
   await until(async () => (await style(create)).radius === before.radius, 'Undo did not restore the button radius')
   const undone = await until(async () => {
@@ -174,6 +175,7 @@ try {
   assert.equal(await page.locator('#app-preview').getAttribute('data-inspector-document'), frameId)
   await json('handoff-after-undo', undone)
   await copyFile(status.journal, join(evidence, 'journal-after-undo.json'))
+  await clickPanel(worker, page, attachment.tabId, '#design-tab')
   await screenshot('03-undone')
   await create.click()
   const drawer = frame.getByRole('dialog', { name: /Create Task/i })
