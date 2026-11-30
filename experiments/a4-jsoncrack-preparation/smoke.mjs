@@ -99,7 +99,7 @@ async function editor(page) {
   assert.ok(Math.abs(before.frame.width - 768) < 1, "Puck tablet display must remain at 100% zoom");
   assert.equal(before.css.background, "rgb(20, 20, 20)");
   await iframe.locator('[data-puck-component="LibraryGraph-library-graph"]').click({ position: { x: 30, y: 30 } });
-  const theme = page.getByTitle("Canvas theme", { exact: true });
+  const theme = page.getByTitle("Canvas theme", { exact: true }).filter({ visible: true });
   await theme.selectOption({ label: "Light" });
   const selected = JSON.parse(await theme.inputValue()).value;
   assert.equal(selected, "light");
