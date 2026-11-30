@@ -1,5 +1,4 @@
 import { flowRoute } from './page-state.mjs'
-import { createWorkspaceActivity } from './workspace-activity.mjs'
 import { createVariantPanels } from './variant-panels.mjs'
 import { createWorkspaceLayers } from './workspace-layers.mjs'
 import { isolateColor } from './color-preview.mjs'
@@ -8,7 +7,8 @@ import './inventory-ui.mjs'
 
 const ui = window.LocalhostInspector
 
-export function connectSidebar({ data, dock, getFrame, selectedRoute, livePage, navigate, warmNavigation, onOpenActivity, focusResult, showConnectionHelp, getOutline, onOpenOutline }) {
+export function connectSidebar({ data, dock, getFrame, selectedRoute, livePage, navigate, warmNavigation, canvasPanel, reviewPanel, reviewNavigation,
+  onWorkspaceView, onCloseReview, focusResult, showConnectionHelp, getOutline, onOpenOutline }) {
   const host = document.querySelector('#workspace-sidebar')
   const root = host.attachShadow({ mode: 'open' })
   const styles = ui.element('style')
@@ -28,46 +28,20 @@ export function connectSidebar({ data, dock, getFrame, selectedRoute, livePage, 
   const toolbar = inspectorToggle.parentElement
   const nextControl = inspectorToggle.nextElementSibling
   header.append(name)
-  const activity = createWorkspaceActivity(ui, onOpenActivity)
-  activity.update(data.activity)
-  const files = activity.element
-  const split = ui.element('div', 'flow-split')
-  split.tabIndex = 0
-  split.setAttribute('role', 'separator')
-  split.setAttribute('aria-label', 'Resize activity')
-  split.setAttribute('aria-orientation', 'horizontal')
-  let activityExpanded = true
-  let savedHeight = 142
-  try { savedHeight = Number(sessionStorage.getItem('inspectorActivityHeight')) || savedHeight } catch {}
-  function setActivityExpanded(value) {
-    activityExpanded = value
-    activity.list.hidden = !value
-    files.style.height = value ? savedHeight + 'px' : 'auto'
-    split.setAttribute('aria-valuenow', String(value ? savedHeight : files.offsetHeight))
+  const { element: viewTabs, buttons: [canvasTab, variantsTab] } = ui.inspectorTabs('workspace-view-tabs', 'Workspace view', [
+    ['workspace-canvas-tab', 'Canvas', canvasPanel], ['workspace-variants-tab', 'Variants', reviewPanel],
+  ])
+  function setReviewTab(reviewing) {
+    pane.toggleAttribute('data-reviewing-variants', reviewing)
+    for (const tab of [canvasTab, variantsTab]) {
+      const active = (tab === variantsTab) === reviewing
+      tab.setAttribute('aria-selected', String(active))
+      tab.tabIndex = active ? 0 : -1
+    }
   }
-  function resizeActivity(height) {
-    savedHeight = Math.round(Math.max(64, Math.min(Math.max(64, pane.clientHeight - 148), height)))
-    try { sessionStorage.setItem('inspectorActivityHeight', String(savedHeight)) } catch {}
-    setActivityExpanded(true)
-  }
-  split.onpointerdown = event => {
-    split.setPointerCapture(event.pointerId)
-    event.preventDefault()
-  }
-  split.onpointermove = event => {
-    if (split.hasPointerCapture(event.pointerId)) resizeActivity(event.clientY - files.getBoundingClientRect().top)
-  }
-  split.onkeydown = event => {
-    if (!['ArrowDown', 'ArrowUp'].includes(event.key)) return
-    event.preventDefault()
-    resizeActivity(files.offsetHeight + (event.key === 'ArrowDown' ? 8 : -8))
-  }
-  setActivityExpanded(true)
-  files.addEventListener('click', event => {
-    if (!activityExpanded && event.target.closest('[role=tab]')) setActivityExpanded(true)
-  })
-  let fileDetail = false
-  let restoreExpanded = true
+  setReviewTab(false)
+  canvasTab.onclick = () => onWorkspaceView(false)
+  variantsTab.onclick = () => onWorkspaceView(true)
   let textStyleFormRequest = 0
   const recipeProperties = ['fontFamily', 'fontWeight', 'fontSize', 'lineHeight', 'letterSpacing']
   function openTextStyleForm(entry, anchor, onBack, onCreated, onDismiss) {
@@ -150,12 +124,6 @@ export function connectSidebar({ data, dock, getFrame, selectedRoute, livePage, 
     renderLayers: layers.render,
     onInventoryOpen: () => schedule(true),
     onOpenProject: entry => show('Variables', entry),
-    onDetailChange(detail) {
-      if (destination !== 'File' || fileDetail === detail) return
-      fileDetail = detail
-      if (detail) restoreExpanded = activityExpanded
-      setActivityExpanded(detail ? false : restoreExpanded)
-    },
     currentPageId: () => selectedRoute() ?? livePage()?.id,
     onColorPreview: colorPreview,
     onTextTargets(hits, select = false) {
@@ -201,7 +169,7 @@ export function connectSidebar({ data, dock, getFrame, selectedRoute, livePage, 
       finally { activeScope = pageScope(); suppressScope-- }
     },
   })
-  pane.append(header, files, split, panel.element)
+  pane.append(header, viewTabs, reviewNavigation, panel.element)
   const grip = ui.element('div', 'grip')
   grip.tabIndex = 0
   grip.setAttribute('role', 'separator')
@@ -369,13 +337,9 @@ export function connectSidebar({ data, dock, getFrame, selectedRoute, livePage, 
   }, true)
 
   function show(view, entry) {
-    if (destination === 'File' && view !== destination && fileDetail) {
-      setActivityExpanded(restoreExpanded)
-      fileDetail = false
-    }
+    if (view !== 'File') onCloseReview()
     destination = view
-    files.hidden = view !== 'File'
-    split.hidden = files.hidden
+    viewTabs.hidden = view !== 'File'
     panel.element.hidden = !open
     file.setAttribute('aria-pressed', String(view === 'File'))
     variables.setAttribute('aria-pressed', String(view === 'Variables'))
@@ -424,6 +388,7 @@ export function connectSidebar({ data, dock, getFrame, selectedRoute, livePage, 
     const visible = Boolean(variantPanels.active) || Boolean(dock.firstElementChild) && dock.hasAttribute('data-inspector-open')
     if (open === visible) return
     open = visible
+    if (!open) onCloseReview()
     if (open) header.append(inspectorToggle)
     else toolbar.insertBefore(inspectorToggle, nextControl)
     host.hidden = !open
@@ -484,7 +449,8 @@ export function connectSidebar({ data, dock, getFrame, selectedRoute, livePage, 
 
   let outlineRefreshQueued = false
   return {
-    updateActivity: activity.update,
+    setReviewTab,
+    focusCanvasTab() { canvasTab.focus({ preventScroll: true }) },
     inspectVariant: variantPanels.update,
     leaveVariant: variantPanels.leave,
     setOutlineHover() {

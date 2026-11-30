@@ -1,10 +1,12 @@
-import { canvasCamera, positionOnCanvas } from './render-frames.mjs'
+import { canvasCamera } from './render-frames.mjs'
 import { connectSketchToolbar, isSketchShortcutExcluded } from './sketch-toolbar.mjs'
 import { createSelection, drawGeometry, positionSelection, resizeGeometry } from './sketch-resize.mjs'
 import { editSketchText } from './sketch-text.mjs'
-import { sketchRegions } from './sketch-regions.mjs'
+import { regionContents, sketchRegions } from './sketch-regions.mjs'
+import { createMarquee, showSelectionBounds } from './sketch-marquee.mjs'
+import { createSketchMove } from './sketch-move.mjs'
 import { applyStackLayout, canStack, connectSketchLayout, stackRecord } from './sketch-layout.mjs'
-import { createRecord, createSketchNode, draw, isRegion, kindLabel, maxSize, namedSketch, objectBounds, objectOrigin, renderPaint, sketchLabel } from './sketch-objects.mjs'
+import { createRecord, createSketchNode, draw, kindLabel, maxSize, namedSketch, objectBounds, renderPaint, sketchLabel } from './sketch-objects.mjs'
 
 const endpoint = './sketches.json'
 const solid = value => typeof value === 'string' && CSS.supports('color', value)
@@ -18,6 +20,9 @@ export function connectSketch({ viewport, dock, background, getCamera, selectCan
   viewport.insertBefore(layer, dock)
   const projectLayer = canvasCamera(layer)
   const selection = createSelection()
+  const selectionBounds = document.createElement('div')
+  selectionBounds.className = 'sketch-selection-bounds'
+  selectionBounds.setAttribute('aria-hidden', 'true')
   let selectionScale
   function syncScale(scale) {
     if (scale === selectionScale) return
@@ -47,16 +52,11 @@ export function connectSketch({ viewport, dock, background, getCamera, selectCan
 
   const objects = new Map()
   const layout = connectSketchLayout(layer, objects, getCamera)
-  const regionHierarchy = () => sketchRegions([...objects.values()].filter(item => !item.pending && !layout.parent(item)))
-  function contentsOf(region) {
-    const { children } = regionHierarchy()
-    const descendants = [...children.get(region) ?? []]
-    for (const child of descendants) {
-      for (const nested of children.get(child) ?? []) descendants.push(nested)
-    }
-    return descendants.map(child => ({ child, ...objectOrigin(child.record) }))
-  }
-  const picked = new Set()
+  const selectableObjects = () => [...objects.values()].filter(item => !item.pending && !layout.parent(item))
+  const regionHierarchy = () => sketchRegions(selectableObjects())
+  const marquee = createMarquee(viewport, selectableObjects)
+  const canGroup = item => canStack(item) && !layout.parent(item)
+  let picked = new Set()
   let grouping
   let outlineRows
   function refreshStructure() {
@@ -116,7 +116,8 @@ export function connectSketch({ viewport, dock, background, getCamera, selectCan
       readPaint: () => record.paint,
       render: color => renderPaint(node, record.kind, color),
       getGeometry: () => ({ ...item.preview ?? record, sketch: {
-        count: picked.size, order: layout.actions(item), canUndoGrouping: grouping?.item === item,
+        count: picked.size, canGroup: picked.size > 1 && [...picked].every(canGroup),
+        order: layout.actions(item), canUndoGrouping: grouping?.item === item,
       } }),
       savePaint(paint) {
         if (solid(paint.color)) {
@@ -170,35 +171,16 @@ export function connectSketch({ viewport, dock, background, getCamera, selectCan
     if (selected === item) positionSelection(selection, record)
   }
 
-  function clearSelection() {
-    if (!picked.size) return
+  function renderSelection(next, primary) {
     for (const item of picked) {
+      if (next.has(item)) continue
       item.node.removeAttribute('data-selected')
       item.node.removeAttribute('data-in-multiselect')
     }
+    picked = next
+    selected = primary
     selection.remove()
-    picked.clear()
-    selected = null
-    onOutline()
-  }
-
-  function select(item, extend = false) {
-    const eligible = candidate => canStack(candidate) && !layout.parent(candidate)
-    if (!extend || !selected || !eligible(item) || ![...picked].every(eligible)) {
-      if (selected === item && picked.size === 1) return true
-      if (!selectCanvas()) return false
-      clearSelection()
-      picked.add(item)
-    } else if (picked.has(item)) {
-      if (picked.size === 1) return true
-      item.node.removeAttribute('data-selected')
-      item.node.removeAttribute('data-in-multiselect')
-      picked.delete(item)
-    } else {
-      picked.add(item)
-    }
-    selected = picked.has(item) ? item : [...picked].at(-1)
-    selection.remove()
+    selectionBounds.remove()
     for (const candidate of picked) {
       candidate.node.setAttribute('data-selected', '')
       candidate.node.toggleAttribute('data-in-multiselect', picked.size > 1)
@@ -207,17 +189,44 @@ export function connectSketch({ viewport, dock, background, getCamera, selectCan
       selected.node.append(selection)
       positionSelection(selection, selected.record)
     }
-    background.select(selected.surface)
+    if (picked.size > 1) showSelectionBounds(selectionBounds, layer, picked)
+  }
+
+  function clearSelection() {
+    if (!picked.size) return
+    renderSelection(new Set())
+    onOutline()
+  }
+
+  function selectObjects(next, primary = [...next].at(-1)) {
+    renderSelection(next, primary)
+    background.select(selected?.surface ?? null)
     background.refreshGeometry()
     onOutline()
+  }
+
+  function select(item, extend = false) {
+    if (selected === item && picked.size === 1) return true
+    if (!extend || !selected || !canGroup(item) || ![...picked].every(canGroup)) {
+      if (!selectCanvas()) return false
+      selectObjects(new Set([item]), item)
+      return true
+    }
+    const next = new Set(picked)
+    if (next.has(item)) next.delete(item)
+    else next.add(item)
+    selectObjects(next, next.has(item) ? item : undefined)
     return true
   }
 
-  function remove(item) {
-    if (picked.has(item)) {
-      clearSelection()
-      background.select(null)
-    }
+  function selectMarquee(hits, extend) {
+    const next = extend ? new Set([...picked, ...hits]) : hits
+    for (const child of regionContents(next, regionHierarchy)) next.delete(child)
+    if (selectCanvas()) selectObjects(next)
+  }
+
+  function forget(item) {
+    if (!objects.has(item.record.id)) return
     const stack = layout.unlink(item)
     if (item.record.kind === 'stack') {
       for (const id of item.record.children.splice(0)) {
@@ -229,13 +238,26 @@ export function connectSketch({ viewport, dock, background, getCamera, selectCan
     }
     item.node.remove()
     objects.delete(item.record.id)
-    if (stack && !stack.record.children.length && objects.has(stack.record.id)) remove(stack)
+    if (stack && !stack.record.children.length) forget(stack)
+  }
+
+  function remove(item) {
+    if (picked.has(item)) selectObjects(new Set())
+    forget(item)
     refreshStructure()
+  }
+
+  function deleteSelection() {
+    const members = new Set([...picked, ...regionContents(picked, regionHierarchy)])
+    selectObjects(new Set())
+    for (const item of members) forget(item)
+    refreshStructure()
+    commit()
   }
 
   function makeStack(axis) {
     const items = [...picked]
-    if (items.length < 2 || !items.every(item => canStack(item) && !layout.parent(item))) return
+    if (items.length < 2 || !items.every(canGroup)) return
     const stack = add(stackRecord(items, axis))
     grouping = { item: stack, positions: new Map(items.map(({ record }) => [record.id, { x: record.x, y: record.y }])) }
     layout.mount(stack)
@@ -356,10 +378,18 @@ export function connectSketch({ viewport, dock, background, getCamera, selectCan
 
   function pointer(event) {
     suppressClick = false
-    if (gesture || event.button !== 0 || event.metaKey || !document.body.hasAttribute('data-expanded') ||
+    if (gesture || event.button !== 0 || event.metaKey || !document.body.matches('[data-expanded]:not([data-variant-review])') ||
         event.target.closest('#workspace-toolbar, #sketch-toolbar, #localhost-inspector-dock, #variant-properties, #sketch-save, textarea, input')) return
-    const item = objects.get(event.target.closest('[data-sketch-id]')?.dataset.sketchId)
-    if (!tool && !item) return
+    const hit = objects.get(event.target.closest('[data-sketch-id]')?.dataset.sketchId)
+    const stack = hit && layout.parent(hit)
+    const item = !tool && !event.shiftKey && picked.size > 1 && picked.has(stack) ? stack : hit
+    if (!tool && !item) {
+      if (!objects.size || event.pointerType === 'touch' || event.ctrlKey || event.altKey ||
+          (event.target !== viewport && event.target.id !== 'map')) return
+      gesture = { id: event.pointerId, isMarquee: true, clientX: event.clientX, clientY: event.clientY, extend: event.shiftKey }
+      viewport.setPointerCapture(event.pointerId)
+      return
+    }
     event.preventDefault()
     event.stopPropagation()
     editing?.blur()
@@ -374,61 +404,83 @@ export function connectSketch({ viewport, dock, background, getCamera, selectCan
     const y = Math.round((event.clientY - box.top - view.y) / view.scale)
     const creating = Boolean(tool)
     const target = creating ? add(createRecord(tool, x, y), true) : item
-    if (!select(target)) { if (creating) remove(target); return }
+    if (!picked.has(target) && !select(target)) { if (creating) remove(target); return }
     if (creating) target.node.setAttribute('data-drawing', '')
     target.node.focus({ preventScroll: true })
-    if (!handle && layout.parent(target)) return
     gesture = { id: event.pointerId, item: target, creating, scale: view.scale, clientX: event.clientX, clientY: event.clientY,
-      x: target.record.x, y: target.record.y, moved: false, handle,
+      moved: false, handle, duplicateRequested: !creating && !handle && event.altKey,
       bounds: handle ? objectBounds(target.record, target.node) : null,
-      contents: !creating && !handle && isRegion(target.record.kind) ? contentsOf(target) : [] }
+    }
     viewport.dataset.sketchDrag = handle || 'move'
     if (creating || handle) viewport.setPointerCapture(event.pointerId)
   }
 
   function move(event) {
     if (gesture?.id !== event.pointerId) return
-    const { item, creating, handle, bounds, clientX, clientY, x, y, scale, contents } = gesture
+    const { item, creating, handle, bounds, clientX, clientY, scale, isMarquee, extend } = gesture
     if (!gesture.moved && Math.hypot(event.clientX - clientX, event.clientY - clientY) < 3) return
-    if (!gesture.moved && !creating && !handle && event.type === 'pointermove') viewport.setPointerCapture(event.pointerId)
-    gesture.moved = true
+    if (isMarquee) {
+      gesture.moved = true
+      marquee.update(clientX, clientY, event.clientX, event.clientY, extend)
+      return
+    }
     const dx = Math.round((event.clientX - clientX) / scale)
     const dy = Math.round((event.clientY - clientY) / scale)
     if (creating || handle) {
+      gesture.moved = true
       const geometry = creating ? drawGeometry(item.record, dx, dy, event)
         : resizeGeometry(item.record, bounds, handle, dx, dy, event)
       item.preview = { ...item.record, ...geometry }
       render(item, item.preview)
     } else {
-      item.preview = { ...item.record, x: x + dx, y: y + dy }
-      const origin = objectOrigin(item.preview)
-      positionOnCanvas(item.node, origin.x, origin.y)
-      for (const member of contents) positionOnCanvas(member.child.node, member.x + dx, member.y + dy)
+      const duplicate = gesture.duplicateRequested || event.altKey
+      if (!gesture.movement) {
+        if (layout.parent(item) && !duplicate) return
+        gesture.movement = createSketchMove(picked, { regionHierarchy, layout, objects, add })
+        if (event.type === 'pointermove') viewport.setPointerCapture(event.pointerId)
+      }
+      gesture.moved = true
+      if (gesture.movement.update(dx, dy, duplicate)) viewport.dataset.sketchDrag = 'copy'
+      if (picked.size > 1) selectionBounds.style.transform = `translate(${dx}px, ${dy}px)`
     }
   }
   function finish(cancelled) {
     if (!gesture) return
-    const { id, item, creating, moved, contents, x, y } = gesture
+    const { id, item, creating, moved, isMarquee, extend, movement } = gesture
     gesture = null
     delete viewport.dataset.sketchDrag
     if (viewport.hasPointerCapture(id)) viewport.releasePointerCapture(id)
+    if (isMarquee) {
+      const hits = marquee.finish()
+      suppressClick = moved
+      if (moved && !cancelled) selectMarquee(hits, extend)
+      return
+    }
+    suppressClick = creating || moved
+    if (movement) {
+      selectionBounds.style.transform = ''
+      if (cancelled) {
+        for (const copy of movement.cancel()) forget(copy)
+        return
+      }
+      const copies = movement.commit()
+      if (copies) {
+        selectObjects(copies)
+        selected.node.focus({ preventScroll: true })
+      } else if (picked.size > 1) showSelectionBounds(selectionBounds, layer, picked)
+      refreshStructure()
+      commit()
+      return
+    }
     if (creating) {
       item.node.removeAttribute('data-drawing')
       setTool(null)
     }
-    suppressClick = creating || moved
     if (cancelled) {
       if (creating) remove(item)
-      else {
-        render(item)
-        for (const member of contents) positionOnCanvas(member.child.node, member.x, member.y)
-      }
+      else render(item)
     } else if (creating || moved) {
       if (item.preview) Object.assign(item.record, item.preview)
-      for (const { child } of contents) {
-        child.record.x += item.record.x - x
-        child.record.y += item.record.y - y
-      }
       if (creating && item.record.kind === 'text') edit(item, true)
       else {
         item.pending = false
@@ -455,7 +507,7 @@ export function connectSketch({ viewport, dock, background, getCamera, selectCan
   viewport.addEventListener('lostpointercapture', event => { if (event.pointerId === gesture?.id) finish(true) })
   viewport.addEventListener('pointercancel', event => { if (event.pointerId === gesture?.id) finish(true) })
   viewport.addEventListener('dblclick', event => {
-    if (!document.body.hasAttribute('data-expanded') || tool || gesture || event.metaKey ||
+    if (!document.body.matches('[data-expanded]:not([data-variant-review])') || tool || gesture || event.metaKey ||
         event.target.closest('input, textarea, #workspace-toolbar, #sketch-toolbar, #localhost-inspector-dock, #variant-properties, #sketch-save')) return
     const item = objects.get(event.target.closest('[data-sketch-id]')?.dataset.sketchId)
     if (item) {
@@ -471,7 +523,20 @@ export function connectSketch({ viewport, dock, background, getCamera, selectCan
     if (region) rename(region)
   })
   window.addEventListener('keydown', event => {
-    if (!document.body.hasAttribute('data-expanded') || isSketchShortcutExcluded(event)) return
+    if (!document.body.matches('[data-expanded]:not([data-variant-review])') || isSketchShortcutExcluded(event)) return
+    if (event.key === 'Escape' && !toolbar.menuOpen && (gesture || tool)) {
+      event.preventDefault()
+      finish(true)
+      setTool(null)
+      return
+    }
+    if (gesture || toolbar.menuOpen) return
+    if (picked.size && !event.metaKey && !event.ctrlKey && !event.altKey && (event.key === 'Delete' || event.key === 'Backspace')) {
+      event.preventDefault()
+      event.stopPropagation()
+      deleteSelection()
+      return
+    }
     if (event.key.toLowerCase() === 'a' && event.shiftKey && !event.metaKey && !event.altKey && !event.ctrlKey && picked.size > 1) {
       event.preventDefault()
       makeStack('column')
@@ -482,23 +547,14 @@ export function connectSketch({ viewport, dock, background, getCamera, selectCan
       ungroup(selected, true)
       return
     }
-    if (event.key === 'Escape' && !toolbar.menuOpen && (gesture || tool)) {
-      event.preventDefault()
-      finish(true)
-      setTool(null)
-    }
   }, true)
   layer.addEventListener('focusin', event => {
     const item = objects.get(event.target.dataset.sketchId)
-    if (item) select(item)
+    if (item && !picked.has(item)) select(item)
   })
   layer.addEventListener('keydown', event => {
     if (event.target !== selected?.node) return
-    if (event.key === 'Delete' || event.key === 'Backspace') {
-      event.preventDefault()
-      remove(selected)
-      commit()
-    } else if (event.key === 'F2' && namedSketch(selected.record.kind)) {
+    if (event.key === 'F2' && namedSketch(selected.record.kind)) {
       event.preventDefault()
       rename(selected)
     } else if (event.key === 'Enter' && selected.record.kind === 'text') {

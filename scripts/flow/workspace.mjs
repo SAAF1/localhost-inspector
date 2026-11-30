@@ -1,5 +1,6 @@
 import { connectSketch } from './sketch.mjs'
 import { VariantOverview } from './variant-overview.mjs'
+import { createVariantReview } from './variant-review.mjs'
 import './tooltip.js'
 import { VariantWindow, WindowedVariant } from './variant-window.mjs'
 import { prepareWorkspaceInspector } from './inspector-request.mjs'
@@ -139,6 +140,11 @@ function layout() {
 }
 const updateSharpPreviews = createSharpPreviews(cards)
 const framesById = new Map(data.frames.map(frame => [frame.id, frame]))
+const review = createVariantReview(viewport, framesById, id => {
+  if (variantFrames.has(id)) void onOpenOutline('variant:' + id)
+  else message('This variant is unavailable on the canvas.')
+})
+review.update(data.variants, data.activity)
 const scenarioRoutes = new Set(data.frames.filter(frame => frame.steps.length).map(frame => frame.route))
 function mappedRoute(route) {
   if (!route || framesByRoute.has(route)) return route
@@ -164,7 +170,9 @@ const panSensitivity = 2
 const pinchSensitivity = .0225
 const minZoom = .01
 const presetScales = new Set(Array.from(zoomPreset.options, option => option.value))
+const reloadViewKey = 'inspectorCanvasReloadView'
 const camera = { x: 34, y: 28, scale: .36 }
+let keepReloadedPosition = false
 let active
 let sidebar
 let request = 0
@@ -284,9 +292,10 @@ let lastPictureUpdate = -Infinity
 let pictureViewportWidth = 0
 let pictureViewportHeight = 0
 function schedulePreviewUpdate() {
-  if (previewUpdate || (gestureIdleTimer && performance.now() - lastPictureUpdate < 50)) return
+  if (document.body.hasAttribute('data-variant-review') || previewUpdate || (gestureIdleTimer && performance.now() - lastPictureUpdate < 50)) return
   previewUpdate = requestAnimationFrame(() => {
     previewUpdate = null
+    if (review.visible) return
     lastPictureUpdate = performance.now()
     // Reading layout during a gesture can synchronize the entire transformed board.
     if (!gestureIdleTimer || !pictureViewportWidth) {
@@ -538,6 +547,7 @@ function selectSection(key) {
 
 async function onOpenOutline(key, expandedRow) {
   if (!expanded || typeof key !== 'string') return
+  setReview(false)
   if (key.startsWith('sketch:')) {
     const id = key.slice(7)
     if (typeof expandedRow?.name === 'string') {
@@ -813,8 +823,11 @@ function syncLiveFrame() {
   setActive(frame.id)
   showLinkedFrame()
   sizeFrame(preview, viewOf(frame.id))
-  if (linkedFrame?.id === frame.id) centerLinkedPair(frame.id)
-  else center(frame.id)
+  if (!keepReloadedPosition) {
+    if (linkedFrame?.id === frame.id) centerLinkedPair(frame.id)
+    else center(frame.id)
+  }
+  keepReloadedPosition = false
   position()
   if (unmapped) { unmapped = false; message('') }
   preview.style.visibility = ''
@@ -1025,6 +1038,15 @@ function refreshVariants() {
   sidebar?.refreshOutline()
 }
 
+function setReview(open) {
+  if (open === review.visible) return
+  if (open) clearHover()
+  document.body.toggleAttribute('data-variant-review', open)
+  review.show(open)
+  sidebar?.setReviewTab(open)
+  if (!open) schedulePreviewUpdate()
+}
+
 function toggleView() {
   if (resizing) return
   pendingInspectTarget = null
@@ -1040,6 +1062,8 @@ function toggleView() {
     sizeFrame(preview, viewOf(active))
     syncLiveFrame()
   } else {
+    setReview(false)
+    keepReloadedPosition = false
     sketches?.leave()
     clearHover()
     cancelCandidate()
@@ -1270,6 +1294,7 @@ function panByWheel(event) {
 }
 
 viewport.addEventListener('wheel', event => {
+  if (review.visible) return
   if (sketches?.dragging) { event.preventDefault(); return }
   if (!expanded || event.target.closest('#workspace-toolbar, #sketch-toolbar, #localhost-inspector-dock, #sketch-save, .sketch-text textarea')) return
   if (event.ctrlKey) {
@@ -1405,6 +1430,7 @@ function overviewFrameAt(event) {
   }
 }
 viewport.addEventListener('click', event => {
+  if (review.visible) return
   const frame = overviewFrameAt(event)
   if (!frame || viewport.hasAttribute('data-sketch-tool') || event.target.closest('#canvas-sketch')) return
   frame.mount()
@@ -1416,11 +1442,19 @@ viewport.addEventListener('click', event => {
 }, true)
 
 viewport.addEventListener('click', event => {
-  if (event.isTrusted && !event.composedPath().some(node => node.matches?.('.flow-frame, .linked-frame, .variant-section-surface, #workspace-toolbar, #sketch-toolbar, #localhost-inspector-dock, #variant-properties, #canvas-sketch, #sketch-save'))) {
+  if (event.isTrusted && !event.composedPath().some(node => node.matches?.('.flow-frame, .linked-frame, .variant-section-surface, #workspace-toolbar, #sketch-toolbar, #localhost-inspector-dock, #variant-properties, #canvas-sketch, #sketch-save, #variant-review'))) {
     clearCanvasSelection()
   }
 })
 window.addEventListener('keydown', event => {
+  if (review.visible) {
+    if (event.isTrusted && !event.defaultPrevented && event.key === 'Escape') {
+      event.preventDefault()
+      setReview(false)
+      sidebar?.focusCanvasTab()
+    }
+    return
+  }
   updateInspectModifier(event)
   if (event.isTrusted && !event.defaultPrevented && event.key === 'Escape') clearCanvasSelection()
 })
@@ -1431,7 +1465,7 @@ window.addEventListener('blur', () => {
 })
 
 viewport.addEventListener('pointermove', event => {
-  if (event.pointerType !== 'mouse') return
+  if (review.visible || event.pointerType !== 'mouse') return
   const card = event.target.closest('.flow-frame')
   pointer = { x: event.clientX, y: event.clientY }
   const tiny = expanded && event.metaKey && !gestureIdleTimer && overviewFrameAt(event)
@@ -1628,11 +1662,11 @@ sidebar = connectSidebar({
     else if (notice.value === inspectorHelp) message('')
   },
   data, dock, getOutline, onOpenOutline, warmNavigation,
-  onOpenActivity(id) {
+  canvasPanel: map, reviewPanel: review.element, reviewNavigation: review.navigation,
+  onWorkspaceView(open) {
     if (!expanded) toggleView()
-    if (variantFrames.has(id)) void onOpenOutline('variant:' + id)
-    else message('This variant is unavailable on the canvas.')
-  }, getFrame: () => preview, livePage: auditPage,
+    if (expanded) setReview(open)
+  }, onCloseReview: () => setReview(false), getFrame: () => preview, livePage: auditPage,
   selectedRoute: () => expanded && !preview.hasAttribute('data-frame-selected') ? null : routeOf(preview),
   navigate: navigateToFrame,
   focusResult: node => {
@@ -1724,7 +1758,7 @@ if (data.proposalEvents && comparison?.role !== 'proposal') {
     }
   }, ({ activity, variants }) => {
     data.activity = activity
-    sidebar.updateActivity(activity)
+    review.update(variants, activity)
     const changed = JSON.stringify(data.variants ?? []) !== JSON.stringify(variants)
     if (!changed) return
     data.variants = variants
@@ -1734,6 +1768,7 @@ if (data.proposalEvents && comparison?.role !== 'proposal') {
 }
 const entry = new URLSearchParams(location.search).get('page')
 async function openContext(link, variantId) {
+  setReview(false)
   if (link.unavailable) {
     message('This comparison page is outside the flow map.')
     return
@@ -1765,16 +1800,43 @@ async function openContext(link, variantId) {
 function requestedVariant() {
   return new URLSearchParams(location.hash.slice(1)).get('variant')
 }
+
+function readReloadView() {
+  if (performance.getEntriesByType('navigation')[0]?.type !== 'reload') return
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(reloadViewKey))
+    if (saved?.url !== location.href || ![saved.x, saved.y, saved.scale].every(Number.isFinite) ||
+        saved.scale < minZoom || saved.scale > 1) return
+    return { x: saved.x, y: saved.y, scale: saved.scale }
+  } catch { /* Browser storage can be unavailable. */ }
+}
+
+const reloadView = readReloadView()
 const comparisonEntry = proposalEntry(data, location.search)
 if (comparisonEntry) await openContext(comparisonEntry, requestedVariant())
 else preview.src = data.frames.some(frame => frame.route === entry) ? entry : '/'
+if (reloadView) {
+  if (!expanded) {
+    // A canvas without a tracked route may attach its live frame after startup.
+    keepReloadedPosition = true
+    toggleView()
+  }
+  Object.assign(camera, reloadView)
+  position()
+}
+window.addEventListener('pagehide', () => {
+  try {
+    if (expanded) sessionStorage.setItem(reloadViewKey, JSON.stringify({ url: location.href, ...displayedCamera }))
+    else sessionStorage.removeItem(reloadViewKey)
+  } catch { /* Browser storage can be unavailable. */ }
+})
 window.addEventListener('hashchange', () => {
   const link = proposalEntry(data, location.search)
   if (link) void openContext(link, requestedVariant())
 })
 document.body.setAttribute('data-workspace-ready', '')
 toggle.disabled = false
-if (initialSketch && sketches) {
+if (initialSketch && sketches && !reloadView) {
   void sketches.ready.then(() => {
     if (!expanded) toggleView()
     return onOpenOutline('sketch:' + initialSketch)

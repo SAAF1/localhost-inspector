@@ -59,6 +59,7 @@ body:not([data-expanded]) #sketch-toolbar, #sketch-toolbar[hidden], .sketch-tool
 #viewport[data-sketch-tool] :is(#app-preview, .linked-frame, .flow-frame) { pointer-events: none; }
 #viewport[data-sketch-drag] { touch-action: none; }
 #viewport[data-sketch-drag="move"]:not([data-sketch-tool]) { cursor: grabbing; }
+#viewport[data-sketch-drag="copy"], #viewport[data-sketch-drag="copy"] .sketch-object { cursor: copy; }
 #viewport:is([data-sketch-drag="n"], [data-sketch-drag="s"]) { cursor: ns-resize; }
 #viewport:is([data-sketch-drag="e"], [data-sketch-drag="w"]) { cursor: ew-resize; }
 #viewport:is([data-sketch-drag="nw"], [data-sketch-drag="se"]) { cursor: nwse-resize; }
@@ -162,4 +163,17 @@ body:not([data-expanded]) #canvas-sketch { display: none; }
 .sketch-stack > .sketch-object {
   position: relative; left: auto !important; top: auto !important; flex: none;
 }
-.sketch-object[data-in-multiselect] { outline: var(--sketch-ui-unit) solid var(--li-active); }
+.sketch-object:is([data-in-multiselect], [data-marquee-hit], [data-copy-preview]), .sketch-selection-bounds {
+  outline: var(--sketch-ui-unit) solid var(--li-active);
+}
+.sketch-selection-bounds, .sketch-marquee { position: absolute; pointer-events: none; }
+.sketch-selection-bounds { z-index: 3; }
+.sketch-marquee {
+  box-sizing: border-box; border: 1px solid var(--li-active);
+  background: color-mix(in srgb, var(--li-active) 10%, transparent);
+}
+#viewport:has(> .sketch-marquee:not([data-extend])) :is(.sketch-selection, .sketch-selection-bounds) { visibility: hidden; }
+#viewport:has(> .sketch-marquee:not([data-extend])) .sketch-object[data-in-multiselect]:not([data-marquee-hit]) { outline: none; }
+#viewport[data-sketch-drag="copy"] .sketch-selection { visibility: hidden; }
+#viewport[data-sketch-drag="copy"] .sketch-object[data-in-multiselect] { outline: none; }
+.sketch-object[data-copy-preview]:not(.sketch-frame, .sketch-section) { z-index: 2; }

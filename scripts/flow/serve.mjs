@@ -42,6 +42,18 @@ const mergeSavedFrames = durableCanvas && savedPreviewFrames(mapRoot, id => {
   queueCapture(id)
   refreshOpenCanvases()
 })
+let seenVariants
+function queueNewVariantPreviews(variants) {
+  if (!queueCapture) return
+  if (!seenVariants) {
+    seenVariants = new Set(variants.map(item => item.id))
+    return
+  }
+  for (const item of variants) {
+    if (!seenVariants.has(item.id) && !item.snapshot) queueCapture(item.id)
+    seenVariants.add(item.id)
+  }
+}
 const editor = durableCanvas && comparison?.role !== 'proposal' && (await canvasHelper(mapRoot, appRoot, 'http://127.0.0.1:' + port, process.env.INSPECTOR_CANVAS_HELPER_STATE) || variantJournal(mapRoot, 'original', {
   seed: 'inspector-state.json', catalogs: variantCatalogs(mapRoot, { canvas: mapRoot, sourceRoot: appRoot }),
 }))
@@ -93,6 +105,7 @@ function streamProposalLink(origin, response, deferOrigins, knownVersion) {
       const useOnDemand = mergeSavedFrames && await mergeSavedFrames(map, deferOrigins)
       if (current !== activityRevision || response.destroyed) return
       const variants = map.variants ?? []
+      queueNewVariantPreviews(variants)
       const activity = canvasActivity(mapRoot, variants)
       if (knownVersion) {
         const version = activityVersion(variants, activity)
@@ -204,7 +217,10 @@ async function serve(request, response) {
             map.previewOriginSession = previewOriginSession
           }
         }
-        if (link?.role !== 'proposal') map.activity = canvasActivity(mapRoot, map.variants ?? [])
+        if (link?.role !== 'proposal') {
+          queueNewVariantPreviews(map.variants ?? [])
+          map.activity = canvasActivity(mapRoot, map.variants ?? [])
+        }
         if (map.previewOriginSession === previewOriginSession) {
           map.activityVersion = activityVersion(map.variants, map.activity)
         }

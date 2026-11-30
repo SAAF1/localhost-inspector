@@ -194,7 +194,7 @@ test('flow navigation lives in Layers and opens the selected screen on the canva
   try {
     await h.open()
     const sidebar = h.page.locator('#workspace-sidebar')
-    await sidebar.getByRole('tab', { name: 'Inbox' }).waitFor()
+    await sidebar.getByRole('tab', { name: 'Canvas', exact: true }).waitFor()
     assert.equal(await sidebar.locator('.flow-roster').count(), 0)
     await h.page.locator('#flow-toggle').click()
     await sidebar.getByRole('button', { name: 'Show flows' }).click()
@@ -219,16 +219,12 @@ test('flow navigation lives in Layers and opens the selected screen on the canva
   } finally { await h.close() }
 })
 
-test('File detail collapses Activity, remembers its split, and opens the same style in Variables', async () => {
+test('File detail keeps workspace navigation and opens the same style in Variables', async () => {
   const h = await createHarness({ canvas: true, dock: true })
   try {
     await h.open()
     const sidebar = h.page.locator('#workspace-sidebar')
-    const inbox = sidebar.getByRole('tab', { name: 'Inbox', exact: true })
-    const list = sidebar.locator('.activity-list')
-    const divider = sidebar.getByRole('separator', { name: 'Resize activity' })
-    await divider.press('ArrowDown')
-    const height = (await sidebar.locator('.activity').boundingBox()).height
+    const tabs = sidebar.getByRole('tablist', { name: 'Workspace view' })
     await sidebar.getByRole('button', { name: 'Layers', exact: true }).click()
     await sidebar.getByRole('menuitemradio', { name: 'Text styles' }).click()
     const style = sidebar.locator('button.li-type-body').filter({ hasText: 'Bold' }).first()
@@ -236,21 +232,19 @@ test('File detail collapses Activity, remembers its split, and opens the same st
     const back = await sidebar.getByRole('button', { name: 'Back', exact: true }).boundingBox()
     const detail = await sidebar.locator('.li-var-detail').boundingBox()
     assert.ok(back.y + back.height <= detail.y, 'Back sits above the style header')
-    assert.equal(await list.isVisible(), false)
+    assert.equal(await tabs.isVisible(), true)
     assert.equal(await sidebar.locator('.li-var-category').count(), 0)
-    await inbox.click()
-    assert.equal((await sidebar.locator('.activity').boundingBox()).height, height)
     await sidebar.getByRole('button', { name: 'Back', exact: true }).click()
     await style.click()
     await sidebar.getByRole('button', { name: 'Open in Variables' }).click()
     await sidebar.locator('.li-type-page').first().waitFor()
     assert.equal(await sidebar.locator('.li-var-category').count(), 0)
     assert.equal(await sidebar.locator('.li-var-detail').innerText().then(text => text.includes('Bold')), true)
+    assert.equal(await tabs.isVisible(), false)
     await sidebar.getByRole('button', { name: 'Back', exact: true }).click()
     await sidebar.getByRole('button', { name: 'Typography', exact: true }).waitFor()
     await sidebar.getByRole('button', { name: 'File', exact: true }).click()
-    assert.equal(await list.isVisible(), true)
-    assert.equal((await sidebar.locator('.activity').boundingBox()).height, height)
+    assert.equal(await tabs.isVisible(), true)
   } finally { await h.close() }
 })
 
@@ -596,6 +590,45 @@ test('a wide pinch changes the map rendering layer at rest and releases it at ov
   await pinch(50)
   await page.clock.runFor(32)
   assert.equal(await promoted(), false, 'release the large layer during a deep zoom-out')
+})
+
+test('reloading a canvas tab restores its last pan and zoom', async t => {
+  const h = await createHarness({ canvas: true })
+  t.after(h.close)
+  const { page } = h
+  const toggle = page.locator('#flow-toggle')
+  await toggle.click()
+  await page.waitForURL(url => new URLSearchParams(url.hash.slice(1)).get('view') === 'canvas')
+  const viewport = page.locator('#viewport')
+  const map = page.locator('#map')
+  const transform = () => map.evaluate(node => node.style.transform)
+  const centered = await transform()
+  await page.locator('#zoom-preset').selectOption('0.5', { force: true })
+  await viewport.dispatchEvent('wheel', { deltaX: 650, deltaY: 535, cancelable: true })
+  const lastView = await transform()
+  assert.notEqual(lastView, centered)
+
+  await page.reload()
+  await page.locator('body[data-workspace-ready]').waitFor()
+  assert.equal(await toggle.getAttribute('aria-pressed'), 'true')
+  assert.equal(await transform(), lastView)
+  assert.equal(await page.locator('#zoom').textContent(), '50%')
+
+  const anotherTab = await page.context().browser().newPage({ viewport: page.viewportSize() })
+  try {
+    await anotherTab.goto(page.url())
+    await anotherTab.locator('body[data-workspace-ready]').waitFor()
+    assert.equal(await anotherTab.locator('#map').evaluate(node => node.style.transform), centered)
+  } finally { await anotherTab.close() }
+
+  // The URL has no frame context while the live app is on an unmapped route.
+  await page.frameLocator('#app-preview').locator('body').evaluate(node => {
+    node.ownerDocument.defaultView.history.pushState({}, '', '/unmapped')
+  })
+  await page.waitForURL(url => !url.hash)
+  await page.reload()
+  await page.waitForURL(url => new URLSearchParams(url.hash.slice(1)).get('view') === 'canvas')
+  assert.equal(await transform(), lastView)
 })
 
 test('a sparse pan draws between packets and turns immediately from the visible position', async () => {

@@ -60,20 +60,25 @@ export function connectSketchLayout(layer, objects, getCamera) {
       stack.node.append(child.node)
     }
   }
-  function release(stack, originals) {
+  function readCanvasPosition() {
     const view = getCamera()
     const layerBox = layer.getBoundingClientRect()
     const originX = Number(layer.style.getPropertyValue('--canvas-origin-x'))
     const originY = Number(layer.style.getPropertyValue('--canvas-origin-y'))
-    // Read every position before moving any child out of the flex container.
-    const children = stack.record.children.map(id => {
-      const child = objects.get(id)
+    return child => {
       const box = child.node.getBoundingClientRect()
-      const start = originals?.get(id) ?? {
+      return {
         x: Math.round((box.left - layerBox.left) / view.scale + originX - Math.min(0, child.record.dx ?? 0)),
         y: Math.round((box.top - layerBox.top) / view.scale + originY - Math.min(0, child.record.dy ?? 0)),
       }
-      return [child, start]
+    }
+  }
+  function release(stack, originals) {
+    const readPosition = readCanvasPosition()
+    // Read every position before moving any child out of the flex container.
+    const children = stack.record.children.map(id => {
+      const child = objects.get(id)
+      return [child, originals?.get(id) ?? readPosition(child)]
     })
     for (const [child, start] of children) {
       parents.delete(child.record.id)
@@ -112,5 +117,5 @@ export function connectSketchLayout(layer, objects, getCamera) {
     const index = children.indexOf(item.record.id)
     return { earlier: index > 0, later: index < children.length - 1 }
   }
-  return { parent, mount, release, reorder, unlink, actions }
+  return { parent, mount, release, reorder, unlink, actions, readCanvasPosition }
 }

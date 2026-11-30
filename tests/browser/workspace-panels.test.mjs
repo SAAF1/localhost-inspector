@@ -2,43 +2,63 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createHarness } from './harness.mjs'
 
-test('a long Inbox keeps its position and opens a late activity row from the keyboard', async () => {
-  const entries = Array.from({ length: 10_000 }, (_, id) => ({
-    id: 'draft-' + id, label: 'Draft ' + id, created: id, respondedAt: null,
+test('review variants by section with adjustable columns and a preserved canvas position', async () => {
+  const variants = Array.from({ length: 24 }, (_, index) => ({
+    id: 'draft-' + index, label: 'Draft ' + index, route: '/', anchor: 'first',
+    section: index < 4 ? 'Reports' : 'Inbox drafts',
   }))
-  const h = await createHarness({ canvas: true, dock: true,
-    flowActivity: [...entries, { id: 'response', label: 'Reviewed', created: 1, respondedAt: 2 }],
-    flowVariants: [{ id: 'draft-500', label: 'Draft 500', route: '/', anchor: 'first' }] })
+  const h = await createHarness({ canvas: true, dock: true, flowVariants: variants,
+    flowActivity: variants.map((item, index) => ({ id: item.id, created: index, respondedAt: index === 3 ? 12 : null })) })
   try {
-    const panel = h.page.getByRole('tabpanel', { name: 'Inbox' })
-    const rows = h.page.locator('.activity-row')
-    assert.equal(await rows.count(), 0, 'closed workspace creates no activity rows')
-    await h.page.locator('#flow-toggle').click()
+    const { page } = h
+    await page.setViewportSize({ width: 1500, height: 900 })
     await h.open()
-    await panel.getByRole('button', { name: 'Draft 9999', exact: true }).waitFor()
-    assert.ok(await rows.count() < 30)
-    const late = panel.getByRole('button', { name: 'Draft 501', exact: true })
-    await panel.evaluate(node => { node.scrollTop = 9498 * 30 })
-    await late.waitFor()
-    await late.focus()
-    await h.page.keyboard.press('Tab')
-    const focused = () => panel.evaluate(node => node.getRootNode().activeElement?.textContent)
-    assert.equal(await focused(), 'Draft 500')
-    const before = await panel.evaluate(node => node.scrollTop)
-    await h.page.getByRole('tab', { name: 'Recent' }).click()
-    await h.page.getByRole('button', { name: 'Reviewed' }).waitFor()
-    await h.page.getByRole('tab', { name: 'Inbox' }).click()
-    assert.equal(await panel.evaluate(node => node.scrollTop), before)
-    await h.page.getByRole('separator', { name: 'Resize activity' }).press('ArrowDown')
-    // A focused button stays reachable even when a manual scroll moves away.
-    await late.focus()
-    await panel.evaluate(node => { node.scrollTop = 0 })
-    await panel.getByRole('button', { name: 'Draft 9998' }).waitFor()
-    await h.page.keyboard.press('Tab')
-    assert.equal(await focused(), 'Draft 500')
-    await h.page.keyboard.press('Enter')
-    await h.page.locator('#localhost-inspector-dock[data-canvas-paint-target="frame:draft-500"]').waitFor()
-    assert.ok(await rows.count() < 30)
+    const tabs = page.getByRole('tablist', { name: 'Workspace view' })
+    const canvas = tabs.getByRole('tab', { name: 'Canvas', exact: true })
+    const review = tabs.getByRole('tab', { name: 'Variants', exact: true })
+    const grid = page.getByRole('tabpanel', { name: 'Variants' })
+    const sections = page.getByRole('navigation', { name: 'Variant sections' })
+    await canvas.click()
+    const transform = () => page.locator('#map').evaluate(node => node.style.transform)
+    const before = await transform()
+    await canvas.press('ArrowRight')
+    await grid.waitFor()
+    assert.equal(await review.getAttribute('aria-selected'), 'true')
+    assert.equal(await page.getByRole('tree', { name: 'Layers' }).isVisible(), false)
+    assert.deepEqual(await sections.getByRole('button').allTextContents(), ['All variants', 'Inbox drafts', 'Reports'])
+    assert.equal(await grid.locator('.variant-review-card').count(), 24)
+    assert.equal(await grid.locator('iframe').count(), 0)
+    const columns = grid.getByRole('combobox', { name: 'Grid columns' })
+    await columns.selectOption('4')
+    const count = () => grid.locator('.variant-review-grid').first().evaluate(node =>
+      getComputedStyle(node).gridTemplateColumns.split(' ').length)
+    assert.equal(await count(), 4)
+    await grid.hover()
+    await grid.evaluate(node => node.addEventListener('scrollend', () => { node.dataset.testScrolled = '' }, { once: true }))
+    await page.mouse.wheel(0, 350)
+    await page.locator('#variant-review[data-test-scrolled]').waitFor()
+    const offset = await grid.evaluate(node => node.scrollTop)
+    assert.ok(offset > 0)
+    await review.press('ArrowLeft')
+    assert.equal(await transform(), before)
+    await page.getByRole('tree', { name: 'Layers' }).waitFor()
+    await review.click()
+    assert.equal(await grid.evaluate(node => node.scrollTop), offset)
+    assert.equal(await count(), 4)
+
+    await sections.getByRole('button', { name: 'Reports' }).click()
+    assert.equal(await sections.getByRole('button', { name: 'Reports' }).getAttribute('aria-current'), 'true')
+    const cards = grid.getByRole('button', { name: /^Draft / })
+    assert.deepEqual(await cards.evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-label'))),
+      ['Draft 3', 'Draft 2', 'Draft 1', 'Draft 0'])
+    await grid.getByRole('button', { name: 'Needs review' }).click()
+    assert.equal(await cards.count(), 3)
+    await grid.getByRole('button', { name: 'Draft 2', exact: true }).press('Enter')
+    await page.locator('#localhost-inspector-dock[data-canvas-paint-target="frame:draft-2"]').waitFor()
+    assert.equal(await canvas.getAttribute('aria-selected'), 'true')
+    assert.equal(await grid.isVisible(), false)
+    await review.click()
+    assert.equal(await cards.count(), 3)
   } finally { await h.close() }
 })
 
@@ -71,25 +91,6 @@ test('the workspace Inspector action brings both panels to the advertised state'
     // The Inspector's own close action also collapses the workspace panel.
     await dock.evaluate(node => node.firstElementChild.dispatchEvent(new Event('hide-workspace-inspector')))
     await panels(false, false)
-  } finally { await h.close() }
-})
-
-test('dragging the visible center of the Activity divider resizes the pane', async () => {
-  const h = await createHarness({ canvas: true, dock: true })
-  try {
-    await h.open()
-    const split = h.page.getByRole('separator', { name: 'Resize activity' })
-    const before = Number(await split.getAttribute('aria-valuenow'))
-    const box = await split.boundingBox()
-    const center = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
-    await h.page.mouse.move(center.x, center.y)
-    await h.page.mouse.down()
-    await h.page.mouse.move(center.x, center.y + 40, { steps: 6 })
-    await h.page.mouse.up()
-    const after = Number(await split.getAttribute('aria-valuenow'))
-    assert.ok(Math.abs(after - before - 40) <= 1)
-    await split.press('ArrowUp')
-    assert.equal(Number(await split.getAttribute('aria-valuenow')), after - 8)
   } finally { await h.close() }
 })
 

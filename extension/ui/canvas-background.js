@@ -128,10 +128,10 @@
       return field
     }
     if (sketch && geometry.sketch?.count > 1) {
-      return ui.section(geometry.sketch.count + ' sketch objects', ui.row(
+      return ui.section(geometry.sketch.count + ' sketch objects', geometry.sketch.canGroup ? ui.row(
         action('Make horizontal Auto layout', 'flowRow', 'row'),
         action('Make vertical Auto layout', 'flowColumn', 'column'),
-      ))
+      ) : null)
     }
     if (kind === 'Auto layout') {
       const node = host.ownerDocument.querySelector('#canvas-sketch [data-sketch-id="' + CSS.escape(target.slice(7)) + '"]')

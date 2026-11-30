@@ -30,6 +30,32 @@
     if (text !== undefined) element.textContent = text
     return element
   }
+  ui.inspectorTabs = (id, label, entries) => {
+    const element = ui.element('div', 'li-inspector-tabs')
+    element.id = id
+    element.setAttribute('role', 'tablist')
+    element.setAttribute('aria-label', label)
+    const buttons = entries.map(([id, label, target]) => {
+      const tab = ui.element('button', '', label)
+      tab.id = id
+      tab.type = 'button'
+      tab.setAttribute('role', 'tab')
+      tab.setAttribute('aria-controls', typeof target === 'string' ? target : target.id)
+      if (typeof target !== 'string' && 'ariaControlsElements' in tab) tab.ariaControlsElements = [target]
+      element.append(tab)
+      return tab
+    })
+    element.addEventListener('keydown', event => {
+      const index = buttons.indexOf(event.target)
+      if (index === -1 || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+      event.preventDefault()
+      const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 :
+        (index + (event.key === 'ArrowLeft' ? -1 : 1) + buttons.length) % buttons.length
+      buttons[next].click()
+      buttons[next].focus()
+    })
+    return { element, buttons }
+  }
   ui.pointedElement = (doc, { x, y }, host) => {
     let node = doc.elementFromPoint(x, y)
     if (node === host) return null

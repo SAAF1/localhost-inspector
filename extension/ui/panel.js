@@ -74,18 +74,9 @@
     const status = ui.element('output', 'li-status')
     status.id = 'status'
     status.setAttribute('aria-live', 'polite')
-    const tabs = ui.element('div', 'li-inspector-tabs')
-    tabs.id = 'inspector-tabs'
-    tabs.setAttribute('role', 'tablist')
-    tabs.setAttribute('aria-label', 'Inspector view')
-    for (const [id, label, target] of [['design-tab', 'Design', 'design-view'], ['edits-tab', 'Edits', 'pending-view']]) {
-      const tab = ui.element('button', '', label)
-      tab.id = id
-      tab.type = 'button'
-      tab.setAttribute('role', 'tab')
-      tab.setAttribute('aria-controls', target)
-      tabs.append(tab)
-    }
+    const { element: tabs } = ui.inspectorTabs('inspector-tabs', 'Inspector view', [
+      ['design-tab', 'Design', 'design-view'], ['edits-tab', 'Edits', 'pending-view'],
+    ])
     const design = ui.element('div', 'li-design-view')
     design.id = 'design-view'
     design.setAttribute('role', 'tabpanel')

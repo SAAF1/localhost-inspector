@@ -6,6 +6,16 @@ function contains(parent, child) {
     parent.y + parent.height >= child.y + child.height
 }
 
+export function regionContents(items, regionHierarchy) {
+  const members = new Set()
+  if ([...items].some(item => isRegion(item.record.kind))) {
+    const { children } = regionHierarchy()
+    for (const item of items) for (const child of children.get(item) ?? []) members.add(child)
+    for (const item of members) for (const child of children.get(item) ?? []) members.add(child)
+  }
+  return members
+}
+
 export function sketchRegions(items) {
   const children = new Map()
   if (!items.some(item => isRegion(item.record.kind))) return { roots: items, children, regionAt: () => undefined }

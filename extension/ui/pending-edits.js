@@ -170,13 +170,6 @@
     host.addEventListener('inspector-visibility', () => controls.syncVisibility())
     design.onclick = () => selectTab(false)
     edits.onclick = () => selectTab(true)
-    get('inspector-tabs').addEventListener('keydown', event => {
-      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
-      event.preventDefault()
-      const next = event.key === 'Home' ? false : event.key === 'End' ? true : !current
-      selectTab(next)
-      ;(next ? edits : design).focus()
-    })
     order.setAttribute('aria-haspopup', 'menu')
     order.setAttribute('aria-expanded', 'false')
     order.onclick = () => {
