@@ -12,31 +12,21 @@
       "owner_claim_id": "b9a53e7c-1c98-44eb-a5ae-55d9c1097deb",
       "claim_parent_commit": null,
       "claimed_at": "2026-11-30T10:49:14Z",
-      "last_checkpoint_at": "2026-11-30T12:32:23.589Z",
+      "last_checkpoint_at": "2026-11-30T12:34:42.581Z",
       "owner_released_at": null,
       "release_reason": null,
       "campaign_started_at": "2026-11-30T10:46:00Z",
       "elapsed_deadline": "2026-11-30T22:46:00Z",
       "latest_checkpoint_url": "https://drive.google.com/file/d/1mUBji31k_ThlHcIYyWOabA-P54mvnr3s/view",
       "candidate_manifest_url": "https://drive.google.com/file/d/1NF5tRoPvwDS2aJHOnq9rmGswAYankY-W/view",
-      "aggregate_minutes_spent": 694,
-      "qa_minutes_spent": 220,
+      "aggregate_minutes_spent": 710,
+      "qa_minutes_spent": 231,
       "outstanding_assignment_reservations": [
-        {
-          "owner": "qa_a5",
-          "pool": "QA",
-          "allocated_minutes": 40,
-          "minutes": 9,
-          "stop": "21 minimum; exact live-set D08, separate domain failure and R02",
-          "routing": "gpt-6.2-sol/high",
-          "history": "none",
-          "status": "assigned"
-        },
         {
           "owner": "qa_a5_secondary",
           "pool": "QA",
           "allocated_minutes": 22,
-          "minutes": 12,
+          "minutes": 10,
           "stop": "one focused existing hosted observer, retain earliest failures, no engine modification",
           "routing": "gpt-6.2-sol/high",
           "status": "assigned"
@@ -45,7 +35,7 @@
           "owner": "p4_native_prep",
           "pool": "P4 flexible preparation",
           "allocated_minutes": 45,
-          "minutes": 38,
+          "minutes": 35,
           "status": "assigned",
           "routing": "gpt-6.2-sol/high",
           "stop": "30-minute checkpoint and 45-minute cap"
@@ -54,7 +44,7 @@
           "owner": "p4_b1_control",
           "pool": "QA",
           "allocated_minutes": 40,
-          "minutes": 34,
+          "minutes": 31,
           "status": "assigned",
           "routing": "gpt-6.2-sol/high",
           "stop": "first accountable witness then bounded verification; 15-min first maintenance outcome"
@@ -63,7 +53,7 @@
           "owner": "p4_native_qa",
           "pool": "QA",
           "allocated_minutes": 50,
-          "minutes": 47,
+          "minutes": 45,
           "status": "assigned",
           "routing": "gpt-6.2-sol/high",
           "stop": "first accountable witness then bounded verification; 15-min first maintenance outcome"
@@ -72,7 +62,7 @@
           "owner": "p4_native_maintenance",
           "pool": "QA",
           "allocated_minutes": 50,
-          "minutes": 49,
+          "minutes": 47,
           "status": "assigned",
           "routing": "gpt-6.2-sol/high",
           "stop": "first accountable witness then bounded verification; 15-min first maintenance outcome"
@@ -80,7 +70,6 @@
       ],
       "live_worker_or_job_ids": [
         "work-master",
-        "qa_a5",
         "qa_a5_secondary",
         "p4_native_prep",
         "p4_b1_control",
@@ -128,7 +117,8 @@
         "https://drive.google.com/file/d/1JKvg-6-eZLA_DAPJ6oVq6qh-kExERGqb/view",
         "https://drive.google.com/file/d/1KM0rNPrQb0Yngd66bKTlHLoAD2iX4P12/view",
         "https://drive.google.com/file/d/1z3SUcJpr2-9S0BXQhEwEM_UhNzic1R6J/view",
-        "https://drive.google.com/file/d/1wh7IO8qypPxl-RCbFcelOhwtx9x1WriT/view"
+        "https://drive.google.com/file/d/1wh7IO8qypPxl-RCbFcelOhwtx9x1WriT/view",
+        "https://drive.google.com/file/d/1Nhnwgh3x3H1GbH00I5FLSkhuZHfbCVaZ/view"
       ],
       "completed_ci": [
         {
@@ -142,9 +132,9 @@
         "https://github.com/SAAF1/localhost-inspector/actions/runs/46406978080"
       ],
       "accounting": {
-        "at": "2026-11-30T12:32:23.589Z",
+        "at": "2026-11-30T12:34:42.581Z",
         "method": "Conservative wall-clock assignment bounds charge tool waits once. Provider billing unavailable. Role worker time is within its allocation. The closeout retains the higher previous charge when a worker's narrower reported wall interval excludes initial reservation. Lead began independent B1 witnessed scoring after frozen separate preparation.",
-        "lead_minutes": 107,
+        "lead_minutes": 109,
         "closed": {
           "QA-reservations": 22,
           "common-regressions": 21,
@@ -176,15 +166,15 @@
           "qa_puck_recovery": 15,
           "a4_layout_diagnostic": 11,
           "css_d08_followup": 6,
-          "evidence_appendix": 8
+          "evidence_appendix": 8,
+          "qa_a5": 33
         },
         "active_charged_minutes": {
-          "qa_a5": 31,
-          "qa_a5_secondary": 10,
-          "p4_native_prep": 7,
-          "p4_b1_control": 6,
-          "p4_native_qa": 3,
-          "p4_native_maintenance": 1
+          "qa_a5_secondary": 12,
+          "p4_native_prep": 10,
+          "p4_b1_control": 9,
+          "p4_native_qa": 5,
+          "p4_native_maintenance": 3
         },
         "start_bounds_utc": {
           "pilot-observer": "10:52:02",
@@ -365,6 +355,10 @@
         {
           "owner": "evidence_appendix",
           "charged_minutes": 8
+        },
+        {
+          "owner": "qa_a5",
+          "charged_minutes": 33
         }
       ],
       "b1_sha": "24cd8ffa3434f2733db1629f1fa6ac0d8ea9770c",
@@ -448,10 +442,11 @@
         },
         "A5": {
           "public": "https://github.com/SAAF1/localhost-inspector/actions/runs/46408855294",
-          "phase": "two clean known-case actual workers and ordinary source-only validated (separate re-ID public replay); U1 preparation",
+          "phase": "Finished warm original-set source acceptance and separated fault/Undo/data/cold companions. Lost full-cold registration. No U2.",
           "engine": "4248e76e7e77257257555045ea9f89501d4b3b15",
           "report": "https://drive.google.com/file/d/1a0bC_F4YuJk1d0fGPPCCUVMKMpN4A2eY/view",
-          "prep": "https://drive.google.com/file/d/1oqC-ftD-S7g7gOizN0brxh8oAy-hFXMV/view"
+          "prep": "https://drive.google.com/file/d/1oqC-ftD-S7g7gOizN0brxh8oAy-hFXMV/view",
+          "independent": "https://drive.google.com/file/d/1Nhnwgh3x3H1GbH00I5FLSkhuZHfbCVaZ/view"
         },
         "A6": {
           "public": "https://github.com/SAAF1/localhost-inspector/actions/runs/46409080726",
@@ -509,14 +504,16 @@
         "status": "A4 native declared-region only; enrolled before hidden U2 outcome",
         "engine": "c97b04a6bf1e918f4a0353081eb98311d436188e",
         "public_layout_separate": "https://drive.google.com/file/d/14gIJ_jmLrFCar82dODl8M2wpvHCpOBjF/view",
-        "u1_integrity_run": 46417809361
+        "u1_integrity_run": 46417809361,
+        "prep_candidate_first": "80e5df4e6efccaec772d030865cce66053c8db2d (public smoke pending)"
       },
       "A4_public_layout_url": "https://drive.google.com/file/d/14gIJ_jmLrFCar82dODl8M2wpvHCpOBjF/view",
       "A4_independent_recovery_url": "https://drive.google.com/file/d/1JKvg-6-eZLA_DAPJ6oVq6qh-kExERGqb/view",
       "current_notes": "U1 original Puck overwrite still negative. Independent previously reserved repair transfer on same DrawDB region qualified declared-region model for P4 only. A5 cold helper loses sets, clean source Keep proven.",
       "P4_native_maintenance_private": "https://drive.google.com/file/d/1KM0rNPrQb0Yngd66bKTlHLoAD2iX4P12/view",
       "A1_A6_D08_and_matrix": "https://drive.google.com/file/d/1z3SUcJpr2-9S0BXQhEwEM_UhNzic1R6J/view",
-      "portable_evidence_url": "https://drive.google.com/file/d/1wh7IO8qypPxl-RCbFcelOhwtx9x1WriT/view"
+      "portable_evidence_url": "https://drive.google.com/file/d/1wh7IO8qypPxl-RCbFcelOhwtx9x1WriT/view",
+      "A5_independent_url": "https://drive.google.com/file/d/1Nhnwgh3x3H1GbH00I5FLSkhuZHfbCVaZ/view"
     }
   ]
 }
