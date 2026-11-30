@@ -26,7 +26,9 @@ export function requestedGuiChoice(window, state) {
   } catch { return null }
 }
 
-export function mountGuiAlternatives(toolbar, { getPreview, endpoint = './gui-alternatives', originalUrl, initialChoice, onState, onVariation } = {}) {
+export function mountGuiAlternatives(toolbar, {
+  getPreview, returnToView, endpoint = './gui-alternatives', originalUrl, initialChoice, onState, onVariation,
+} = {}) {
   const document = toolbar.ownerDocument
   const control = document.createElement('div')
   control.className = 'gui-alternatives'
@@ -50,6 +52,7 @@ export function mountGuiAlternatives(toolbar, { getPreview, endpoint = './gui-al
       </div>
       <div data-gui="switch" hidden>
         <label>Show an alternative <select data-gui="choices"></select></label>
+        <button type="button" data-gui="return-view" hidden>Return to saved alternative view</button>
         <div class="gui-actions">
           <button type="button" data-gui="keep">Keep this</button>
           <button type="button" data-gui="retry" hidden>Retry switch</button>
@@ -112,8 +115,8 @@ export function mountGuiAlternatives(toolbar, { getPreview, endpoint = './gui-al
     onVariation?.(value.ack && { setId: state.setId, ...value.ack })
     render()
   }, initialChoice)
-  function selection() {
-    const { document, route, frame, sourceGeneration, selection } = getPreview() ?? {}
+  function selection(view = getPreview()) {
+    const { document, route, frame, sourceGeneration, selection } = view ?? {}
     if (!sourceGeneration || !selection?.generation || !selection.node?.isConnected ||
         selection.node.ownerDocument !== document) return null
     return { route, frame, generation: sourceGeneration + ':' + selection.generation,
@@ -122,7 +125,8 @@ export function mountGuiAlternatives(toolbar, { getPreview, endpoint = './gui-al
 
   function render() {
     const phase = state?.mutable && !state.candidateRecovery ? state.phase : undefined
-    const live = selection()
+    const view = getPreview()
+    const live = selection(view)
     element('create').hidden = !state?.enabled || Boolean(state.candidateRecovery) || active.has(phase)
     element('selection').textContent = live?.target
       ? 'Selected ' + (live.target.text || live.target.tag) : 'Command-click an element in the live app.'
@@ -142,6 +146,9 @@ export function mountGuiAlternatives(toolbar, { getPreview, endpoint = './gui-al
     element('reissue').hidden = !state?.requestStale
     element('cancel-request').hidden = phase !== 'generating'
     element('switch').hidden = phase !== 'ready'
+    element('return-view').hidden = !returnToView || !state?.enabled || !state?.frame || !state?.route ||
+      (view?.frame === state.frame && view?.route === state.route)
+    element('return-view').disabled = busy
     element('candidate-recovery').hidden = !state?.candidateRecovery
     element('resume-candidate').disabled = element('restore-candidate').disabled = busy
     if (options !== state?.choices) {
@@ -273,6 +280,21 @@ export function mountGuiAlternatives(toolbar, { getPreview, endpoint = './gui-al
   }
   choices.onchange = () => { error = ''; void relay.activate(choices.value) }
   element('retry').onclick = () => { error = ''; void relay.activate(runtime.wanted) }
+  element('return-view').onclick = async () => {
+    if (busy) return
+    busy = true
+    error = ''
+    render()
+    try {
+      if (!await returnToView(state.frame, state.route)) throw Error('The saved alternative view could not be reopened.')
+      relay.connect(state)
+    } catch (failure) {
+      error = failure.message
+    } finally {
+      busy = false
+      render()
+    }
+  }
   element('keep').onclick = () => {
     const render = relay.check()
     if (render) void act('keep', { render })

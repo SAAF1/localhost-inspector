@@ -230,3 +230,90 @@ test('Open source proposal keeps the native directory route and current record q
   await proposalApp.getByText('Proposal: original', { exact: true }).waitFor()
   assert.equal(await proposalApp.locator('body').evaluate(() => location.pathname + location.search), current)
 })
+
+test('Return to saved alternative view checks the exact native hash and record before Keep', async t => {
+  const directory = await mkdtemp(join(tmpdir(), 'inspector-alternative-return-'))
+  const appRoot = join(directory, 'app')
+  await mkdir(appRoot)
+  const originalPort = await port()
+  const proposalPort = await port()
+  const original = 'http://127.0.0.1:' + originalPort
+  const origin = 'http://127.0.0.1:' + proposalPort
+  const workspace = '/__inspector-flow/'
+  const saved = '/startup/?record=saved'
+  const frame = { id: 'startup', route: '/startup/', label: 'Startup', heading: 'Startup', steps: [], checkpoint: [] }
+  await writeFile(join(directory, 'map.json'), JSON.stringify({
+    origin: original, frames: [frame], connections: [], viewport: { width: 1000, height: 700 },
+  }))
+  await writeFile(join(appRoot, 'index.html'), `<main>
+    <h1 data-gui-variation="public-set">Startup</h1>
+    <a href="#/">Native home hash</a>
+    <a href="/startup/?record=other">Open another record</a>
+  </main><script>
+    const heading = document.querySelector('h1')
+    const show = () => {
+      const choice = localStorage.getItem('gui:variation:public-set')
+      heading.dataset.guiVariant = ['compact', 'large'].includes(choice) ? choice : 'original'
+    }
+    window.addEventListener('gui:variation', event => {
+      if (event.detail.set === 'public-set') show()
+    })
+    show()
+  </script>`)
+  const child = spawn(process.execPath, ['scripts/flow/serve.mjs', appRoot, String(proposalPort), directory, '--original-port', String(originalPort)])
+  t.after(async () => {
+    if (child.exitCode === null && child.signalCode === null) {
+      const closed = once(child, 'exit')
+      child.kill()
+      await closed
+    }
+    await rm(directory, { recursive: true, force: true })
+  })
+  await Promise.race([once(child.stdout, 'data'), once(child, 'exit').then(([code]) => {
+    throw Error('Preview host exited ' + code)
+  })])
+  const browser = await chromium.launch({ executablePath: process.env.INSPECTOR_BROWSER })
+  t.after(() => browser.close())
+  const page = await browser.newPage()
+  const failures = []
+  page.on('pageerror', error => failures.push(error.message))
+  await page.route(origin + workspace + 'map.json', async route => {
+    const response = await route.fetch()
+    await route.fulfill({ response, json: { ...await response.json(), sourceAlternatives: true } })
+  })
+  await page.route(origin + workspace + 'gui-alternatives', route => route.fulfill({ json: {
+    phase: 'ready', revision: 2, setId: 'public-set', mutable: true, enabled: true,
+    frame: frame.id, route: saved, sourceDigest: 'test-source',
+    choices: [{ id: 'original', name: 'Original' }, { id: 'compact', name: 'Compact' }, { id: 'large', name: 'Large' }],
+  } }))
+  const params = new URLSearchParams({ context: '1', frame: frame.id, page: saved })
+  await page.goto(origin + workspace + '#' + params)
+  const app = page.frameLocator('#app-preview')
+  const panel = page.getByRole('region', { name: 'Source alternatives' })
+  const choices = panel.getByRole('combobox', { name: 'Show an alternative' })
+  const restore = panel.getByRole('button', { name: 'Return to saved alternative view' })
+  const keep = panel.getByRole('button', { name: 'Keep this' })
+  const heading = app.getByRole('heading', { name: 'Startup' })
+  await heading.waitFor()
+  await page.getByRole('button', { name: 'Alternatives', exact: true }).click()
+  await choices.selectOption('large')
+  await panel.getByRole('status').filter({ hasText: 'Showing Large.' }).waitFor()
+  assert.equal(await keep.isEnabled(), true)
+  assert.equal(await restore.isVisible(), false)
+
+  for (const [link, route] of [['Native home hash', saved + '#/'], ['Open another record', '/startup/?record=other']]) {
+    await app.getByRole('link', { name: link }).click()
+    await restore.waitFor()
+    assert.equal(await heading.evaluate(() => location.pathname + location.search + location.hash), route)
+    assert.equal(await heading.getAttribute('data-gui-variant'), 'large')
+    assert.equal(await choices.inputValue(), '')
+    assert.equal(await choices.isDisabled(), true)
+    assert.equal(await keep.isDisabled(), true)
+    await restore.click()
+    await panel.getByRole('status').filter({ hasText: 'Showing Large.' }).waitFor()
+    assert.equal(await heading.evaluate(() => location.pathname + location.search + location.hash), saved)
+    assert.equal(await keep.isEnabled(), true)
+    assert.equal(await restore.isVisible(), false)
+  }
+  assert.deepEqual(failures, [])
+})

@@ -1688,7 +1688,14 @@ if (data.sourceAlternatives) {
     import('./gui-alternatives.mjs'), import('./proposal-refresh-panel.mjs'),
   ])
   alternativesPanel = mountGuiAlternatives(toolbar, { getPreview: sourcePreview, originalUrl: comparison.otherOrigin,
-    initialChoice: consumeRefreshedChoice(window) })
+    initialChoice: consumeRefreshedChoice(window), async returnToView(id, route) {
+      const address = localPreviewUrl(route, location.origin)
+      const frame = address && nativeRoute(address) === route && resolveProposalFrame(data.frames, id, route, location.origin)
+      if (!frame || !await activate({ ...frame, route, destination: route })) return false
+      const current = sourcePreview()
+      return current?.frame === id && current?.route === route
+    },
+  })
   if (data.sourceRefresh) {
     mountProposalRefresh(toolbar, () => {
       const context = comparisonContext()

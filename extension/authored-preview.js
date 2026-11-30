@@ -135,6 +135,14 @@
       clear, commit, restore, needsRestore,
       invalidateSource() { recheckBaseline = true },
       scope: resolve,
+      renderedScope(edit) {
+        const scope = resolve(edit)
+        if (!ui.sameAuthoredScope(mounted.get(edit.id), scope)) return null
+        const key = ownerKey(edit)
+        const current = applied.findLast(record => ownerKey(record) === key)
+        if (!current || !scope.members.every(node => renderedValue(node, edit.property) === current.observed)) return null
+        return { count: scope.members.length, value: current.observed }
+      },
       blocked(owner, property, edits) {
         const key = ownerKey({ authoredOwner: owner, property })
         return edits.some(edit => ownerKey(edit) === key && mounted.get(edit.id)?.status === 'conflict')

@@ -28,6 +28,7 @@
     onSelect: () => {
       selectionVersion++
       if (!host.isConnected) return
+      if (selection.selectedByGesture && get('pending-status').textContent && !get('pending-status').hasAttribute('data-error')) status('')
       renderSelection()
       if (host.hasAttribute('data-workspace-toolbar')) {
         const target = selection.current?.isConnected ? selection.current : document
@@ -210,6 +211,17 @@
       ? 'Command-click the original element, then choose Reconnect saved edit.' : fallback
   }
 
+  function showSharedPreview(id, requireMissingEvidence = false) {
+    if (comparing) return false
+    const scope = recovery.renderedSharedScope(id)
+    if (!scope || (requireMissingEvidence && scope.hasOccurrenceEvidence)) return false
+    selection.select(null)
+    const elements = scope.count === 1 ? ' element' : ' elements'
+    status('Shared corners are previewed at ' + scope.value + ' on ' + scope.count + elements +
+      '. Inspector couldn’t identify the original element. Command-click the intended element to inspect it.', false, true)
+    return true
+  }
+
   async function reconnectOccurrence(id) {
     const node = selection.current
     const path = currentRoute
@@ -269,6 +281,7 @@
         sessionStorage.removeItem(editDestinationKey)
       }
       if (isCanvasExpanded?.()) openEditRoute(route())
+      if (!wrongState && showSharedPreview(edit.id, true)) return false
       if (!wrongState && !edit.template && recovery.canLocate(edit.id)) {
         if (rememberEditDestination(edit)) return pickDestination(navigation)
       }
@@ -380,11 +393,14 @@
           return true
         }
         if (!isCurrent()) return false
+        if (!busy && showSharedPreview(destination.id, true)) return false
         if (!canLocate || performance.now() >= deadline) break
         status('Waiting for the original page to show the saved element.')
         await new Promise(resolve => setTimeout(resolve, 50))
       }
-      if (isCurrent()) status(missingEditTarget(destination.id, 'Opened the page. Couldn’t locate the element for this edit.'), true)
+      if (isCurrent() && !showSharedPreview(destination.id)) {
+        status(missingEditTarget(destination.id, 'Opened the page. Couldn’t locate the element for this edit.'), true)
+      }
       return false
     } finally {
       if (isCurrent()) sessionStorage.removeItem(editDestinationKey)
@@ -671,12 +687,12 @@
   }
   const route = () => ui.editRoute(location)
   const isCurrentRoute = (path, version) => isLiveDocument() && path === route() && version === activeRouteVersion
-  function status(message, error = false) {
+  function status(message, error = false, showInPending = error) {
     const notice = get('status')
     notice.textContent = message
     notice.toggleAttribute('data-error', error)
     const pendingNotice = get('pending-status')
-    pendingNotice.textContent = error ? message : ''
+    pendingNotice.textContent = showInPending ? message : ''
     pendingNotice.toggleAttribute('data-error', error)
   }
   const send = (message) => window.phaseABridge(message)
@@ -948,7 +964,7 @@
       editRoute, sourceContext: ui.describeSourceContext(node),
     })
     if (!edit.target.key && !edit.target.id && !edit.target.anchor && target.text) {
-      edit.target.textFingerprint = await ui.previewOccurrenceFingerprint(target.text)
+      edit.target.textFingerprint = await ui.previewOccurrenceFingerprint(node, scope.members)
     }
     edit.authoredOwner = scope.owner
     edit.restore = 'unique'

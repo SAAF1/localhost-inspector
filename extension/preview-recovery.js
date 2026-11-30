@@ -295,7 +295,10 @@
   ui.matchesPreviewTarget = matchesTarget
   ui.ownsPreviewDeclaration = ownsDeclaration
   ui.isPreviewContextAttribute = contextAttribute
-  ui.previewOccurrenceFingerprint = fingerprint
+  ui.previewOccurrenceFingerprint = (node, members) => {
+    const text = labelOf(node)
+    if (text && members.every(member => member === node || labelOf(member) !== text)) return fingerprint(text)
+  }
   const templateMatches = (edit, node) => node.isConnected && templateOf(node) === edit.template &&
     node.localName === edit.target.tag && node.getAttribute('data-slot') === edit.target.slot
   const templateNodes = edit => Array.from(document.querySelectorAll(
@@ -778,6 +781,15 @@
       get hasAttachedButtonSize() {
         return Array.from(attached.values()).some(entry => entry.property === 'button-size')
       },
+      renderedSharedScope(id) {
+        const edit = saved.get(id)
+        if (!edit?.authoredOwner || !inState(edit, currentState())) return null
+        const scope = authored.renderedScope(edit)
+        if (!scope) return null
+        const { key, id: elementId, anchor, textFingerprint } = edit.target
+        return { ...scope, hasOccurrenceEvidence: Boolean(key || elementId || anchor || textFingerprint ||
+          authoredOccurrences.get(id)?.isConnected) }
+      },
       previewNode(id) {
         const edit = saved.get(id)
         if (edit?.authoredOwner && authored.projected(id) && inState(edit, currentState())) {
@@ -807,7 +819,7 @@
             if (hashes.filter(hash => hash === edit.target.textFingerprint).length === 1) {
               node = members[hashes.indexOf(edit.target.textFingerprint)]
             }
-          } else if (members.length === 1) node = members[0]
+          }
           if (!node || !isCurrent() || saved.get(id) !== edit || !authored.scope(edit).members?.includes(node)) return null
           authoredOccurrences.set(id, node)
           return node

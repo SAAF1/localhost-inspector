@@ -105,3 +105,77 @@ test('normal selection refuses an unmarked child and Parent makes the actual sha
     assert.deepEqual((await h.journal()).map(edit => edit.id), [first.id, independent.id])
   } finally { await h.close() }
 })
+
+test('a saved shared preview without occurrence evidence reports the live scope and never chooses a remaining peer', async () => {
+  const openReservations = async journal => {
+    const h = await createHarness({ pendingEdits: true, journal, appStyles: `
+      @layer utilities { .rounded-sm { border-radius: 4px } }
+      [data-reservation] button { width: 90px; height: 32px }
+    ` })
+    try {
+      await h.app.evaluate(() => {
+        const reservation = (record, site) => {
+          const row = document.createElement('section')
+          row.dataset.reservation = record
+          row.innerHTML = '<h2></h2><button type="button" title="Confirm reservation" class="rounded-sm"><svg aria-hidden="true" width="12" height="12"></svg></button>'
+          row.querySelector('h2').textContent = record
+          const button = row.querySelector('button')
+          const revision = 'c'.repeat(64)
+          button.setAttribute('data-oid', site)
+          button.setAttribute('data-li-revision', revision)
+          button.setAttribute('data-li-onlook-source', JSON.stringify({
+            sourceRoot: 'd'.repeat(64), revision, site: 'onlook-' + site, file: 'src/Reservation.jsx',
+            tag: 'button', className: 'rounded-sm', utility: 'rounded-sm',
+          }))
+          return row
+        }
+        document.body.prepend(reservation('second', '3'.repeat(20)),
+          reservation('original', '3'.repeat(20)), reservation('separate', '4'.repeat(20)))
+      })
+      await h.open()
+      return h
+    } catch (error) {
+      await h.close()
+      throw error
+    }
+  }
+  const button = record => '[data-reservation="' + record + '"] button'
+  let saved
+  const original = await openReservations()
+  try {
+    await original.select(button('original'))
+    await original.enter('Corner radius', 12)
+    await original.settled()
+    saved = (await original.journal())[0]
+    assert.equal(saved.target.id, null)
+    assert.equal(saved.target.key, null)
+    assert.equal(saved.target.textFingerprint, undefined)
+  } finally { await original.close() }
+
+  const reopened = await openReservations([saved])
+  try {
+    const radius = record => reopened.css('border-radius', button(record))
+    await reopened.app.waitForFunction(selector => getComputedStyle(document.querySelector(selector)).borderRadius === '12px', button('second'))
+    await reopened.showEdits()
+    const row = reopened.host.locator('.li-pending-open[data-edit-id="' + saved.id + '"]')
+    const notice = reopened.host.locator('#pending-status')
+    await row.click()
+    await notice.getByText(/Shared corners are previewed at 12px on 2 elements.*Command-click/).waitFor({ timeout: 5000 })
+    assert.equal(await notice.getAttribute('data-error'), null)
+    assert.equal(await reopened.host.locator('#pending-list [data-selected]').count(), 0)
+    assert.equal(await reopened.host.locator('#outline').isVisible(), false)
+    assert.deepEqual(await Promise.all(['original', 'second', 'separate'].map(radius)), ['12px', '12px', '4px'])
+
+    await reopened.app.locator('[data-reservation="original"]').evaluate(node => node.remove())
+    await row.click()
+    await notice.getByText(/Shared corners are previewed at 12px on 1 element\./).waitFor({ timeout: 5000 })
+    assert.equal(await reopened.host.locator('#pending-list [data-selected]').count(), 0)
+    assert.equal(await reopened.host.locator('#outline').isVisible(), false)
+    assert.equal(await radius('separate'), '4px')
+
+    await reopened.select(button('second'))
+    await reopened.host.locator('#outline').waitFor()
+    assert.equal(await reopened.field('Corner radius').inputValue(), '12')
+    assert.deepEqual(await reopened.journal(), [saved])
+  } finally { await reopened.close() }
+})
