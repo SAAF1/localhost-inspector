@@ -47,6 +47,8 @@ jobs:
         env:
           TZ: UTC
           LANG: C.UTF-8
+          QA_CASES: D04,D05,D06,D07,D08
+          QA_OBSERVER_REVISION: 3
         run: |
           set -o pipefail
           evidence="$RUNNER_TEMP/b1-u1-extra-evidence"

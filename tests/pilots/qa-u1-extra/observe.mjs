@@ -9,6 +9,7 @@ import { promisify } from 'node:util'
 import { chromium } from 'playwright'
 import { drawdb, observeDrawdb } from '../control-prep/app-state.mjs'
 import { processOwner, waitFor } from '../durable/native-queue-host.mjs'
+import { checkVariantCycle } from './variant-d08.mjs'
 
 const exec=promisify(execFile)
 const repo=process.cwd()
@@ -41,6 +42,7 @@ function diagnostic(locator,property) {
 }
 
 async function trial(testCase,perform,narrow=false) {
+  if(process.env.QA_CASES && !process.env.QA_CASES.split(',').includes(testCase))return
   const root=await mkdtemp(join(tmpdir(),'inspector-u1-extra-'))
   const studioDir=join(root,'studio')
   const services=processOwner()
@@ -49,7 +51,7 @@ async function trial(testCase,perform,narrow=false) {
   let context
   let page
   function record(stage,details={}) {
-    const row={id:'20261130-r01/B1/U1/'+testCase+'/retry-after-navigation-observer/'+(rows.length+1),at:new Date().toISOString(),stage,...details}
+    const row={id:'20261130-r01/B1/U1/'+testCase+'/observer-'+(process.env.QA_OBSERVER_REVISION||'3')+'/'+(rows.length+1),at:new Date().toISOString(),stage,...details}
     rows.push(row)
     console.log(JSON.stringify(row))
   }
@@ -151,7 +153,7 @@ async function trial(testCase,perform,narrow=false) {
       } else await action()
       return result
     }
-    async function select(locator,selector) {
+    async function select(locator,selector,position) {
       const levels=selector?await locator.evaluate((n,selector)=>{
         const target=n.closest(selector)
         if(!target) throw Error('Could not verify DOM ancestor '+selector)
@@ -159,7 +161,7 @@ async function trial(testCase,perform,narrow=false) {
         while(n!==target){n=n.parentElement;levels++}
         return levels
       },selector):0
-      await locator.click({modifiers:['Meta']})
+      await locator.click({modifiers:['Meta'],...(position?{position}:{})})
       await panel('#design-tab',true)
       for(let i=0;i<levels;i++)await panel('#parent',true)
       record('select',{levels,view:await display(),panel:await panel()})
@@ -179,7 +181,20 @@ async function trial(testCase,perform,narrow=false) {
       record('edit',{value,entered,actual:{first,final},journalBefore:starting.revision,journal:stored,panel:await panel(),view:await display()})
       return {stored,final}
     }
-    const inspector={page,panel,select,numeric,read:diagnostic,display,record,handoff,fork,catalog,version,context}
+    async function directPoint(locator) {
+      await locator.scrollIntoViewIfNeeded()
+      return locator.evaluate(n=>{
+        const r=n.getBoundingClientRect()
+        for(const y of [r.height/2,2,r.height-2]){
+          for(const x of [2,5,r.width-3,r.width/2]){
+            if(document.elementFromPoint(r.left+x,r.top+y)===n)return {x,y}
+          }
+        }
+        throw Error('No actual pointer point selects the exact DOM node')
+      })
+    }
+    const inspector={page,panel,select,numeric,read:diagnostic,display,record,handoff,fork,catalog,version,context,
+      studio,worker,extensionId,studioDir,repo,source,recordRoot:root,directPoint,evidence}
     await perform(inspector)
     record('final-unchanged-source',{status:(await exec('git',['status','--porcelain'],{cwd:version.app})).stdout.trim()})
   } catch(error) {
@@ -251,12 +266,12 @@ await trial('D03',async ({page,select,read,numeric,record})=>{
   record('other real owner use',{title:await read(page.locator(fieldName('title')),'font-size')})
 })
 
-await trial('D04',async ({page,select,read,display,record,panel})=>{
-  const track=page.locator('.segmented-bg').filter({has:page.getByRole('button',{name:'Structure',exact:true})})
+await trial('D04',async ({page,select,read,display,record,panel,directPoint})=>{
+  const track=page.locator('.segmented-bg').filter({has:page.locator('.segmented-item').filter({hasText:'Structure'})})
   const active=track.locator('.segmented-item-active')
   const before=await read(track.locator('.segmented-item'),'background-color')
   const tokens=()=>active.evaluate(n=>['--semi-color-bg-1','--semi-color-bg-2','--semi-color-bg-3'].map(x=>[x,getComputedStyle(n).getPropertyValue(x).trim()]))
-  await select(active)
+  await select(active,undefined,await directPoint(active))
   const palette=await panel('button[aria-label="Fill variables"]')
   if (palette&&!palette.disabled) {
     await panel('button[aria-label="Fill variables"]',true)
@@ -264,28 +279,32 @@ await trial('D04',async ({page,select,read,display,record,panel})=>{
     await page.keyboard.press('Escape')
   }
   record('named token capability',{before,palette,literal:await panel('#control-background-color'),view:await display(),tokens:await tokens()})
-  await track.getByRole('button',{name:'Code',exact:true}).click()
+  await track.locator('.segmented-item').filter({hasText:'Code'}).click()
   record('ordinary segment switch',{after:await read(track.locator('.segmented-item'),'background-color'),track:await read(track,'background-color')})
   const theme=page.locator('.toolbar-theme button').filter({has:page.locator('.fa-circle-half-stroke')})
   await theme.click()
   record('ordinary dark theme',{view:await display(),after:await read(track.locator('.segmented-item'),'background-color'),tokens:await tokens()})
 })
 
-await trial('D05',async ({page,select,read,record,panel})=>{
+await trial('D05',async ({page,select,read,record,panel,directPoint})=>{
   const eye=header=>header.locator('button.semi-button').filter({has:page.locator('[class*="eye"]')}).first()
   const users=eye(tableHeader(page,'users'))
   const posts=eye(tableHeader(page,'blog_posts'))
-  await select(users)
+  await select(users,undefined,await directPoint(users))
   const control=await panel('#control-button-size')
   record('component prop affordance',{control,users:await read(users,'height'),posts:await read(posts,'height'),
-    add:await read(page.getByRole('button',{name:'Add table',exact:true}),'height'),panel:await panel()})
+    add:await read(page.getByText('Add table',{exact:true}),'height'),panel:await panel()})
   const active=()=>page.locator('#canvas foreignObject').evaluateAll(nodes=>nodes.map(n=>n.textContent.slice(0,35)))
+  await panel('#close-inspector',true)
   await users.focus()
+  assert.equal(await users.evaluate(node=>document.activeElement===node),true)
   const before=await active()
-  await page.keyboard.press('Enter')
+  const beforeIcon=await users.locator('[class*="eye"]').first().getAttribute('class')
+  await users.press('Space')
+  record('first keyboard action',{before,beforeIcon,after:await active(),afterIcon:await users.locator('[class*="eye"]').first().getAttribute('class')})
   await waitFor(async()=> !(await active()).some(n=>n.startsWith('users')),'User table did not hide')
   const hidden=await active()
-  await page.keyboard.press('Enter')
+  await users.press('Space')
   await waitFor(async()=> (await active()).some(n=>n.startsWith('users')),'User table did not reshow')
   record('native eye keyboard toggle',{before,hidden,after:await active()})
 })
@@ -302,9 +321,22 @@ await trial('D06',async ({page,select,read,record,display,panel,fork})=>{
     record('wide unedited guard',{view:await display(),grid:await read(grid,'row-gap')})
   }
   await page.setViewportSize({width:390,height:844})
+  await panel('#close-inspector',true)
   const editor=await fork()
   record('narrow ordinary fork',{view:await display(),nativeUrl:editor.url()})
+  await editor.setViewportSize({width:1280,height:900})
+  const file=editor.getByText('File',{exact:true}).first()
+  await file.click()
+  await editor.getByText('Rename',{exact:true}).click()
+  await editor.getByPlaceholder('Name',{exact:true}).last().fill('QA Design Baseline')
+  await editor.getByRole('dialog').getByRole('button',{name:/^(ok|confirm|rename|save)$/i}).last().click()
+  await file.click()
+  await editor.getByText('Save as template',{exact:true}).click()
   await editor.close()
+  await page.bringToFront()
+  await page.getByText('Your templates',{exact:true}).click()
+  await page.getByText('QA Design Baseline',{exact:true}).waitFor()
+  record('narrow custom baseline',{view:await display(),customGrid:await read(page.locator('.grid.gap-8:visible'),'row-gap')})
 },true)
 
 await trial('D07',async ({page,select,read,numeric,record})=>{
@@ -317,7 +349,7 @@ await trial('D07',async ({page,select,read,numeric,record})=>{
   await numeric('#control-border-radius',2,scope)
   await numeric('#control-border-radius',3,scope)
   const prior=new Set(await page.locator('.semi-collapse-header [class*="text-ellipsis"]').allTextContents())
-  await page.getByRole('button',{name:'Add table',exact:true}).click()
+  await page.getByText('Add table',{exact:true}).click()
   const names=await page.locator('.semi-collapse-header [class*="text-ellipsis"]').allTextContents()
   const newTitle=names.find(name=>!prior.has(name))
   assert.ok(newTitle,'New native table was not visible')
@@ -326,30 +358,14 @@ await trial('D07',async ({page,select,read,numeric,record})=>{
   await edit.fill('check_audit_ledger')
   await edit.press('Tab')
   await page.keyboard.press('Control+s')
-  const state=await observeDrawdb(page)
-  record('future table creation',{newTitle,saved:state.indexedDB.diagrams.some(d=>d.tables?.some(t=>t.name==='check_audit_ledger')),
-    view:page.url(),row:await read(stripe('check_audit_ledger'),'border-radius'),scene:await scope()})
+  let state
+  await waitFor(async()=>{state=await observeDrawdb(page);return state.indexedDB.diagrams.some(d=>d.tables?.some(t=>t.name==='check_audit_ledger'))},
+    'New diagram table did not reach saved app data')
+  record('future table creation',{newTitle,saved:true,view:page.url(),diagramIds:state.indexedDB.diagramIds,
+    row:await read(stripe('check_audit_ledger'),'border-radius'),scene:await scope()})
+  await page.reload({waitUntil:'domcontentloaded'})
+  await tableHeader(page,'check_audit_ledger').waitFor()
+  record('future table reopened',{view:page.url(),row:await read(stripe('check_audit_ledger'),'border-radius'),scene:await scope()})
 })
 
-await trial('D08',async ({page,select,read,panel,record,catalog,version,context})=>{
-  const toolbar=page.locator('.toolbar-theme.rounded-xl').first()
-  const file=toolbar.getByText('File',{exact:true}).first()
-  await select(file,'.toolbar-theme.rounded-xl')
-  const field=await panel('#control-border-radius')
-  const ordinary=await read(toolbar,'border-radius')
-  await file.click()
-  await page.getByText('Save as template',{exact:true}).waitFor()
-  await page.keyboard.press('Escape')
-  const disappeared=!(await page.getByText('Save as template',{exact:true}).isVisible())
-  await page.keyboard.press('Control+s')
-  const shell=await context.newPage()
-  try {
-    await shell.goto(version.origin+'/__inspector-flow/?page=%2Feditor&editor=extension',{waitUntil:'domcontentloaded',timeout:10000})
-    const picker=shell.getByRole('combobox',{name:'Design version'})
-    await picker.waitFor({timeout:7000})
-    record('actual design route alternatives affordance',{field,ordinary,ordinaryFileEscape:disappeared,unmodifiedFork:page.url(),
-      shell: shell.url(),frame:await shell.frameLocator('#app-preview').locator('html').evaluate(()=>location.href),
-      choices:await picker.locator('option').allTextContents(),
-      reason:'Picker exists at Studio map. Actual native fork could not yet be established in two editable Studio artifacts.'})
-  } finally { await shell.close();await catalog.bringToFront() }
-})
+await trial('D08',checkVariantCycle)
