@@ -1,0 +1,13 @@
+diff --git a/src/pages/Templates.jsx b/src/pages/Templates.jsx
+index b542a8e7d5ce5ff834c228b8baa7caf1a669b22e..725315d5117736a81aa62261c97cecb23ead53a7 100644
+--- a/src/pages/Templates.jsx
++++ b/src/pages/Templates.jsx
+@@ -66,7 +66,7 @@ export default function Templates() {
+                 {defaultTemplates?.map((t, i) => (
+                   <div
+                     key={t.id}
+-                    className="bg-gray-100 hover:translate-y-[-6px] transition-all duration-300 border rounded-md"
++                    className="bg-gray-100 hover:translate-y-[-6px] transition-all duration-300 border rounded-[14px]"
+                   >
+                     <div className="h-48">
+                       <Thumbnail
