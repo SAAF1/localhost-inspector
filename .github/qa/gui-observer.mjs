@@ -19,15 +19,45 @@ const ids = surface => surface.locator('body').evaluate(() => (JSON.parse(localS
 const tagOnCard = (surface, note) => surface.getByText(note.title, { exact: true })
   .locator('xpath=ancestor::*[.//button[@title="Archive"]][1]').getByText(tagText(note.tag))
 
+async function nativeFormSnapshot(surface) {
+  return surface.locator('body').evaluate(node => {
+    const visible = item => item.getClientRects().length && getComputedStyle(item).visibility === 'visible'
+    return {
+      origin: node.ownerDocument.location.origin, route: node.ownerDocument.location.pathname,
+      ready: node.ownerDocument.readyState, generation: node.ownerDocument.defaultView.performance.timeOrigin,
+      controls: [...node.querySelectorAll('input,textarea,button')].filter(visible).slice(0, 18).map(item => ({
+        tag: item.tagName, placeholder: item.placeholder, label: item.title || item.getAttribute('aria-label') || item.innerText.trim().slice(0, 28),
+      })),
+    }
+  }).catch(() => null)
+}
+
 async function addNote(surface, { title, tag }) {
-  await surface.getByRole('button', { name: 'Add Note', exact: true }).click()
-  await surface.getByPlaceholder('Title', { exact: true }).fill(title)
-  await surface.getByPlaceholder('Take a note...').fill('Independent ordinary GUI check')
+  const plus = surface.getByRole('button', { name: 'Add Note', exact: true })
+  const name = surface.getByPlaceholder('Title', { exact: true })
+  await plus.click()
+  if (!await name.waitFor({ state: 'visible', timeout: 2200 }).then(() => true, () => false)) {
+    const observed = await nativeFormSnapshot(surface)
+    record('native-form-after-first-click', observed)
+    if (await plus.isVisible()) {
+      await plus.click()
+      await name.waitFor({ state: 'visible' })
+      record('normal-compose-retry', { titleVisible: true })
+    }
+  }
+  const body = surface.getByPlaceholder('Take a note...')
   const input = surface.getByPlaceholder('Add tag and press Enter')
-  await input.fill(tag)
+  for (const [control, locator, value] of [['title', name, title], ['note body', body, 'Independent ordinary GUI check'], ['tag', input, tag]]) {
+    try { await locator.fill(value) }
+    catch (error) {
+      record('unavailable-native-form-control', { control, app: await nativeFormSnapshot(surface) })
+      throw error
+    }
+  }
   await input.press('Enter')
   await surface.getByRole('button', { name: 'Save Note', exact: true }).click()
   await tagOnCard(surface, { title, tag }).waitFor()
+  record('native-tagged-record', { cards: (await ids(surface)).length, tagOnCard: true })
 }
 
 async function cardStyles(surface) {
@@ -179,6 +209,7 @@ try {
   await prepare()
   const studio = await openStudio()
   page = studio.page
+  page.on('pageerror', error => record('candidate-runtime-error', { error: error.name, message: error.message.split('\n')[0].slice(0, 120) }))
   workspace = page.url()
   const surface = studio.frame
   stage = 'actual native tagged records'
@@ -242,6 +273,7 @@ try {
   if (page) {
     const status = page.getByRole('region', { name: 'Source alternatives', exact: true }).getByRole('status')
     const userNotice = await status.textContent({ timeout: 1000 }).catch(() => null)
+    await page.screenshot({ path: join(data, 'gui-failure.png') }).catch(() => {})
     if (userNotice) record('normal-user-notice', { message: userNotice.replace(/\/[^\s]+\.(?:jsx?|tsx?)/g, '[source file]').slice(0, 300) })
   }
   process.exitCode = 1

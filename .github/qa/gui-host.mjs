@@ -138,6 +138,13 @@ export async function openStudio() {
   browser = await chromium.launchPersistentContext(profile, {
     headless: true, channel: 'chromium', acceptDownloads: true, viewport: { width: 1480, height: 1024 }, colorScheme: 'light',
   })
+  const journalLoads = new Set()
+  browser.on('response', response => {
+    if (!response.url().endsWith('/workspace-inspector') || response.request().method() !== 'POST') return
+    try {
+      if (response.request().postDataJSON()?.type === 'load' && response.status() === 200) journalLoads.add(new URL(response.url()).origin)
+    } catch { /* Ignore other product traffic. */ }
+  })
   const originPage = browser.pages()[0] ?? await browser.newPage()
   originPage.setDefaultTimeout(12000)
   assert.equal((await originPage.goto(published.workspace)).status(), 200)
@@ -150,6 +157,10 @@ export async function openStudio() {
   const focus = page.getByRole('button', { name: 'Back to localhost', exact: true })
   if (await focus.isVisible()) await focus.click()
   await page.locator('#app-preview[data-inspector-document="canvas"]').waitFor()
+  const candidateOrigin = new URL(page.url()).origin
+  const journalReady = await until(() => journalLoads.has(candidateOrigin), 'No successful candidate journal load was observed', 15000)
+    .then(() => true, () => false)
+  record('live-proposal-journal', { candidateOrigin, observedSuccessfulLoad: journalReady })
   const cdp = await browser.newCDPSession(page)
   const { product: browserBuild } = await cdp.send('Browser.getVersion')
   await cdp.detach()

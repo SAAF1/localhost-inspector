@@ -143,6 +143,7 @@ jobs:
             ${{ runner.temp }}/heldout-gui/observer.log
             ${{ runner.temp }}/heldout-gui/cleanup.json
             ${{ runner.temp }}/heldout-gui/finished.json
+            ${{ runner.temp }}/heldout-gui/gui-failure.png
             ${{ runner.temp }}/heldout-gui/final
           if-no-files-found: warn
           retention-days: 7
