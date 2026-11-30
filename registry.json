@@ -12,7 +12,7 @@
       "owner_claim_id": "b9a53e7c-1c98-44eb-a5ae-55d9c1097deb",
       "claim_parent_commit": null,
       "claimed_at": "2026-11-30T10:49:14Z",
-      "last_checkpoint_at": "2026-11-30T10:58:18.948Z",
+      "last_checkpoint_at": "2026-11-30T11:03:48.349Z",
       "owner_released_at": null,
       "release_reason": null,
       "campaign_started_at": "2026-11-30T10:46:00Z",
@@ -30,15 +30,6 @@
           "routing": "gpt-6.2-sol/high",
           "history": "none",
           "allocated_minutes": 35
-        },
-        {
-          "owner": "supplementary",
-          "minutes": 41,
-          "pool": "supplementary",
-          "stop": "receipt or allocation, whichever comes first",
-          "routing": "gpt-6.2-sol/high",
-          "history": "none",
-          "allocated_minutes": 50
         },
         {
           "owner": "native-readiness",
@@ -75,13 +66,21 @@
           "routing": "gpt-6.2-sol/high",
           "history": "none",
           "allocated_minutes": 35
+        },
+        {
+          "owner": "control-preparation",
+          "pool": "common; flex covers any common oversubscription",
+          "allocated_minutes": 35,
+          "minutes": 35,
+          "stop": "30 admitted minute checkpoint, 35 max; frozen public preparation or observed setup failure",
+          "history": "none",
+          "routing": "gpt-6.2-sol/high"
         }
       ],
       "live_worker_or_job_ids": [
         "qa_reserve",
         "native_readiness",
         "common_regressions",
-        "supplementary",
         "pilot_observer",
         "history_replay",
         "qa-provision CI, see branch latest; first workflow validation run completed without jobs"
@@ -113,7 +112,7 @@
           },
           "supplementary": {
             "start_bound": "2026-11-30T10:49:45Z",
-            "charged_minutes": 9
+            "charged_minutes": 11
           },
           "native_readiness": {
             "start_bound": "2026-11-30T10:49:45Z",
@@ -143,7 +142,16 @@
         "observation_limit_minutes": 5,
         "context": "Only frozen user request, actual product handoff/selection, ordinary project source. No evaluator owner or patch. Matched intervention/control must use equivalent opportunity. Native agent settings separate.",
         "billing": "unknown"
-      }
+      },
+      "supplementary_report_url": "https://drive.google.com/file/d/17jLFFzvSaCAsrTPO1eVtTiAdMYrDpRS3/view",
+      "active_candidate_base_under_review": "24cd8ffa3434f2733db1629f1fa6ac0d8ea9770c",
+      "completed_assignments": [
+        {
+          "owner": "supplementary",
+          "charged_minutes": 11,
+          "unused_released": 39
+        }
+      ]
     }
   ]
 }
