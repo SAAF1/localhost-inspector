@@ -1,19 +1,23 @@
-import { constants } from 'node:fs'
+import { constants, existsSync, renameSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { execFile } from 'node:child_process'
 import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
-import { access, mkdir, readFile, realpath, rename, stat, writeFile } from 'node:fs/promises'
+import { access, mkdir, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { promisify } from 'node:util'
 import { discoverVariablesCatalog } from './variables-catalog.mjs'
-import { completeHandoff } from './complete-handoff.mjs'
+import { pathToFileURL } from 'node:url'
+import { completeHandoff, requireHandoffReceipt } from './complete-handoff.mjs'
 import { declaresVariable, journalTarget, textStyleProperties, validRoute, variableName } from './journal-values.mjs'
 import { journalValidators } from './journal-records.mjs'
 import { applyJournalOperation, journalSnapshot, requireRevision } from './journal-operations.mjs'
-import { buildSourceHandoff } from './source-handoff.mjs'
+import { buildSourceHandoff, sourceJournalState } from './source-handoff.mjs'
+import { recordSourceWrite } from './journal-source-writes.mjs'
+import { currentSourceBasis, importSourceReceipt, sourceVerificationBasis, transportSourceReceipt, verifySource, withSourceLock } from './source-verification.mjs'
 import { addVisualEvidence, maxEvidenceLength, removeVisualEvidence, saveVisualEvidence } from './visual-evidence.mjs'
 
 const exec = promisify(execFile)
+const lsof = existsSync('/usr/sbin/lsof') ? '/usr/sbin/lsof' : '/usr/bin/lsof'
 const stateArgument = process.argv[2]
 const root = stateArgument && resolve(stateArgument)
 const [mode, ...args] = process.argv.slice(3)
@@ -23,20 +27,23 @@ const catalogKinds = new Map([
   ['register-font-families', 'font-families'],
   ['register-text-styles', 'text-styles'],
 ])
-if (!root || (!['bind', 'status', 'handoff', 'proposal-readiness', 'complete', 'serve', 'register-button-size', 'copy-registrations', 'visual-evidence'].includes(mode) && !catalogKinds.has(mode))) {
-  throw Error('Usage: local-helper.mjs <state-dir> bind <port> <repo-dir> | register-colors/register-spacing/register-font-families/register-text-styles <port> <relative.css> <name>... | register-button-size <port> <target-key> <relative-source> | copy-registrations <original-port> <proposal-port> | status | handoff <port> | complete <port> <report.json> | visual-evidence <port> on|off | serve')
+if (!root || (!['bind', 'status', 'handoff', 'proposal-readiness', 'verify-source', 'complete', 'serve', 'register-button-size', 'copy-registrations', 'visual-evidence'].includes(mode) && !catalogKinds.has(mode))) {
+  throw Error('Usage: local-helper.mjs <state-dir> bind <port> <repo-dir> | register-colors/register-spacing/register-font-families/register-text-styles <port> <relative.css> <name>... | register-button-size <port> <target-key> <relative-source> | copy-registrations <original-port> <proposal-port> | status | handoff <port> | verify-source <port> <request.json> <ordinary-observer.mjs> | complete <port> <report.json> | visual-evidence <port> on|off | serve')
 }
-if (!['handoff', 'proposal-readiness', 'complete'].includes(mode)) await mkdir(root, { recursive: true, mode: 0o700 })
+if (!['handoff', 'proposal-readiness', 'verify-source', 'complete'].includes(mode)) await mkdir(root, { recursive: true, mode: 0o700 })
 const configPath = join(root, 'bindings.json')
 const keyPath = join(root, 'pairing-key')
 const read = async (file, fallback) => readFile(file, 'utf8').then(JSON.parse).catch(error => {
   if (error.code === 'ENOENT') return fallback
   throw error
 })
-async function atomic(file, value) {
+async function atomic(file, value, beforePublish) {
   const temp = file + '.' + randomUUID() + '.tmp'
   await writeFile(temp, JSON.stringify(value, null, 2) + '\n', { flag: 'wx', mode: 0o600 })
-  await rename(temp, file)
+  if (beforePublish) {
+    try { beforePublish(); renameSync(temp, file) }
+    catch (error) { await rm(temp, { force: true }); throw error }
+  } else await rename(temp, file)
 }
 function printJson(value) {
   return new Promise((resolve, reject) => {
@@ -51,11 +58,11 @@ function originFor(port) {
 }
 async function verify(binding) {
   const port = new URL(binding.origin).port
-  const listener = await exec('/usr/sbin/lsof', ['-nP', '-iTCP:' + port, '-sTCP:LISTEN', '-t'], { timeout: 1500 })
+  const listener = await exec(lsof, ['-nP', '-iTCP:' + port, '-sTCP:LISTEN', '-t'], { timeout: 1500 })
     .catch(() => { throw Error('No verified development server on this port') })
   const pids = [...new Set(listener.stdout.trim().split(/\s+/))]
   if (pids.length !== 1 || !/^\d+$/.test(pids[0])) throw Error('Multiple or unknown listeners')
-  const proc = await exec('/usr/sbin/lsof', ['-a', '-p', pids[0], '-d', 'cwd', '-Fn'], { timeout: 1500 })
+  const proc = await exec(lsof, ['-a', '-p', pids[0], '-d', 'cwd', '-Fn'], { timeout: 1500 })
   const path = proc.stdout.split('\n').find(line => line.startsWith('n'))?.slice(1)
   if (!path || await realpath(path) !== binding.source) throw Error('This port is serving a different working copy')
 }
@@ -245,11 +252,32 @@ if (mode === 'handoff' || mode === 'proposal-readiness') {
     }
   }
   if (mode === 'proposal-readiness') {
-    await printJson({ revision: journal.revision, pending: handoff.operations.length + (handoff.textStyleDefinitions?.length || 0) })
+    await printJson({ revision: journal.revision, digest: sourceJournalState(binding, journal).digest, operations: handoff.operations,
+      pending: handoff.operations.filter(operation => operation.status !== 'superseded').length + (handoff.textStyleDefinitions?.length || 0) })
     process.exit(0)
   }
   await addVisualEvidence(root, binding, handoff)
   await printJson(handoff)
+  process.exit(0)
+}
+
+if (mode === 'verify-source') {
+  if (args.length !== 3) throw Error('Expected a port, a verification request path and a local ordinary app observer.')
+  const [port, requestPath, observerPath] = args
+  const binding = (await read(configPath, {}))[originFor(port)]
+  if (!binding) throw Error('No saved project connection for this origin')
+  await verify(binding)
+  const journal = await read(join(root, binding.id + '-changes.json'), { version: 2, revision: 0, binding, edits: [] })
+  assertJournalBinding(journal, binding)
+  if (journal.version !== 2) throw Error('Open Inspector to migrate this journal before verifying an operation.')
+  const { operationIds, artifactPaths } = await readFile(requestPath, 'utf8').then(JSON.parse)
+  const basis = sourceVerificationBasis({ stage: 'handoff', projectId: binding.id, journal: sourceJournalState(binding, journal),
+    source: currentSourceBasis(binding.source, { exclude: root, artifactPaths }), operationIds })
+  if (!basis.operationIds.length) throw Error('Select at least one pending operation to verify.')
+  const { observe } = await import(pathToFileURL(resolve(observerPath)).href)
+  const receipt = await verifySource(basis, observe)
+  const key = (await readFile(keyPath, 'utf8')).trim()
+  await printJson(transportSourceReceipt(receipt, key))
   process.exit(0)
 }
 
@@ -364,6 +392,11 @@ async function handle(message) {
     return { source: catalog.source, names: catalog.names, canCreate, canCreateDefinition: canCreate }
   }
   if (message.type === 'check') return { id: binding.id, visualEvidence: binding.visualEvidence === true }
+  const lockless = ['load', 'saveEvidence', 'sourceState', 'recordSourceWrite'].includes(message.type)
+  return lockless ? handleJournal(message, binding) : withSourceLock(binding.source, () => handleJournal(message, binding))
+}
+
+async function handleJournal(message, binding) {
   const file = join(root, binding.id + '-changes.json')
   const journal = await read(file, { version: 2, revision: 0, binding, edits: [] })
   assertJournalBinding(journal, binding)
@@ -375,20 +408,29 @@ async function handle(message) {
   if (message.type === 'load') {
     return journalSnapshot(message, journal, journalRoute, await readButtonSize(binding).catch(() => null))
   }
+  if (message.type === 'sourceState') return sourceJournalState(binding, journal)
+  if (message.type === 'recordSourceWrite') {
+    const result = recordSourceWrite(binding, journal, message)
+    await atomic(file, journal)
+    return result
+  }
   if (message.type === 'saveEvidence') {
     if (!validRoute(message.route)) return false
     return saveVisualEvidence(root, binding, journal, message.id, journalRoute(message.route), message.image)
   }
   requireRevision(message, journal)
   if (message.type === 'complete') {
+    const receipt = importSourceReceipt(message.report?.proof, key)
+    requireHandoffReceipt(binding, journal, receipt, message.report, { exclude: root })
+    const prior = structuredClone(journal)
     const originalEdits = journal.edits
-    const { completed, retired } = completeHandoff(binding, journal, message.report, new Date().toISOString())
+    const { completed, retired, superseded } = completeHandoff(binding, journal, message.report, new Date().toISOString())
     const retiredIds = new Set(retired)
     await verifyPublishedDefinitions(binding, originalEdits.filter(edit => retiredIds.has(edit.id)), journal.textStyleDefinitions)
     journal.revision++
-    await atomic(file, journal)
+    await atomic(file, journal, () => requireHandoffReceipt(binding, prior, receipt, message.report, { exclude: root }))
     const imageCleanupFailed = await removeVisualEvidence(root, binding, retired)
-    return { revision: journal.revision, completed, imageCleanupFailed, reloadInspector: true }
+    return { revision: journal.revision, completed, ...(superseded ? { superseded } : {}), imageCleanupFailed, reloadInspector: true }
   }
   const { changed, removed, value } = await applyJournalOperation(message, journal, { validators, journalRoute,
     readCatalog: kind => readCatalog(binding, kind), readButtonSize: () => readButtonSize(binding) })

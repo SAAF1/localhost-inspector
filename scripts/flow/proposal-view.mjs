@@ -130,12 +130,16 @@ function previewFrame(map, anchor, label, name, url, gap, variant, inspect, defi
   let ready = false
   let restored = false
   let point
-  const inspection = variant && { variant, app, origin: url?.origin, label, editable: definition?.editable === true, stop: () => stop(false) }
+  let generation
+  const inspection = variant && { variant, app, origin: url?.origin, label, editable: definition?.editable === true,
+    get generation() { return generation }, stop: () => stop(false) }
+  const sendVariant = message => app.contentWindow?.postMessage({ ...message, generation }, url.origin)
   if (variant) app.loading = 'lazy'
   function connectPreview() {
     if (!url) return
-    app.contentWindow?.postMessage(picture && inspection.editable
-      ? { type: 'connect-canvas-wheel', prepareEditor: true } : 'connect-canvas-wheel', url.origin)
+    generation = crypto.randomUUID()
+    restored = ready = false
+    sendVariant({ type: 'connect-canvas-wheel', prepareEditor: Boolean(picture && inspection.editable) })
   }
   if (variant) app.addEventListener('load', connectPreview)
   if (url) app.src = url.href
@@ -247,7 +251,7 @@ function previewFrame(map, anchor, label, name, url, gap, variant, inspect, defi
   function stop(focus) {
     if (!app.inert && variant) {
       if (url) {
-        app.contentWindow.postMessage('stop-inspecting-variant', url.origin)
+        sendVariant({ type: 'stop-inspecting-variant' })
         inspect?.(inspection, 'stop')
       }
     }
@@ -263,7 +267,7 @@ function previewFrame(map, anchor, label, name, url, gap, variant, inspect, defi
   }
   function sendPoint() {
     if (!url || app.inert || !showLiveState()) return
-    app.contentWindow.postMessage({ type: 'inspect-canvas-variant', point, waitForContent: waitingForColdPoint }, url.origin)
+    sendVariant({ type: 'inspect-canvas-variant', point, waitForContent: waitingForColdPoint })
     point = undefined
   }
   function open(event) {
@@ -312,7 +316,7 @@ function previewFrame(map, anchor, label, name, url, gap, variant, inspect, defi
       if (color && picture) { mountLive(); removePicture() }
       frameFill = color
       app.style.backgroundColor = color ?? ''
-      if (ready) app.contentWindow.postMessage({ type: 'canvas-frame-backdrop', active: color !== null }, url.origin)
+      if (ready) sendVariant({ type: 'canvas-frame-backdrop', active: color !== null })
     },
   }
   if (variant) {
@@ -327,16 +331,16 @@ function previewFrame(map, anchor, label, name, url, gap, variant, inspect, defi
   function exit(event) {
     if (!url || !app.isConnected || event.origin !== url.origin || event.source !== app.contentWindow) return
     if (variant && event.data === 'variant-bridge-listening') {
-      restored = ready = false
       connectPreview()
       return
     }
+    if (variant && (!generation || event.data?.generation !== generation)) return
     if (variant && event.data?.type === 'canvas-frame-default') {
       const color = event.data.color
       if (typeof color === 'string' && CSS.supports('color', color)) defaultFill = color
       return
     }
-    if (variant && event.data === 'variant-inspection-ready') {
+    if (variant && event.data?.type === 'variant-inspection-ready') {
       ready = true
       if (!speculative && !waitingForColdPoint && showLiveState()) removePicture()
       if (frameFill !== null) paintSurface.render(frameFill)
@@ -347,7 +351,7 @@ function previewFrame(map, anchor, label, name, url, gap, variant, inspect, defi
       }
       return
     }
-    if (variant && event.data === 'variant-edits-restored') {
+    if (variant && event.data?.type === 'variant-edits-restored') {
       restored = true
       if (snapshot && definition.hasEdits) {
         if (!speculative && !waitingForColdPoint) removePicture()
@@ -366,7 +370,7 @@ function previewFrame(map, anchor, label, name, url, gap, variant, inspect, defi
       if (Number.isFinite(x) && Number.isFinite(y)) inspect?.(inspection, 'focus-layer', { x, y })
       return
     }
-    if (event.data === 'leave-linked-frame') { stop(true); return }
+    if (event.data === 'leave-linked-frame' || event.data?.type === 'leave-linked-frame') { stop(true); return }
     const wheel = event.data
     if (wheel?.type !== 'canvas-preview-wheel' ||
         ![wheel.clientX, wheel.clientY, wheel.deltaX, wheel.deltaY].every(Number.isFinite)) return
@@ -436,7 +440,9 @@ function previewFrame(map, anchor, label, name, url, gap, variant, inspect, defi
       return true
     },
     updateSnapshot(item) {
+      const previousRoute = definition.route
       definition = item
+      if (item.route !== previousRoute) this.setPreviewOrigin(item.origin ?? url?.origin)
       if (!picture) return
       if (!item.snapshot || item.snapshot.width !== snapshot.width || item.snapshot.height !== snapshot.height) {
         mountLive()
@@ -459,7 +465,7 @@ function previewFrame(map, anchor, label, name, url, gap, variant, inspect, defi
     setPreviewOrigin(origin) {
       if (!variant) return
       const next = localPreviewUrl(definition.route, origin)
-      if (origin && (!next || next.origin === url?.origin)) return
+      if (origin && (!next || next.href === url?.href)) return
       originRequest?.abort()
       originRequest = undefined
       if (url && app.isConnected) {
@@ -467,6 +473,7 @@ function previewFrame(map, anchor, label, name, url, gap, variant, inspect, defi
         inspect?.(inspection, 'dispose')
       }
       ready = restored = false
+      generation = undefined
       url = next
       inspection.origin = next?.origin
       if (next) {

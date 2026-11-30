@@ -1,3 +1,5 @@
+import { authoredOwnerKey, sourceJournalDigest, sourceOperationWinners } from './journal-lineage.mjs'
+
 export const featureTemplateScope = 'feature-template'
 const targetContextLimit = 6
 const childTagLimit = 4
@@ -45,7 +47,7 @@ const instructions = [
   'Leave blocked operations alone. If current source, ownership or impact cannot be established, leave the operation pending without a source write and explain the problem. Re-read the source immediately before changing it.',
   'Verify each implemented operation on the running app with previews disabled. Check the authored declaration or named reference, representative shared uses and an unaffected comparison. Report operation IDs, the authored owner and evidence of how it renders the target, verification results and pending issues.',
   'For a newly authored color or text style, add its name to the existing registered catalog using register-colors or register-text-styles with the same stylesheet and all previously registered names. Verify the new name is available in the Inspector before completing its operation.',
-  'After verification, run node local-helper.mjs <state-dir> complete <port> <report.json> with {projectId: project.id, revision, verified: [{id, summary}]}. Include only operation IDs verified with previews disabled. If the report is stale, export again and recheck before completing. Reload any open Inspector tab to clear retired previews.',
+  'After verification, run node local-helper.mjs <state-dir> complete <port> <report.json> with {projectId: project.id, revision, proof, verified: [{id, summary}]}. Obtain proof through the paired local verification command. Include only operation IDs observed with previews disabled. If the report is stale, export again and recheck before completing. Reload any open Inspector tab to clear retired previews.',
 ]
 
 function affectedProperties(property) {
@@ -53,13 +55,14 @@ function affectedProperties(property) {
 }
 
 function operationChanges({ id, route, target, sourceContext, template, templateSourceFingerprint, viewport, property, requested, before, observed, restore,
-  colorToken, spacingToken, textStyleToken, pendingColor, pendingTextStyle, pendingTextStyleName }) {
+  colorToken, spacingToken, textStyleToken, pendingColor, pendingTextStyle, pendingTextStyleName, authoredOwner }) {
   const { tag, id: elementId, slot, key, classFingerprint } = target
   return {
     id, route, viewport, target: { tag, id: elementId, slot, key, classFingerprint },
     sourceContext: sourceContextFrom(sourceContext), previewRestore: restore, ...(template ? { template, templateSourceFingerprint } : {}),
     property, affectedProperties: affectedProperties(property), requested, before, observed,
     colorToken, spacingToken, textStyleToken, pendingColor, pendingTextStyle, pendingTextStyleName,
+    ...(authoredOwner ? { authoredOwner } : {}),
   }
 }
 
@@ -83,7 +86,7 @@ function findPotentialOverlaps(operations) {
     operationIds.size > 1 && values.size > 1 ? [{ route, property, operationIds: [...operationIds] }] : [])
 }
 
-export function buildSourceHandoff(binding, journal) {
+export function activeSourceOperations(journal) {
   const byOperation = new Map()
   for (const edit of journal.edits) {
     if (edit.undone) continue
@@ -92,15 +95,23 @@ export function buildSourceHandoff(binding, journal) {
     byOperation.get(id).push(edit)
   }
 
+  return byOperation
+}
+
+export function buildSourceHandoff(binding, journal) {
+  const byOperation = activeSourceOperations(journal)
+  const winners = sourceOperationWinners(byOperation)
   const operations = Array.from(byOperation, ([id, edits]) => {
     const instanceProof = edits.some(edit => edit.property === 'button-size' || edit.target?.mount)
     const templateIntent = !instanceProof && edits.every(edit => edit.intent === featureTemplateScope)
     return {
       id,
-      status: templateIntent ? 'pending' : 'blocked',
+      status: winners.has(id) && winners.get(id) !== id ? 'superseded' : templateIntent ? 'pending' : 'blocked',
+      ...(winners.has(id) && winners.get(id) !== id ? { supersededBy: winners.get(id) } : {}),
       scope: templateIntent ? featureTemplateScope : undefined,
       reason: templateIntent ? undefined : instanceProof ? 'instance-proof-outside-template-handoff' : 'legacy-scope-not-recorded',
-      sourceOwner: 'unresolved',
+      sourceOwner: edits.every(edit => edit.authoredOwner &&
+        authoredOwnerKey(edit.authoredOwner) === authoredOwnerKey(edits[0].authoredOwner)) ? edits[0].authoredOwner : 'unresolved',
       ...(edits[0].sharedPadding ? { previewScope: { mountedTargets: edits.length / 2 } } : {}),
       // Shared-padding peers belong to one authored setting. The first two
       // records are both sides of the selected anchor; the rest replay only.
@@ -112,4 +123,9 @@ export function buildSourceHandoff(binding, journal) {
     version: 1, project: { id, origin, source }, revision: journal.revision, instructions,
     operations, potentialOverlaps: findPotentialOverlaps(operations),
   }
+}
+
+export function sourceJournalState(binding, journal) {
+  return { projectId: binding.id, sourceRoot: binding.source, revision: journal.revision,
+    digest: sourceJournalDigest(journal), operations: buildSourceHandoff(binding, journal).operations, sourceWrites: journal.sourceWrites ?? {} }
 }

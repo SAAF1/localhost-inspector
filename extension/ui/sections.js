@@ -163,7 +163,13 @@
       ui.renderInspector(container, { ...context, style: getComputedStyle(context.node) })
       if (focusProperty) container.querySelector('#control-' + focusProperty)?.focus()
     }
-    const appearance = ui.section('Appearance', ui.stack('Corner radius', controls.numeric('border-radius', 'Corner radius', 'cornerRadius')))
+    const radius = context.radiusScope
+    const appearance = ui.section('Appearance',
+      ui.stack('Corner radius', controls.numeric('border-radius', 'Corner radius', 'cornerRadius', {
+        readOnly: radius && radius.status !== 'supported', description: radius?.reason ?? radius?.label,
+      })),
+      radius && ui.element('p', 'li-empty', radius.reason ?? ('Shared corners · ' + radius.label +
+        ' · ' + radius.members.length + (radius.members.length === 1 ? ' use' : ' uses'))))
     appearance.classList.add('li-appearance-section')
     const fillBinding = ui.colorBinding(context, controls, { property: 'background-color', label: 'Fill color', title: 'Fill' })
     const fill = paintSection('Fill', fillBinding, fillBinding.notice)

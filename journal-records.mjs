@@ -1,5 +1,6 @@
 import { constants } from 'node:fs'
 import { access } from 'node:fs/promises'
+import { authoredOwnerFrom } from './journal-lineage.mjs'
 import { featureTemplateScope, sourceContextFrom } from './source-handoff.mjs'
 import { colors, declaresVariable, journalTarget, targetFingerprint, templateFingerprint, textStyleProperties,
   validRoute, validScopedTarget, validTargetKey, validTextStyleValue, validValue, variableName } from './journal-values.mjs'
@@ -53,6 +54,13 @@ export function journalValidators(journalRoute) {
       throw Error('Invalid edit record')
     }
     const { id, route, property, requested, observed, before, restore } = record
+    let authoredOwner
+    if (Object.hasOwn(record, 'authoredOwner')) {
+      if (property !== 'border-radius' || record.intent !== featureTemplateScope || restore !== 'unique') {
+        throw Error('Expected a qualified authored border-radius operation.')
+      }
+      authoredOwner = authoredOwnerFrom(record.authoredOwner)
+    }
     // An older extension can still save previews, but only a current extension
     // explicitly signals the template intent expected by the new handoff.
     const intent = record.intent === featureTemplateScope ? featureTemplateScope : 'selected occurrence only'
@@ -68,6 +76,7 @@ export function journalValidators(journalRoute) {
       target: journalTarget(target), viewport, frameState: record.frameState, template: record.template,
       templateSourceFingerprint: record.templateSourceFingerprint,
       colorToken, pendingColor, spacingToken, textStyleToken, group, intent, sourceContext,
+      ...(authoredOwner ? { authoredOwner } : {}),
     }
   }
   function groupedPaddingEdits(records, catalog, journal, shared) {

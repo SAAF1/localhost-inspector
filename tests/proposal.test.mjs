@@ -4,7 +4,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { acceptProposal, createProposal, proposalStatus, refreshProposal } from '../scripts/proposal.mjs'
+import { acceptProposal, applyProposal, createProposal, proposalStatus, proposalVerificationBasis, refreshProposal } from '../scripts/proposal.mjs'
+import { observeFixture } from './support/source-authority-observer.mjs'
 
 function fixture(t) {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'inspector-test-proposal-')))
@@ -25,6 +26,17 @@ function fixture(t) {
   return { app, proposal, view, git }
 }
 
+async function receipt(t, proposal, stage, path) {
+  const basis = await proposalVerificationBasis(proposal, { stage })
+  return observeFixture(t, basis, { path, bytes: readFileSync(join(basis.source.root, path), 'utf8') })
+}
+
+async function applyAndAccept(t, proposal, path = 'view.js') {
+  const applying = await applyProposal(proposal, { receipt: await receipt(t, proposal, 'candidate', path) })
+  assert.equal(applying.status, 'awaiting-original-verification')
+  return acceptProposal(proposal, { receipt: await receipt(t, proposal, 'original', path) })
+}
+
 test('proposal starts from saved source and applies only its delta without touching the Git index', async t => {
   const { app, proposal, view, git } = fixture(t)
   const staged = git('diff', '--cached')
@@ -35,8 +47,8 @@ test('proposal starts from saved source and applies only its delta without touch
   writeFileSync(join(appRoot, 'view.js'), 'with new section\n')
   writeFileSync(join(appRoot, 'summary.js'), 'summary\n')
   writeFileSync(join(app, 'local.css'), 'later user edit\n')
-  assert.equal((await acceptProposal(proposal)).status, 'accepted')
-  assert.equal((await acceptProposal(proposal)).status, 'accepted')
+  assert.equal((await applyAndAccept(t, proposal)).status, 'accepted')
+  await assert.rejects(acceptProposal(proposal), /verification receipt/)
   assert.equal(readFileSync(view, 'utf8'), 'with new section\n')
   assert.equal(readFileSync(join(app, 'local.css'), 'utf8'), 'later user edit\n')
   assert.equal(readFileSync(join(app, 'summary.js'), 'utf8'), 'summary\n')
@@ -49,7 +61,7 @@ test('overlapping source edits keep the draft and leave all target files untouch
   writeFileSync(join(appRoot, 'view.js'), 'proposal value\n')
   writeFileSync(join(appRoot, 'summary.js'), 'new file\n')
   writeFileSync(view, 'user value\n')
-  await assert.rejects(acceptProposal(proposal), /overlapping changes.*view.js/)
+  await assert.rejects(applyProposal(proposal, { receipt: await receipt(t, proposal, 'candidate', 'view.js') }), /overlapping changes.*view.js/)
   assert.equal(readFileSync(view, 'utf8'), 'user value\n')
   assert.equal(existsSync(join(app, 'summary.js')), false)
   assert.equal(JSON.parse(readFileSync(join(proposal, 'proposal.json'))).status, 'draft')
@@ -67,7 +79,7 @@ test('accept combines independent changes in the same file of a nested Git app',
   assert.equal(existsSync(join(appRoot, 'view.js')), false)
   writeFileSync(join(appRoot, 'page.js'), startingText.replace('line 2\n', 'candidate\n'))
   writeFileSync(view, startingText.replace('line 17\n', 'later user edit\n'))
-  await acceptProposal(proposal)
+  await applyAndAccept(t, proposal, 'page.js')
   assert.equal(readFileSync(view, 'utf8'), startingText.replace('line 2\n', 'candidate\n').replace('line 17\n', 'later user edit\n'))
 })
 
@@ -88,7 +100,7 @@ test('accept respects outer project ignore rules for generated files in a nested
   writeFileSync(join(appRoot, 'build.scratch'), 'ephemeral\n')
   writeFileSync(join(appRoot, 'dist', 'generated.js'), 'build output\n')
   writeFileSync(join(appRoot, 'dist', 'owned.js'), 'updated tracked file\n')
-  await acceptProposal(proposal)
+  await applyAndAccept(t, proposal)
   assert.equal(existsSync(join(nested, 'dist', 'generated.js')), false)
   assert.equal(existsSync(join(nested, 'build.scratch')), false)
   assert.equal(readFileSync(join(nested, 'dist', 'owned.js'), 'utf8'), 'updated tracked file\n')
@@ -147,12 +159,13 @@ test('refresh merges candidate edits onto one new basis while retaining the orig
   assert.equal(readFileSync(join(next.appRoot, 'new-source.js'), 'utf8'), 'later addition')
   assert.equal(existsSync(join(next.appRoot, 'local.css')), false)
   assert.equal(existsSync(join(sibling.appRoot, 'new.js')), false)
-  assert.deepEqual(proposalStatus(proposal), old)
+  assert.deepEqual(proposalStatus(proposal), { ...old, authorityVersion: 1, status: 'superseded',
+    successor: { proposalDir: proposal + '-new', basis: next.basis } })
   const status = proposalStatus(proposal + '-new')
   assert.equal(status.sourceChanged, false)
   assert.deepEqual(status.candidateChanges, ['local.css', 'new.js', 'view.js'])
   assert.equal(git('diff', '--cached'), staged)
-  await acceptProposal(proposal + '-new')
+  await applyAndAccept(t, proposal + '-new')
   assert.equal(readFileSync(view, 'utf8'), readFileSync(join(next.appRoot, 'view.js'), 'utf8'))
 })
 

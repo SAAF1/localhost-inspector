@@ -1,0 +1,8 @@
+#workspace-toolbar > .source-action { width: auto; padding: 0 9px; }
+.source-review-dialog { color: var(--li-text, CanvasText); background: var(--li-bg, Canvas); border: 1px solid var(--li-line, GrayText); border-radius: 10px; padding: 20px; max-width: min(390px, 90vw); }
+.source-review-dialog form, .source-review-dialog section, .source-review-dialog label { display: grid; gap: 9px; }
+.source-review-dialog form { gap: 14px; }
+.source-review-dialog section[hidden] { display: none; }
+.source-review-dialog h2 { font: 600 17px system-ui; margin: 0; }
+.source-review-dialog button, .source-review-dialog select, .source-review-dialog textarea { font: inherit; padding: 6px; }
+.source-review-dialog output { max-width: 38ch; }

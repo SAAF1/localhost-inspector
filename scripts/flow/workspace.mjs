@@ -6,7 +6,7 @@ import { mountVariantSections, sectionBounds, sectionColumns } from './variant-s
 import { addLinkedFrame, addVariantFrame, localPreviewUrl, proposalEntry, resolveProposalFrame, trackContext } from './proposal-view.mjs'
 import { connectSidebar } from './workspace-sidebar.mjs'
 import { canvasCamera, frameGap, flowHeadingSpace, groupFlowFrames, renderFrames } from './render-frames.mjs'
-import { flowRoute, observeSurfaces } from './page-state.mjs'
+import { flowRoute, nativeRoute, observeSurfaces } from './page-state.mjs'
 import { matchesCheckpoint, replayFrame, waitFor } from './replay.mjs'
 import { contentOverflow, fitFrame, framePresets, sizeFrame } from './frame-view.mjs'
 import { createSharpPreviews } from './sharp-previews.mjs'
@@ -33,6 +33,23 @@ const dock = document.querySelector('#localhost-inspector-dock')
 const background = connectCanvasBackground(dock, viewport)
 const data = await fetch('./map.json', { headers: { 'X-Inspector-Preview-Origins': 'on-demand' } }).then(response => response.json())
 if (data.origin !== location.origin) throw Error('This flow map belongs to a different app origin')
+let alternativesPanel
+const documentVersions = new WeakMap()
+const toolbar = document.querySelector('#workspace-toolbar')
+function sourcePreview() {
+  const doc = preview.contentDocument
+  const frame = currentFrame()
+  if (!frame || !doc || doc.URL === 'about:blank') return null
+  return { document: doc, route: routeOf(preview), frame: frame.id, generation: documentVersions.get(doc),
+    selection: doc.defaultView.localhostInspectorSelection?.() }
+}
+if (data.sharedSource) {
+  const { mountSharedSource } = await import('./shared-source-panel.mjs')
+  mountSharedSource(toolbar, () => routeOf(preview), () => {
+    const doc = preview.contentDocument
+    void doc?.defaultView.localhostInspectorRefresh?.()
+  })
+}
 const presets = framePresets(data.viewport)
 let device = 'desktop'
 const heights = new Map()
@@ -811,7 +828,8 @@ function cancelCandidate() {
 }
 
 function prepare(frame) {
-  if (preparation?.frame.id === frame.id) return preparation
+  const destination = frame.destination ?? frame.route
+  if (preparation?.frame.id === frame.id && preparation.destination === destination) return preparation
   cancelCandidate()
   const signal = request
   const current = () => signal === request
@@ -835,10 +853,11 @@ function prepare(frame) {
       }
     }, { once: true })
   }
-  next.src = frame.route
+  next.src = destination
   preview.after(next)
   async function replay() {
     const doc = await replayFrame(next, frame, current)
+    if (frame.destination && nativeRoute(doc.location) !== frame.destination) throw Error('The original app record did not open.')
     if (view.mode === 'fixed') return view
     const fitted = await fitFrame(next, frame, { preset: view.preset, mode: 'hug' }, presets[view.preset], current)
     if (fitted) return fitted
@@ -847,7 +866,7 @@ function prepare(frame) {
     return { ...presets[view.preset], preset: view.preset, mode: 'fixed' }
   }
   let ready
-  preparation = { frame, next, current, get ready() { return ready ??= replay() } }
+  preparation = { frame, destination, next, current, get ready() { return ready ??= replay() } }
   return preparation
 }
 
@@ -887,6 +906,7 @@ async function activate(frame, expectedState, hoverOnly = false) {
   clearHoverTimers()
   navigationHover = null
   if (!expectedState && frame.id === active && !preview.style.visibility && routeOf(preview) === frame.route &&
+      (!frame.destination || nativeRoute(preview.contentDocument.location) === frame.destination) &&
       matchesCheckpoint(preview.contentDocument, frame) &&
       (frame.steps.length || (currentFrame()?.id === frame.id && observeSurfaces(preview.contentDocument).every(surface =>
         surface.role === 'tabpanel' || surface.role === 'selected-tab' ||
@@ -897,7 +917,7 @@ async function activate(frame, expectedState, hoverOnly = false) {
     }
     return true
   }
-  if (pendingCard === cards.get(frame.id).button) return
+  if (pendingCard === cards.get(frame.id).button && preparation?.destination === (frame.destination ?? frame.route)) return
   const viewBeforeActivation = viewOf(frame.id)
   const { next, current, ready } = prepare(frame)
   if (!hoverOnly && document.body.hasAttribute('data-canvas-editor')) next.inspectorStartup ??= prepareWorkspaceInspector()
@@ -1179,11 +1199,12 @@ dock.addEventListener('open-inspector-edit-route', event => {
   const address = new URL(path, location.origin)
   if (address.origin !== location.origin) return
   const destination = flowRoute(address)
-  const matchingFrames = data.frames.filter(frame => frame.route === destination)
+  const mapped = mappedRoute(destination)
+  const matchingFrames = framesByRoute.get(destination) ?? framesByRoute.get(mapped) ?? []
   const stateMatches = frameState ? matchingFrames.filter(frame => frameStates.get(frame.id) === frameState) : []
   const stateFrame = stateMatches.length === 1 ? stateMatches[0] : null
-  const alreadyOnPage = routeOf(preview) === destination
-  if (frameState && (!stateFrame || (alreadyOnPage && verifiedFrameState(preview) === frameState))) return
+  const alreadyOnPage = routeOf(preview) === destination && nativeRoute(preview.contentDocument.location) === nativeRoute(address)
+  if (frameState && alreadyOnPage && verifiedFrameState(preview) === frameState) return
   if (!frameState && active && alreadyOnPage) {
     event.preventDefault()
     clearHover()
@@ -1191,18 +1212,24 @@ dock.addEventListener('open-inspector-edit-route', event => {
     focusEditFrame()
     return
   }
-  const frame = stateFrame ?? matchingFrames.find(frame => !frame.steps.length) ??
-    (matchingFrames.length === 1 ? matchingFrames[0] : null)
-  if (!frame) {
-    toggle.click()
-    return
-  }
-  event.preventDefault()
   const notifyUnavailable = reason => {
     if (editId && event.target === dock.firstElementChild) {
       event.target.dispatchEvent(new CustomEvent('inspector-edit-route-unavailable', { detail: { id: editId, reason } }))
     }
   }
+  if (frameState && !stateFrame) {
+    event.preventDefault()
+    notifyUnavailable('unavailable')
+    return
+  }
+  const mappedFrame = stateFrame ?? matchingFrames.find(frame => !frame.steps.length) ??
+    (matchingFrames.length === 1 ? matchingFrames[0] : null)
+  if (!mappedFrame) {
+    toggle.click()
+    return
+  }
+  const frame = { ...mappedFrame, route: destination, destination: nativeRoute(address) }
+  event.preventDefault()
   const variants = previewIndex?.[frame.id]
   if (expanded && variants?.[device]?.unavailable === 'hidden-control' && variants.desktop?.fixed) {
     notifyUnavailable('hidden-control')
@@ -1458,8 +1485,17 @@ function watchLiveFrame(frame) {
     const doc = frame.contentDocument
     if (frame !== preview || !doc || doc === connected) return
     connected = doc
+    documentVersions.set(doc, crypto.randomUUID())
+    alternativesPanel?.connect()
+    doc.addEventListener('inspector-source-generation', () => {
+      if (frame !== preview || doc !== frame.contentDocument) return
+      documentVersions.set(doc, crypto.randomUUID())
+      alternativesPanel?.connect()
+      void alternativesPanel?.refresh()
+    })
     dock.removeAttribute('data-connecting-selection')
     doc.addEventListener('workspace-inspector-selection', event => {
+      if (frame === preview && doc === frame.contentDocument) alternativesPanel?.connect()
       if (frame === preview && dock.hasAttribute('data-attachment-status')) {
         dock.toggleAttribute('data-connecting-selection', event.composedPath()[0] !== doc)
       }
@@ -1482,7 +1518,7 @@ function watchLiveFrame(frame) {
     stopContextTracking = trackContext(frame, comparisonContext)
     sidebar?.changed()
     frame.contentWindow.navigation?.addEventListener('currententrychange', () => {
-      if (preview === frame) { pendingInspectTarget = null; sidebar?.changed() }
+      if (preview === frame) { pendingInspectTarget = null; sidebar?.changed(); alternativesPanel?.connect() }
     })
     const appWindow = frame.contentWindow
     appWindow.addEventListener('pointermove', event => {
@@ -1631,6 +1667,25 @@ previewBounds.observe(viewport)
 previewBounds.observe(dock)
 
 let comparison = data.comparison
+const openProposal = document.createElement('button')
+openProposal.type = 'button'
+openProposal.className = 'source-action'
+openProposal.textContent = 'Open source proposal'
+openProposal.hidden = comparison?.role !== 'original'
+openProposal.onclick = () => {
+  if (comparison?.role !== 'original') return
+  const url = new URL(location.pathname, comparison.otherOrigin)
+  const context = comparisonContext()
+  const id = context.frame?.id ?? comparison.context?.frame
+  const page = context.route ?? comparison.context?.page
+  if (id && page) url.hash = new URLSearchParams({ context: '1', frame: id, page, view: 'canvas' })
+  window.open(url.href, '_blank', 'noopener')
+}
+toolbar.prepend(openProposal)
+if (data.sourceAlternatives) {
+  const { mountGuiAlternatives } = await import('./gui-alternatives.mjs')
+  alternativesPanel = mountGuiAlternatives(toolbar, { getPreview: sourcePreview, originalUrl: comparison.otherOrigin })
+}
 function centerLinkedPair(id) {
   const card = cards.get(id)
   const width = viewport.clientWidth - dock.offsetWidth
@@ -1666,6 +1721,7 @@ function updateComparison(next) {
   selectedComparison = false
   sidebar?.refreshOutline()
   comparison = next
+  openProposal.hidden = comparison?.role !== 'original'
   layout()
   showLinkedFrame()
   if (linkedFrame && linkedFrame.id === active) {

@@ -94,6 +94,7 @@ async function captureBuild(owner, steps, encoder) {
         const size = { width: viewport.width - 4, height: viewport.height - 4 }
         context = await captureContext(browser, origin, size, 2)
         const page = await context.newPage()
+        await page.addInitScript(() => { window.localhostInspectorCaptureDocument = crypto.randomUUID() })
         const url = new URL(route, origin)
         if (url.origin !== origin) throw Error('Expected a local preview route')
         const response = await page.goto(url.href, { waitUntil: 'load', timeout: 12000 })
@@ -101,11 +102,14 @@ async function captureBuild(owner, steps, encoder) {
         await page.waitForFunction(() => document.body?.innerText.trim() || document.querySelector('img,canvas,svg'), null, { timeout: 3000 })
         await page.evaluate(() => document.fonts.ready)
         if (page.url() !== url.href) throw Error('Preview route redirected')
+        const generation = await page.evaluate(() => window.localhostInspectorCaptureDocument)
         if (status.hasEdits) await restoreEdits(page, origin, journal, status)
         const high = await capture(page, encoder, stage, 'card.webp', Math.min(256, size.width))
         if (!high) throw Error('Frame exceeds the sharp capture budget')
-        if (page.url() !== url.href || (status.hasEdits && !await page.evaluate(() =>
-          document.querySelector(':root > #variant-dock > #localhost-inspector')?.dataset.previewRestoration === 'ready')))
+        if (page.url() !== url.href || !await page.evaluate(({ generation, hasEdits }) =>
+          window.localhostInspectorCaptureDocument === generation && (!hasEdits ||
+            document.querySelector(':root > #variant-dock > #localhost-inspector')?.dataset.previewRestoration === 'ready'),
+        { generation, hasEdits: status.hasEdits }))
           throw Error('The saved route or restored edits changed during capture')
         const stamp = journalStamp(journalPath)
         const latest = await journal.status()

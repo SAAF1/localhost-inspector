@@ -1,0 +1,77 @@
+#workspace-toolbar .gui-toggle {
+  min-height: var(--workspace-action-size);
+  padding-inline: 7px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  font-size: 11px;
+}
+#workspace-toolbar .gui-toggle:is(:hover, [aria-expanded="true"]) { background: var(--li-field); }
+.gui-panel {
+  position: absolute;
+  z-index: 2;
+  top: calc(100% + 5px);
+  right: 0;
+  width: min(335px, calc(100vw - 24px));
+  max-height: calc(100vh - 60px);
+  overflow: auto;
+  box-sizing: border-box;
+  padding: 12px;
+  border: 1px solid var(--li-border);
+  border-radius: 12px;
+  background: var(--li-surface);
+  color: var(--li-text);
+  box-shadow: 0 4px 10px #0003;
+  font: 12px/1.45 system-ui;
+}
+.gui-panel [data-gui]:is(div, label) { display: grid; gap: 8px; }
+.gui-panel textarea, .gui-panel select, .gui-panel input {
+  box-sizing: border-box;
+  width: 100%;
+  color: inherit;
+  font: inherit;
+}
+.gui-panel textarea, .gui-panel select {
+  padding: 5px 6px;
+  border: 1px solid var(--li-border);
+  border-radius: 6px;
+  background: var(--li-field);
+}
+.gui-panel p { margin: 0; }
+.gui-panel output { display: block; overflow-wrap: anywhere; margin-block-start: 8px; }
+.gui-panel output:empty { display: none; }
+.gui-panel .gui-actions, .gui-alternatives dialog .gui-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  margin-block-start: 7px;
+}
+#workspace-toolbar .gui-alternatives :is(button:not(.gui-toggle), a) {
+  box-sizing: border-box;
+  min-height: 26px;
+  padding: 3px 7px;
+  border: 1px solid var(--li-border);
+  border-radius: 6px;
+  background: var(--li-field);
+  color: inherit;
+  font: inherit;
+}
+#workspace-toolbar .gui-alternatives a { align-content: center; }
+#workspace-toolbar .gui-alternatives button:disabled { opacity: .55; cursor: default; }
+#workspace-toolbar .gui-alternatives :is(button, a, textarea, select, input):focus-visible {
+  outline: 2px solid var(--li-active);
+  outline-offset: 1px;
+}
+.gui-panel [data-gui="scope"] { margin-block-start: 8px; color: var(--li-muted); overflow-wrap: anywhere; }
+.gui-alternatives dialog {
+  width: min(320px, calc(100vw - 60px));
+  border: 1px solid var(--li-border);
+  border-radius: 12px;
+  background: var(--li-surface);
+  color: var(--li-text);
+  padding: 14px;
+  font: 13px/1.5 system-ui;
+}
+.gui-alternatives dialog::backdrop { background: #0006; }
+.gui-alternatives dialog p { margin: 0; overflow-wrap: anywhere; }

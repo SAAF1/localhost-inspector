@@ -18,7 +18,7 @@
     return names.map(humanize).join(' / ') || 'Home'
   }
 
-  ui.createPendingEdits = ({ host, root, panel, get, locate, openEdit, removeEdit, setPreviewVisibility, refresh, highlight }) => {
+  ui.createPendingEdits = ({ host, root, panel, get, locate, openEdit, removeEdit, setPreviewVisibility, refresh, highlight, showDesign }) => {
     const design = get('design-tab')
     const edits = get('edits-tab')
     const launcher = get('pending-launcher')
@@ -50,6 +50,7 @@
       highlight(null)
       sync()
       if (value) refresh()
+      else showDesign()
     }
 
     function sync() {
@@ -125,7 +126,7 @@
           const name = observed?.slice(0, 64) || humanize(target.slot || target.id || ({ div: 'Container', span: 'Text', tr: 'Row', td: 'Cell' }[target.tag] ?? target.tag ?? 'Element'))
           const property = properties[edit.property] ?? humanize(edit.property)
           const detail = property + '  ' + edit.before + ' → ' + edit.requested +
-            (edit.template ? ' · Whole template' : '')
+            (edit.authoredOwner ? ' · Shared corners' : edit.template ? ' · Whole template' : '')
           open.append(ui.element('span', 'li-pending-name', name), ui.element('span', 'li-pending-detail',
             recent ? pageName(edit.route) + ' · ' + detail : detail))
           if (node) {

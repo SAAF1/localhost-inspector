@@ -1,13 +1,19 @@
 import { authoringGuidance } from './flow/authoring-guidance.mjs'
 import {
   chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync,
-  readFileSync, readlinkSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync,
+  readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { applyMergedChanges, candidateFiles, commitTree, directoryId, files, git, inside, snapshot, validatePath } from './proposal-source.mjs'
-import { checkAcceptance, checkRefresh } from './proposal-journal.mjs'
+import { checkRefresh } from './proposal-journal.mjs'
+import { readProposalRecord, saveProposal } from './proposal-record.mjs'
+import { currentSourceBasis, withSourceLock } from '../source-verification.mjs'
+import { acceptProposal, applyProposal, proposalVerificationBasis, readProposal, recoverUnacceptedProposal } from './proposal-authority.mjs'
+
+export { acceptProposal, applyProposal, proposalVerificationBasis, readProposal, recoverUnacceptedProposal }
+export { readProposalSnapshot, recoverProposalCandidate, updateProposalAlternatives } from './proposal-alternatives.mjs'
 
 function installedDependencies(sourceRoot) {
   const repoRoot = realpathSync(git(sourceRoot, ['rev-parse', '--show-toplevel']).toString().trimEnd())
@@ -18,12 +24,6 @@ function installedDependencies(sourceRoot) {
     if (directory === repoRoot) break
     directory = dirname(directory)
   }
-}
-
-function save(proposalDir, record) {
-  const file = join(proposalDir, 'proposal.json')
-  writeFileSync(file + '.tmp', JSON.stringify(record, null, 2) + '\n', { mode: 0o600 })
-  renameSync(file + '.tmp', file)
 }
 
 function initializeProposal(sourceRoot, proposalDir, publish) {
@@ -60,7 +60,7 @@ function initializeProposal(sourceRoot, proposalDir, publish) {
     const deps = installedDependencies(sourceRoot)
     if (deps && !existsSync(join(appRoot, 'node_modules'))) symlinkSync(deps, join(appRoot, 'node_modules'), 'dir')
     const record = { sourceRoot, appRoot, basis, status: 'draft' }
-    if (publish) save(proposalDir, record)
+    if (publish) saveProposal(proposalDir, record)
     return record
   } catch (error) {
     rmSync(proposalDir, { recursive: true, force: true })
@@ -70,20 +70,6 @@ function initializeProposal(sourceRoot, proposalDir, publish) {
 
 export function createProposal(sourceRoot, proposalDir) {
   return initializeProposal(sourceRoot, proposalDir, true)
-}
-
-export function readProposal(proposalDir) {
-  proposalDir = realpathSync(proposalDir)
-  const record = JSON.parse(readFileSync(join(proposalDir, 'proposal.json'), 'utf8'))
-  const { sourceRoot, appRoot, basis } = record
-  if (appRoot !== join(proposalDir, 'app') || realpathSync(appRoot) !== appRoot ||
-      realpathSync(sourceRoot) !== sourceRoot || inside(sourceRoot, proposalDir) ||
-      git(appRoot, ['config', '--local', 'inspector.sourceRoot']).toString().trimEnd() !== sourceRoot ||
-      git(appRoot, ['config', '--local', 'inspector.sourceDirectory']).toString().trim() !== directoryId(sourceRoot) ||
-      git(appRoot, ['rev-parse', 'refs/inspector/basis']).toString().trim() !== basis) {
-    throw Error('The proposal origin or starting version has changed.')
-  }
-  return record
 }
 
 export function proposalStatus(proposalDir) {
@@ -118,15 +104,15 @@ export async function refreshProposal(proposalDir, destination) {
     }
     if (dir === dirname(dir)) break
   }
-  const lock = join(proposalDir, '.accepting')
-  mkdirSync(lock)
-  try {
+  const initial = readProposalRecord(proposalDir)
+  return withSourceLock(initial.sourceRoot, () => withSourceLock(initial.appRoot, async () => {
     const prior = readProposal(proposalDir)
-    if (prior.status !== 'draft') throw Error('Only a draft can be refreshed.')
+    if (prior.status !== 'draft' || prior.candidateWrite) throw Error('Only a draft can be refreshed.')
     const context = await checkRefresh(proposalDir) ?? prior.context
     const fresh = initializeProposal(prior.sourceRoot, destination, false)
     try {
-      git(fresh.appRoot, ['fetch', '--no-tags', '--no-write-fetch-head', prior.appRoot, 'refs/inspector/basis'])
+      git(fresh.appRoot, ['fetch', '--no-tags', '--no-write-fetch-head', prior.appRoot, 'refs/inspector/basis',
+        'refs/inspector/checkpoints/*:refs/inspector/checkpoints/*'])
       const candidateTree = snapshot(prior.appRoot, fresh.appRoot, prior.basis, candidateFiles(prior.appRoot, prior.sourceRoot))
       const currentTree = git(fresh.appRoot, ['rev-parse', fresh.basis + '^{tree}']).toString().trim()
       const merged = applyMergedChanges(fresh.appRoot, prior.basis, currentTree, candidateTree, fresh.appRoot)
@@ -140,42 +126,22 @@ export async function refreshProposal(proposalDir, destination) {
       }
       git(fresh.appRoot, ['read-tree', merged])
       fresh.refreshedFrom = { proposalDir, basis: prior.basis }
+      fresh.authorityVersion = 1
+      if (prior.alternatives) fresh.alternatives = { ...prior.alternatives,
+        sourceDigest: currentSourceBasis(fresh.appRoot, { originalRoot: fresh.sourceRoot }).digest }
       if (context !== undefined) fresh.context = context
       await checkRefresh(proposalDir)
-      save(destination, fresh)
+      saveProposal(destination, fresh)
+      // The fresh record is inactive until this atomic replacement links it.
+      // A cold reader cannot advance a partially published successor.
+      saveProposal(proposalDir, { ...prior, authorityVersion: 1, status: 'superseded',
+        successor: { proposalDir: destination, basis: fresh.basis } })
       return fresh
     } catch (error) {
       rmSync(destination, { recursive: true, force: true })
       throw error
     }
-  } finally {
-    rmSync(lock, { recursive: true })
-  }
-}
-
-export async function acceptProposal(proposalDir) {
-  proposalDir = realpathSync(proposalDir)
-  const lock = join(proposalDir, '.accepting')
-  mkdirSync(lock)
-  try {
-    const record = readProposal(proposalDir)
-    const { sourceRoot, appRoot, basis } = record
-    if (record.status === 'accepted') return record
-    if (existsSync(join(proposalDir, 'preview-session.json'))) {
-      await checkAcceptance(proposalDir)
-    }
-    const candidateTree = snapshot(appRoot, appRoot, basis, candidateFiles(appRoot, sourceRoot))
-    if (candidateTree === git(appRoot, ['rev-parse', basis + '^{tree}']).toString().trim()) {
-      throw Error('The proposal has no source changes to accept.')
-    }
-    const currentTree = snapshot(sourceRoot, appRoot, basis, files(sourceRoot))
-    applyMergedChanges(appRoot, basis, currentTree, candidateTree, sourceRoot)
-    record.status = 'accepted'
-    save(proposalDir, record)
-    return record
-  } finally {
-    rmSync(lock, { recursive: true })
-  }
+  }))
 }
 
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
@@ -189,8 +155,16 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
     }
     else if (command === 'status' && args.length === 1) record = proposalStatus(...args)
     else if (command === 'refresh' && args.length === 2) record = await refreshProposal(...args)
-    else if (command === 'accept' && args.length === 1) record = await acceptProposal(...args)
-    else throw Error('Usage: proposal.mjs create <app-root> <new-directory> | status <directory> | refresh <old-directory> <new-directory> | accept <directory>')
+    else if (command === 'recover' && args.length === 1) record = await recoverUnacceptedProposal(...args)
+    else if (['apply', 'accept'].includes(command) && args.length === 2) {
+      const [directory, observer] = args
+      const { verifySource } = await import('../source-verification.mjs')
+      const { observe } = await import(pathToFileURL(resolve(observer)).href)
+      const stage = command === 'apply' ? 'candidate' : 'original'
+      const receipt = await verifySource(await proposalVerificationBasis(directory, { stage }), observe)
+      record = await (command === 'apply' ? applyProposal : acceptProposal)(directory, { receipt })
+    }
+    else throw Error('Usage: proposal.mjs create <app-root> <new-directory> | status <directory> | refresh <old-directory> <new-directory> | apply <directory> <ordinary-observer.mjs> | accept <directory> <ordinary-observer.mjs> | recover <directory>')
     console.log(JSON.stringify(record, null, 2))
   } catch (error) {
     console.error(error.message)

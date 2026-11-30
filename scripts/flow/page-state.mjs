@@ -1,7 +1,6 @@
-export function flowRoute(address) {
-  return (address.pathname.replace(/\/$/, '') || '/') + address.search +
-    (/^#!?\//.test(address.hash) ? address.hash : '')
-}
+const routeQuery = address => address.search + (/^#!?\//.test(address.hash) ? address.hash : '')
+export const nativeRoute = address => address.pathname + routeQuery(address)
+export const flowRoute = address => (address.pathname.replace(/\/$/, '') || '/') + routeQuery(address)
 
 export function observePage(doc = document, mode = 'page', find) {
   const visible = node => Boolean(node.getClientRects().length &&

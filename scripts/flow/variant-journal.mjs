@@ -6,6 +6,10 @@ import { join } from 'node:path'
 import { journalValidators } from '../../journal-records.mjs'
 import { applyJournalOperation, journalSnapshot, requireRevision } from '../../journal-operations.mjs'
 import { validRoute } from '../../journal-values.mjs'
+import { completeHandoff, requireHandoffReceipt } from '../../complete-handoff.mjs'
+import { recordSourceWrite } from '../../journal-source-writes.mjs'
+import { sourceJournalState } from '../../source-handoff.mjs'
+import { currentSourceBasis, withSourceLock } from '../../source-verification.mjs'
 import { variantCatalogs } from './variant-catalogs.mjs'
 
 // Separate preview instances use separate stores. Conditional database updates
@@ -18,7 +22,7 @@ function useDatabase(file, action) {
   } finally { db.close() }
 }
 
-export function variantJournal(directory, id, { seed = 'edits.json', catalogs = variantCatalogs(directory), onEdit } = {}) {
+export function variantJournal(directory, id, { seed = 'edits.json', catalogs = variantCatalogs(directory), onEdit, sourceRoot } = {}) {
   const file = join(directory, 'edits.sqlite')
   const routeKey = route => route.split('#').map(part => {
     const i = part.indexOf('?')
@@ -39,7 +43,53 @@ export function variantJournal(directory, id, { seed = 'edits.json', catalogs = 
     return journal
   }
 
+  function publish(journal, expectedRevision, baseline) {
+    useDatabase(file, db => {
+      db.prepare('INSERT OR IGNORE INTO journal VALUES (1, ?, ?)').run(expectedRevision, baseline)
+      const result = db.prepare('UPDATE journal SET revision = ?, body = ? WHERE id = 1 AND revision = ?')
+        .run(journal.revision, JSON.stringify(journal), expectedRevision)
+      if (!result.changes) requireRevision({ expectedRevision }, { revision: -1 })
+    })
+    onEdit?.()
+  }
+  const binding = { id, source: sourceRoot }
+  function requireBoundSource() {
+    if (!sourceRoot) throw Error('This journal has no bound source working copy.')
+  }
+
   return {
+    sourceBasis(options) {
+      requireBoundSource()
+      return currentSourceBasis(sourceRoot, { ...options, exclude: directory })
+    },
+    async sourceState() {
+      requireBoundSource()
+      return sourceJournalState(binding, await read())
+    },
+    async recordSourceWrite(message) {
+      requireBoundSource()
+      const journal = await read()
+      const baseline = JSON.stringify(journal)
+      const result = recordSourceWrite(binding, journal, message)
+      publish(journal, message.expectedRevision, baseline)
+      return result
+    },
+    async completeSource({ receipt, verified, beforePublish }) {
+      requireBoundSource()
+      return withSourceLock(sourceRoot, async () => {
+        const previous = await read()
+        const report = { projectId: id, verified }
+        requireHandoffReceipt(binding, previous, receipt, report, { exclude: directory })
+        const journal = structuredClone(previous)
+        const completion = completeHandoff(binding, journal, report, new Date().toISOString())
+        await beforePublish?.()
+        const current = await read()
+        requireHandoffReceipt(binding, current, receipt, report, { exclude: directory })
+        journal.revision++
+        publish(journal, previous.revision, JSON.stringify(previous))
+        return { ...completion, revision: journal.revision, reloadInspector: true }
+      })
+    },
     async status() {
       const journal = await read()
       const hasEdits = Boolean(journal.edits.length || journal.textStyleDefinitions?.length)
@@ -56,23 +106,21 @@ export function variantJournal(directory, id, { seed = 'edits.json', catalogs = 
       if (message.type === 'ping') return true
       if (message.type === 'check') return { id, visualEvidence: false }
       if (message.type.endsWith('Catalog')) return catalogs.get(message.type)
-      const journal = await read()
       if (message.type === 'load') {
+        const journal = await read()
         if (!validRoute(message.route)) throw Error('Expected a route')
         return journalSnapshot(message, journal, routeKey, await catalogs.button())
       }
-      requireRevision(message, journal)
-      const baseline = JSON.stringify(journal)
-      const { changed, value } = await applyJournalOperation(message, journal, { validators, journalRoute: routeKey,
-        readCatalog: catalogs.read, readButtonSize: catalogs.button })
-      if (changed) useDatabase(file, db => {
-        db.prepare('INSERT OR IGNORE INTO journal VALUES (1, ?, ?)').run(message.expectedRevision, baseline)
-        const result = db.prepare('UPDATE journal SET revision = ?, body = ? WHERE id = 1 AND revision = ?')
-          .run(journal.revision, JSON.stringify(journal), message.expectedRevision)
-        if (!result.changes) throw Object.assign(Error('Saved previews changed in another tab. Reload the page and try again.'), { code: 'STALE_JOURNAL' })
-      })
-      if (changed) onEdit?.()
-      return value
+      async function edit() {
+        const journal = await read()
+        requireRevision(message, journal)
+        const baseline = JSON.stringify(journal)
+        const { changed, value } = await applyJournalOperation(message, journal, { validators, journalRoute: routeKey,
+          readCatalog: catalogs.read, readButtonSize: catalogs.button })
+        if (changed) publish(journal, message.expectedRevision, baseline)
+        return value
+      }
+      return sourceRoot ? withSourceLock(sourceRoot, edit) : edit()
     },
   }
 }

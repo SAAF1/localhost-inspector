@@ -192,6 +192,54 @@ test('clicking an edit for another Localhost route opens it and selects the rest
   } finally { await h.close() }
 })
 
+test('normal saved-row return waits for the original app record to mount', async () => {
+  const h = await createHarness({ pendingEdits: true })
+  try {
+    await h.app.evaluate(() => { location.hash = '/records/original' })
+    await h.app.evaluate(() => window.phaseAInspectorReady)
+    await h.open()
+    await h.select()
+    await h.enter('Corner radius', 14)
+    await h.settled()
+    const [saved] = await h.journal()
+    await h.app.evaluate(() => {
+      const node = document.querySelector('#target')
+      node.remove()
+      window.addEventListener('hashchange', () => {
+        if (location.hash !== '#/records/original') return
+        setTimeout(() => document.body.prepend(node), 250)
+      })
+      location.hash = ''
+    })
+    await h.page.waitForURL(url => !url.hash)
+    await h.app.evaluate(() => window.phaseAInspectorReady)
+    await h.showEdits()
+    await h.host.getByRole('button', { name: /Corner radius.*14px/ }).click()
+    await h.page.waitForURL('**/#/records/original')
+    await h.host.locator('#pending-list [data-selected]').waitFor({ timeout: 3000 })
+    assert.equal(await h.css('border-radius'), '14px')
+    assert.equal((await h.journal())[0].id, saved.id)
+    assert.equal(await h.host.locator('#pending-status').textContent(), '')
+  } finally { await h.close() }
+})
+
+test('Undo refreshes the Design radius when the app transition settles', async () => {
+  const h = await createHarness({ pendingEdits: true, appStyles: '#target { border-radius: 8px; transition: border-radius 300ms linear }' })
+  try {
+    await h.open()
+    await h.select()
+    await h.enter('Corner radius', 19)
+    await h.settled()
+    assert.equal(await h.field('Corner radius').inputValue(), '19')
+    await h.previewAction('Undo last preview')
+    await h.page.waitForFunction(() => {
+      const field = document.querySelector('#localhost-inspector').shadowRoot.querySelector('#control-border-radius')
+      return field.value === '8' && getComputedStyle(document.querySelector('#target')).borderRadius === '8px'
+    }, null, { timeout: 1500 })
+    assert.deepEqual(await h.journal(), [])
+  } finally { await h.close() }
+})
+
 for (const canvas of [false, true]) {
   test('a fresh ' + (canvas ? 'Canvas' : 'Localhost') + ' edit can locate its element while showing Original', async () => {
     const h = await createHarness({ pendingEdits: true, canvas, dock: canvas })

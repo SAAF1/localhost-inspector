@@ -22,15 +22,22 @@ export function candidateHandoff(directory) {
 export function checkAcceptance(directory) {
   if (!existsSync(sessionFile(directory))) return
   const handoff = candidateHandoff(directory)
-  if (handoff.operations.length || handoff.textStyleDefinitions?.length) {
+  if (handoff.operations.some(operation => operation.status !== 'superseded') || handoff.textStyleDefinitions?.length) {
     throw Error('Inspector refinements are still pending. Use the proposal handoff to implement and verify them in the candidate before accepting.')
   }
 }
 
-export function checkRefresh(directory) {
-  if (!existsSync(sessionFile(directory))) return
+export function proposalJournalState(directory) {
+  if (!existsSync(sessionFile(directory))) return null
   const session = json(sessionFile(directory))
-  const { pending } = helperResult(session.state, 'proposal-readiness', session.port, session.binding, join(directory, 'app'))
+  const status = helperResult(session.state, 'proposal-readiness', session.port, session.binding, join(directory, 'app'))
+  return { projectId: session.binding, operations: [], ...status, context: session.context }
+}
+
+export function checkRefresh(directory) {
+  const state = proposalJournalState(directory)
+  if (!state) return
+  const { pending } = state
   if (pending) throw Error('Inspector edits are still pending. Apply and verify the refinements in this proposal before refreshing.')
-  return session.context
+  return state.context
 }

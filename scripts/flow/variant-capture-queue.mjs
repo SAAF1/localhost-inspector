@@ -16,7 +16,7 @@ export function queueVariantCapture(directory, publish) {
       directory, '--step', id], { stdio: ['ignore', 'ignore', 'inherit'] })
     child.on('error', error => console.error('Could not refresh variant preview:', error.message))
     child.once('close', code => {
-      if (code === 0) publish()
+      if (code === 0 && !pending.has(id)) publish()
       child = undefined
       run()
     })

@@ -275,6 +275,7 @@
   ui.matchesPreviewTarget = matchesTarget
   ui.ownsPreviewDeclaration = ownsDeclaration
   ui.isPreviewContextAttribute = contextAttribute
+  ui.previewOccurrenceFingerprint = fingerprint
   const templateMatches = (edit, node) => node.isConnected && templateOf(node) === edit.template &&
     node.localName === edit.target.tag && node.getAttribute('data-slot') === edit.target.slot
   const templateNodes = edit => Array.from(document.querySelectorAll(
@@ -284,6 +285,8 @@
   ui.templatePreview = { attribute: templateAttribute, of: templateOf, nodes: templateNodes }
   ui.createPreviewRecovery = ({ apply, remove, canEdit, removeButtonSize, readFrameState, projectTextStyles }) => {
     const saved = new Map()
+    const authored = ui.createAuthoredPreview()
+    const authoredOccurrences = new Map()
     const attached = new Map()
     const inlineStacks = new WeakMap()
     const templateIndex = new Map()
@@ -294,6 +297,8 @@
     const inState = (edit, state) => !edit?.frameState || edit.frameState === state
     const hasScopedEdits = () => Array.from(saved.values()).some(edit => edit.frameState)
     const currentState = () => hasScopedEdits() ? readFrameState() : undefined
+    const authoredRecords = (state = currentState()) =>
+      Array.from(saved.values()).filter(edit => edit.authoredOwner && inState(edit, state))
     const editId = (id, entry) => entry.templateEditId ?? id
     const templateLayers = id => Array.from(templateIndex.get(id)?.values() ?? [])
     const conflicted = (edit, node) => templateConflicts.get(node)?.has(edit.property)
@@ -430,6 +435,8 @@
       reconcileConflicts()
       clearAttached()
       saved.clear()
+      authored.clear()
+      authoredOccurrences.clear()
       conflicts.clear()
       templateConflicts = new WeakMap()
       original.clear()
@@ -440,6 +447,7 @@
       saved.clear()
       for (const edit of edits) saved.set(edit.id, edit)
       for (const id of original.keys()) if (!saved.has(id)) original.delete(id)
+      for (const id of authoredOccurrences.keys()) if (!saved.has(id)) authoredOccurrences.delete(id)
       for (const id of conflicts) {
         if (!saved.has(id)) conflicts.delete(id)
       }
@@ -461,6 +469,7 @@
       }
       for (const member of ids) {
         saved.delete(member)
+        authoredOccurrences.delete(member)
         original.delete(member)
         conflicts.delete(member)
       }
@@ -586,10 +595,14 @@
       const groups = operations()
       const state = currentState()
       prune(groups, state)
+      const authoredEdits = authoredRecords(state)
+      if (authored.needsRestore(authoredEdits) || authoredEdits.length === 0) {
+        await authored.restore(authoredEdits, isCurrent)
+      }
       const definitions = new Map(pendingTextStyles().map(style => [style.name, style]))
       for (const edits of groups.values()) {
         if (!isCurrent()) return
-        if (edits[0].previewHidden) continue
+        if (edits[0].previewHidden || edits[0].authoredOwner) continue
         if (edits[0].template) {
           await restoreTemplate(edits, isCurrent)
           continue
@@ -668,6 +681,18 @@
     }
 
     return {
+      invalidateAuthoredSource: authored.invalidateSource,
+      clearAuthoredProjection: authored.clear,
+      get hasAuthoredEdits() { return Array.from(saved.values()).some(edit => edit.authoredOwner) },
+      hasAuthoredConflict(owner, property) { return authored.blocked(owner, property, authoredRecords()) },
+      async commitAuthored(edit, scope, node, isCurrent, persist) {
+        const result = await authored.commit(edit, scope, isCurrent, persist)
+        if (result) {
+          saved.set(edit.id, edit)
+          authoredOccurrences.set(edit.id, node)
+        }
+        return result
+      },
       componentEntries(id) {
         return Array.from(attached).reverse().filter(([key, entry]) => sessionEntry(entry) && (!id || id === key))
           .map(([, entry]) => entry)
@@ -691,12 +716,16 @@
         return pending && entries.length === ui.textStyleProperties.length &&
           entries.every(entry => entry.pendingTextStyle?.name === pending.name && !lostPreview(entry)) ? pending : null
       },
-      get hasAttached() { return attached.size > 0 },
+      get hasAttached() { return attached.size > 0 || authored.hasProjection },
       get hasAttachedButtonSize() {
         return Array.from(attached.values()).some(entry => entry.property === 'button-size')
       },
       previewNode(id) {
         const edit = saved.get(id)
+        if (edit?.authoredOwner && authored.projected(id) && inState(edit, currentState())) {
+          const node = authoredOccurrences.get(id)
+          if (authored.scope(edit).members?.includes(node)) return node
+        }
         const entry = attached.get(id) ?? (edit?.template
           ? templateLayers(id).find(([, layer]) => isAttached(edit, layer) && layer.node.getClientRects().length)?.[1]
           : null)
@@ -705,6 +734,24 @@
       async locateSavedNode(id, isCurrent) {
         const edit = saved.get(id)
         if (!edit || (edit.frameState && !inState(edit, readFrameState()))) return null
+        if (edit.authoredOwner) {
+          const { members } = authored.scope(edit)
+          if (!members) return null
+          const previous = authoredOccurrences.get(id)
+          if (members.includes(previous)) return previous
+          let node
+          if (edit.target.key || edit.target.id || edit.target.anchor) {
+            node = await resolveSavedNode(edit, isCurrent)
+          } else if (edit.target.textFingerprint) {
+            const hashes = await Promise.all(members.map(member => fingerprint(labelOf(member))))
+            if (hashes.filter(hash => hash === edit.target.textFingerprint).length === 1) {
+              node = members[hashes.indexOf(edit.target.textFingerprint)]
+            }
+          } else if (members.length === 1) node = members[0]
+          if (!node || !isCurrent() || saved.get(id) !== edit || !authored.scope(edit).members?.includes(node)) return null
+          authoredOccurrences.set(id, node)
+          return node
+        }
         if (edit.template) {
           const attached = this.previewNode(id)
           if (attached) return attached
@@ -726,8 +773,16 @@
         const node = await resolveSavedNode(edit, targetCurrent)
         return saved.get(id) === edit ? node : null
       },
+      canLocate(id) {
+        const edit = saved.get(id)
+        return edit?.restore === 'unique'
+      },
       matchesSnapshot(edits) {
-        return edits.length === saved.size && edits.every(edit => saved.get(edit.id)?.before === edit.before)
+        return edits.length === saved.size && edits.every(edit => {
+          const before = saved.get(edit.id)
+          return before?.before === edit.before && (!edit.authoredOwner ||
+            (before.requested === edit.requested && JSON.stringify(before.authoredOwner) === JSON.stringify(edit.authoredOwner)))
+        })
       },
       get hasSessionPreview() {
         return Array.from(attached).some(([id, entry]) => saved.get(editId(id, entry))?.restore !== 'unique')
@@ -745,11 +800,11 @@
       },
       get hasUnattached() {
         const state = currentState()
-        return Array.from(saved.values()).some(edit => !edit.previewHidden && (edit.template
+        return authored.hasUnmounted || Array.from(saved.values()).some(edit => !edit.authoredOwner && !edit.previewHidden && (edit.template
           ? templateNodes(edit).some(node => sameTemplateSource(edit, node) !== false && !templateIndex.get(edit.id)?.has(node))
           : inState(edit, state) && !attached.has(edit.id)))
       },
-      get hasConflicts() { return [...conflicts].some(id => !saved.get(id)?.previewHidden) },
+      get hasConflicts() { return authored.hasConflict || [...conflicts].some(id => !saved.get(id)?.previewHidden) },
       get lastSavedId() {
         return Array.from(saved.values()).findLast(edit => edit.route === savedRoute ||
           (edit.template && templateNodes(edit).some(node => sameTemplateSource(edit, node) !== false)))?.id
@@ -757,8 +812,9 @@
       get needsRestore() {
         if (hasStyleConflict()) return true
         const state = currentState()
+        if (authored.needsRestore(authoredRecords(state))) return true
         return Array.from(operations().values()).some(edits => {
-          if (edits[0].previewHidden) return false
+          if (edits[0].previewHidden || edits[0].authoredOwner) return false
           if (!sharedGroupValid(edits)) return edits.some(edit => attached.has(edit.id))
           if (edits[0].template) {
             return edits.some(edit => templateLayers(edit.id).some(([, entry]) =>
@@ -803,6 +859,7 @@
       },
       async removeOperation(id, rebased, isCurrent) {
         reconcileConflicts()
+        const removedAuthored = Boolean(saved.get(id)?.authoredOwner)
         if (saved.get(id)?.template && rebased.length) {
           const edit = saved.get(id)
           for (const [layer, entry] of [...attached].reverse()) {
@@ -824,6 +881,7 @@
           const edit = saved.get(member)
           if (edit) saved.set(member, { ...edit, before })
         }
+        if (removedAuthored) await authored.restore(authoredRecords(), isCurrent)
         if (rebased.length) await restore(isCurrent)
       },
       hasOperation(id) { return saved.has(id) },
@@ -838,6 +896,7 @@
       },
       showOriginal() {
         reconcileConflicts()
+        authored.clear()
         for (const [id, entry] of Array.from(attached).reverse()) {
           detach(id)
           if (entry.templateEditId) continue

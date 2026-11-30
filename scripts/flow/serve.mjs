@@ -28,7 +28,7 @@ if (comparison && (!['--original-port', '--proposal-port'].includes(compareFlag)
     Number(port) === Number(otherPort) || extra.length)) {
   throw Error('Expected MAP_DIRECTORY followed by --proposal-port PORT or --original-port PORT.')
 }
-const appRoot = resolve(builtApp)
+const appRoot = sourceMode ? await realpath(builtApp) : resolve(builtApp)
 const mapRoot = mapDirectory ? resolve(mapDirectory) : await linkedCanvas(appRoot)
 const durableCanvas = await canvasProject(mapRoot)
 const previewOriginSession = randomUUID()
@@ -41,9 +41,15 @@ const mergeSavedFrames = durableCanvas && savedPreviewFrames(mapRoot, id => {
   queueCapture(id)
   refreshOpenCanvases()
 })
-const editor = durableCanvas && comparison?.role !== 'proposal' && (await canvasHelper(mapRoot, appRoot, 'http://127.0.0.1:' + port, process.env.INSPECTOR_CANVAS_HELPER_STATE) || variantJournal(mapRoot, 'original', {
-  seed: 'inspector-state.json', catalogs: variantCatalogs(mapRoot, { canvas: mapRoot, sourceRoot: appRoot }),
+const originalEditor = durableCanvas && comparison?.role !== 'proposal' && (await canvasHelper(mapRoot, appRoot, 'http://127.0.0.1:' + port, process.env.INSPECTOR_CANVAS_HELPER_STATE) || variantJournal(mapRoot, 'original', {
+  sourceRoot: appRoot, seed: 'inspector-state.json', catalogs: variantCatalogs(mapRoot, { canvas: mapRoot, sourceRoot: appRoot }),
 }))
+
+const sourceTools = sourceMode && durableCanvas
+  ? await (await import('./studio-source-tools.mjs')).studioSourceTools({
+    appRoot, mapRoot, comparison, origin: 'http://127.0.0.1:' + port, originalEditor,
+  }) : {}
+const editor = sourceTools.editor || originalEditor
 
 async function comparisonForOriginal(origin) {
   try {
@@ -138,6 +144,8 @@ async function serve(request, response) {
   }
   const url = new URL(request.url, origin)
   const path = decodeURIComponent(url.pathname)
+  if (sourceTools.shared && path === flowPath + 'shared-source') return sourceTools.shared(request, response)
+  if (sourceTools.gui && path === flowPath + 'gui-alternatives') return sourceTools.gui(request, response)
   if (editor && path === flowPath + 'workspace-inspector') return handleVariantInspector(request, response, new URL(origin), editor)
   if (request.method !== 'GET') { response.writeHead(404).end(); return }
   let data
@@ -204,6 +212,8 @@ async function serve(request, response) {
         if (map.previewOriginSession === previewOriginSession) {
           map.activityVersion = activityVersion(map.variants, map.activity)
         }
+        if (sourceTools.shared) map.sharedSource = true
+        if (sourceTools.gui) map.sourceAlternatives = true
         if (editor) map.canvasId = createHash('sha256').update(mapRoot).digest('hex')
         map.origin = origin
         map.comparison = link
@@ -238,11 +248,25 @@ if (sourceMode) {
   const { createServer: createViteServer } = await import(pathToFileURL(localRequire.resolve('vite')))
   const { componentPreviewSites } = await import('./component-preview-sites.mjs')
   const { tableRenderSites } = await import('./table-render-sites.mjs')
+  const { onlookRenderSites } = await import('../../integrations/onlook-v1/prepare.mjs')
   const workspace = {
     name: 'localhost-inspector-workspace',
     enforce: 'pre',
+    resolveId(id) {
+      if (sourceTools.gui && id === 'virtual:inspector-proposal-events') return '\0' + id
+    },
+    load(id) {
+      if (id === '\0virtual:inspector-proposal-events') return `
+        if (import.meta.hot) {
+          for (const event of ['vite:afterUpdate', 'vite:beforeFullReload', 'vite:error']) {
+            import.meta.hot.on(event, () => document.dispatchEvent(new Event('inspector-source-generation')))
+          }
+        }`
+    },
     transformIndexHtml() {
-      return [{ tag: 'script', attrs: { type: 'module', src: flowPath + 'preview-wheel.mjs' }, injectTo: 'head' }]
+      const tags = [{ tag: 'script', attrs: { type: 'module', src: flowPath + 'preview-wheel.mjs' }, injectTo: 'head' }]
+      if (sourceTools.gui) tags.push({ tag: 'script', attrs: { type: 'module', src: '/@id/virtual:inspector-proposal-events' }, injectTo: 'head' })
+      return tags
     },
     configureServer(server) {
       server.middlewares.use((request, response, next) => {
@@ -254,9 +278,10 @@ if (sourceMode) {
   const server = await createViteServer({
     root: appRoot,
     ...(comparison?.role === 'proposal' ? { cacheDir: resolve(appRoot, '../vite-cache') } : {}),
-    plugins: [workspace, componentPreviewSites(appRoot), tableRenderSites(appRoot)],
+    plugins: [workspace, onlookRenderSites(appRoot), componentPreviewSites(appRoot), tableRenderSites(appRoot)],
     server: { host: '127.0.0.1', port: Number(port), strictPort: true, open: false },
   })
+  server.httpServer?.once('close', () => { void sourceTools.close?.() })
   await server.listen()
   console.log('Inspector project preview listening on ' + port)
 } else {

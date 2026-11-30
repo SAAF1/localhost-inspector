@@ -29,7 +29,7 @@ async function start(directory, mapDirectory, stateDirectory, port, activeUrl) {
   const basis = helperResult(state, 'handoff', original.port)
   const metadata = join(directory, 'proposal.json')
   const proposal = existsSync(metadata) ? readProposal(directory) : createProposal(basis.project.source, directory)
-  if (proposal.sourceRoot !== basis.project.source || proposal.status === 'accepted') throw Error('Expected an open proposal from this app.')
+  if (proposal.sourceRoot !== basis.project.source || ['accepted', 'superseded'].includes(proposal.status)) throw Error('Expected an open proposal from this app.')
   const source = realpathSync(join(directory, 'app'))
   const retained = saved?.context ?? proposal.context
   const entry = activeUrl || (!retained && map.frames.find(frame => !frame.steps?.length)?.route)

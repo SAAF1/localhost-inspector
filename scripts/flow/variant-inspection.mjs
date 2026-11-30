@@ -1,10 +1,13 @@
 // Selection lives in the variant document, including when its dock is on a sibling frame.
-export function connectVariantSelection(receiver, origin) {
+export function connectVariantSelection(receiver, origin, generation, send) {
   let selected
   let active = false
   let mounting
   let inspector
   let cancelReplay
+  let documentActive = true
+  window.addEventListener('pagehide', () => { documentActive = false; cancelReplay?.() })
+  window.addEventListener('pageshow', event => { if (event.persisted) documentActive = true })
   const attribute = 'data-localhost-inspector-selected'
   const hoverAttribute = 'data-localhost-inspector-hovered'
   let pointed
@@ -48,17 +51,17 @@ export function connectVariantSelection(receiver, origin) {
     selected?.setAttribute(attribute, '')
     document.dispatchEvent(new Event('canvas-variant-selection'))
     if (inspector) {
-      receiver.postMessage({ type: 'variant-selection', details: selected ? { selected: true } : null }, origin)
+      send({ type: 'variant-selection', details: selected ? { selected: true } : null })
       return
     }
     const style = selected && getComputedStyle(selected)
     const bounds = selected?.getBoundingClientRect()
-    receiver.postMessage({ type: 'variant-selection', details: selected ? {
+    send({ type: 'variant-selection', details: selected ? {
       name: selected.getAttribute('aria-label') || selected.getAttribute('data-slot') || selected.localName,
       width: Math.round(bounds.width), height: Math.round(bounds.height),
       color: style.color, background: style.backgroundColor,
       font: style.fontSize + ' ' + style.fontFamily,
-    } : null }, origin)
+    } : null })
   }
   function select(node) {
     cancelReplay?.()
@@ -70,7 +73,10 @@ export function connectVariantSelection(receiver, origin) {
   // A saved picture can show the completed app before its live document has
   // mounted. Only retry a cold click that hit an empty or explicitly busy shell.
   function selectPoint(point, waitForContent) {
-    const hit = () => document.elementFromPoint(point.x, point.y)
+    const address = location.href
+    const isCurrent = () => documentActive && location.href === address
+    const hit = () => window.LocalhostInspector?.pointedElement(document, point, inspector) ??
+      document.elementFromPoint(point.x, point.y)
     const waiting = node => !node || node === document.body || node === document.documentElement ||
       node.matches('body > :is(div,main):empty') || node.closest('[aria-busy="true"], [role="progressbar"]')
     const first = hit()
@@ -79,6 +85,7 @@ export function connectVariantSelection(receiver, origin) {
     const changes = new MutationObserver(() => {
       frame ??= requestAnimationFrame(() => {
         frame = undefined
+        if (!isCurrent()) { cancelReplay?.(); return }
         const node = hit()
         if (!waiting(node)) select(node)
       })
@@ -86,7 +93,10 @@ export function connectVariantSelection(receiver, origin) {
     changes.observe(document.documentElement, { subtree: true, childList: true, attributes: true,
       attributeFilter: ['hidden', 'class', 'style', 'aria-busy', 'role'] })
     // A deliberate click on the actual page background must still finish.
-    const deadline = setTimeout(() => select(hit()), 2000)
+    const deadline = setTimeout(() => {
+      if (isCurrent()) select(hit())
+      else cancelReplay?.()
+    }, 2000)
     cancelReplay = () => {
       changes.disconnect()
       cancelAnimationFrame(frame)
@@ -113,7 +123,8 @@ export function connectVariantSelection(receiver, origin) {
         doc.querySelector('output').textContent = 'Could not open the variant inspector. Reload the preview to retry.'
         return
       }
-      receiver.postMessage('variant-edits-restored', origin)
+      if (!documentActive || !inspector?.isConnected) return
+      send({ type: 'variant-edits-restored' })
       clearPointer()
       // Native Inspector outlines now own painting, including hover and multi-selection.
       document.adoptedStyleSheets = document.adoptedStyleSheets.filter(item => item !== sheet)
@@ -131,7 +142,8 @@ export function connectVariantSelection(receiver, origin) {
     if (!active || !event.isTrusted || !event.metaKey || event.button !== 0) return
     event.preventDefault()
     event.stopImmediatePropagation()
-    if (event.type === 'click') select(event.composedPath()[0])
+    if (event.type === 'click') select(window.LocalhostInspector?.pointedElement(document,
+      { x: event.clientX, y: event.clientY }, inspector) ?? event.composedPath()[0])
   }
   for (const type of ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click', 'dblclick']) {
     window.addEventListener(type, commandClick, true)
@@ -140,17 +152,17 @@ export function connectVariantSelection(receiver, origin) {
     if (!active || !(event.target instanceof Element)) return
     select(event.target)
     const rect = event.target.getBoundingClientRect()
-    receiver.postMessage({ type: 'focus-variant-layer', x: rect.left + rect.width / 2,
-      y: rect.top + rect.height / 2 }, origin)
+    send({ type: 'focus-variant-layer', x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 })
   })
   window.addEventListener('keydown', event => {
     if (active && event.key === 'Escape' && !event.defaultPrevented) {
       event.preventDefault()
-      receiver.postMessage('leave-linked-frame', origin)
+      send({ type: 'leave-linked-frame' })
     }
   })
   window.addEventListener('message', event => {
-    if (event.source !== receiver || event.origin !== origin) return
+    if (!documentActive || event.source !== receiver || event.origin !== origin ||
+        !generation() || event.data?.generation !== generation()) return
     if (event.data?.type === 'mount-variant-editor') {
       void mount(event.data.index)
       return
@@ -178,4 +190,5 @@ export function connectVariantSelection(receiver, origin) {
       document.adoptedStyleSheets = document.adoptedStyleSheets.filter(item => item !== sheet)
     }
   })
+  return { get restored() { return Boolean(documentActive && inspector?.isConnected) } }
 }

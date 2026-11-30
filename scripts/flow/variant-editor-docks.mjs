@@ -7,7 +7,7 @@ export function createVariantEditorDocks(originalDock) {
     if (!dock?.contentWindow) return
     for (let i = 0; i < window.frames.length; i++) {
       if (window.frames[i] !== dock.contentWindow) continue
-      frame.app.contentWindow.postMessage({ type: 'mount-variant-editor', index: i }, frame.origin)
+      frame.app.contentWindow.postMessage({ type: 'mount-variant-editor', index: i, generation: frame.generation }, frame.origin)
       return
     }
   }

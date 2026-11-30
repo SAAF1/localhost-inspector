@@ -10,6 +10,13 @@
     if (dock.firstElementChild === host && host.isConnected) event.preventDefault()
   })
   const isCanvasExpanded = window.localhostInspectorIsCanvasExpanded
+  const appFrame = window.frameElement
+  const documentIdentity = crypto.randomUUID()
+  let documentActive = true
+  let selectionVersion = 0
+  let waitingDestination = false
+  const isLiveDocument = () => documentActive && host.isConnected &&
+    (!appFrame || (appFrame.isConnected && appFrame.contentDocument === document))
   const selection = ui.createSelection({
     host, panel, get,
     relatedPadding: () => paddingOutlineMembers,
@@ -19,6 +26,7 @@
       }
     },
     onSelect: () => {
+      selectionVersion++
       if (!host.isConnected) return
       renderSelection()
       if (host.hasAttribute('data-workspace-toolbar')) {
@@ -183,6 +191,7 @@
     removeEdit: id => run(() => removeJournalEdit(id)),
     setPreviewVisibility: (id, hidden) => run(() => toggleSavedPreview(id, hidden)),
     refresh: refreshJournal,
+    showDesign: () => renderFields({ keepPopup: true }),
     highlight: id => selection.previewRelated(id ? () => recovery.previewNode(id) : null),
   })
 
@@ -193,43 +202,53 @@
 
   async function goToEdit(edit) {
     const navigation = ++editNavigation
+    const from = currentRoute
+    const fromVersion = activeRouteVersion
+    if (waitingDestination) {
+      waitingDestination = false
+      renderActions()
+    }
+    const isCurrent = () => isCurrentRoute(from, fromVersion) && navigation === editNavigation
     status('')
-    if (edit.template || edit.route === savedRoute) {
+    if (edit.route === savedRoute) {
       if (await selectEditTarget(edit.id, navigation)) {
         if (panel.hidden) setOpen(true)
         if (isCanvasExpanded?.()) openEditRoute(route())
         selection.syncOutlines()
         return true
       }
-      if (navigation !== editNavigation) return false
-    }
-    if (edit.route === savedRoute) {
+      if (!isCurrent()) return false
       if (edit.frameState && isCanvasExpanded && rememberEditDestination(edit)) {
         if (!openEditRoute(route(), edit.frameState, edit.id)) return true
         sessionStorage.removeItem(editDestinationKey)
       }
       if (isCanvasExpanded?.()) openEditRoute(route())
+      if (recovery.canLocate(edit.id) && !edit.frameState) {
+        if (rememberEditDestination(edit)) return pickDestination(navigation)
+      }
       const wrongState = edit.frameState && edit.frameState !== readFrameState()
       status(wrongState ? 'Open the original Canvas view to locate this saved edit.' :
         'Couldn’t locate the element for this edit.', true)
       return false
     }
-    const address = new URL(edit.route, location.origin)
-    if (address.origin !== location.origin || edit.route.includes('?')) {
-      status('Open the page in the app to locate this edit.', true)
+    const address = await ui.editRouteAddress(edit.route,
+      async route => (await send({ type: 'load', route }).catch(() => null))?.route, isCurrent)
+    if (!isCurrent()) return false
+    if (!address) {
+      status('Open the original saved record in the app, then try this edit again.', true)
       return false
     }
     if (!rememberEditDestination(edit)) {
       status('Open the page in the app to locate this edit.', true)
       return false
     }
-    if (openEditRoute(edit.route, edit.frameState, edit.id)) {
+    if (openEditRoute(address, edit.frameState, edit.id)) {
       if (edit.frameState) {
         sessionStorage.removeItem(editDestinationKey)
         status('Open the original Canvas view to locate this saved edit.', true)
         return false
       }
-      location.assign(address.href)
+      location.assign(address)
     }
     return true
   }
@@ -249,7 +268,7 @@
   }
 
   function openEditRoute(path, frameState, editId) {
-    const detail = frameState ? JSON.stringify({ path, frameState, editId }) : path
+    const detail = editId ? JSON.stringify({ path, frameState, editId }) : path
     return host.dispatchEvent(new CustomEvent('open-inspector-edit-route', { cancelable: true, detail }))
   }
 
@@ -273,6 +292,7 @@
         getComputedStyle(node).visibility !== 'visible') return false
     node.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
     selection.select(node)
+    status('')
     if (!comparing && !pendingRows.find(edit => edit.id === id)?.previewHidden && !recovery.previewNode(id)) {
       const baseline = recovery.changedBaseline(id, node)
       status(baseline ? 'The app now uses ' + baseline.value + ' for ' + baseline.label + '. Your edit is still saved.' :
@@ -281,24 +301,51 @@
     return true
   }
 
-  async function pickDestination() {
+  async function pickDestination(navigation = ++editNavigation) {
     let destination
     try { destination = JSON.parse(sessionStorage.getItem(editDestinationKey)) }
     catch { return }
     if (destination?.route !== savedRoute) return
-    sessionStorage.removeItem(editDestinationKey)
-    if (!pendingRows.some(edit => edit.id === destination.id)) return
+    const canLocate = recovery.canLocate(destination.id)
+    const path = currentRoute
+    const version = activeRouteVersion
+    const isCurrent = () => isCurrentRoute(path, version) && navigation === editNavigation
+    if (!pendingRows.some(edit => edit.id === destination.id)) {
+      sessionStorage.removeItem(editDestinationKey)
+      return
+    }
     if (panel.hidden) setOpen(true)
     editsUI.showEdits()
-    const navigation = ++editNavigation
-    if (await selectEditTarget(destination.id, navigation)) editsUI.markSelected(destination.id)
-    else if (navigation === editNavigation && destination.route === savedRoute) {
-      status('Opened the page. Couldn’t locate the element for this edit.', true)
+    const deadline = performance.now() + 4500
+    waitingDestination = true
+    renderActions()
+    try {
+      while (isCurrent()) {
+        if (!comparing && recovery.needsRestore) await restore(path, version, false, isCurrent)
+        if (await selectEditTarget(destination.id, navigation)) {
+          editsUI.markSelected(destination.id)
+          return true
+        }
+        if (!isCurrent()) return false
+        if (!canLocate || performance.now() >= deadline) break
+        status('Waiting for the original page to show the saved element.')
+        await new Promise(resolve => setTimeout(resolve, 50))
+      }
+      if (isCurrent()) status('Opened the page. Couldn’t locate the element for this edit.', true)
+      return false
+    } finally {
+      if (isCurrent()) sessionStorage.removeItem(editDestinationKey)
+      if (version === activeRouteVersion && navigation === editNavigation) {
+        waitingDestination = false
+        renderActions()
+        updateRestorationState()
+        queueRecovery()
+      }
     }
   }
 
-  async function refreshJournal() {
-    if (refreshing || busy || loadingRoute) return
+  async function refreshJournal(minimumRevision = 0) {
+    if (refreshing || busy || loadingRoute || waitingDestination) return
     const path = currentRoute
     const version = activeRouteVersion
     const startedRevision = journalRevision
@@ -307,6 +354,7 @@
       const snapshot = await send({ type: 'load', route: path })
       if (busy || !isCurrentRoute(path, version) || journalRevision !== startedRevision || snapshot?.revision === journalRevision) return
       if (!validSnapshot(snapshot)) throw Error('Invalid journal snapshot')
+      if (snapshot.revision < minimumRevision) return
       if (startedRevision !== null && recovery.matchesSnapshot(snapshot.edits.filter(edit => edit.route === snapshot.route || edit.template))) {
         const changes = new Map()
         for (const edit of snapshot.edits) {
@@ -386,6 +434,11 @@
     return node.isConnected && !overlayFor(node) && (property === 'button-size'
       ? Boolean(ui.buttonSize.currentSize(node, buttonSizeKey)) : ui.supported(property, node))
   }
+  function radiusScope(node) {
+    const scope = ui.onlookPreview?.qualify(node, 'border-radius')
+    return scope?.status === 'supported' && recovery.hasAuthoredConflict(scope.owner, 'border-radius')
+      ? { status: 'stale', reason: 'A saved shared radius conflicts with the current app. Its edit is still saved.' } : scope
+  }
   function overlayFor(node) {
     const overlay = node?.closest('[role=menu], [role=dialog], [role=alertdialog], [role=listbox], dialog[open], :popover-open')
     // The workspace panel sits outside the app document and its dialog focus trap.
@@ -393,7 +446,7 @@
       ? null : overlay
   }
   function renderActions() {
-    const pageActionsUnavailable = busy || loadingRoute
+    const pageActionsUnavailable = busy || loadingRoute || waitingDestination
     const writesUnavailable = pageActionsUnavailable || journalRevision === null
     const parent = get('parent')
     parent.hidden = !selection.parent()
@@ -484,10 +537,12 @@
       return
     }
     const verticalPadding = paddingScope(node, 'vertical')
+    const sharedRadius = radiusScope(node)
     paddingOutlineMembers = verticalPadding.members
     try {
       ui.renderInspector(fields, {
-        palette, component: currentComponent, previewComponentProperty, editText, node, style: getComputedStyle(node), disabled: comparing || loadingRoute || journalRevision === null, run, colorCatalog, spacingCatalog,
+        palette, component: currentComponent, previewComponentProperty, editText, node, style: getComputedStyle(node), disabled: comparing || loadingRoute || waitingDestination || journalRevision === null, run, colorCatalog, spacingCatalog,
+        radiusScope: sharedRadius,
         paddingCount: verticalPadding.members.length > 1 ? verticalPadding.members.length : 0,
         paddingTemplate: verticalPadding.template,
         previewRelated: resolve => selection.previewRelated(resolve && (() =>
@@ -524,7 +579,7 @@
               (target !== node && (!node.contains(target) || !ui.textTargets(node).includes(target)))) {
             throw Error('Selection changed. Earlier saved changes remain available to Undo.')
           }
-          await commitEdit(target, property, requested, tokenOptions)
+          await commitEdit(target, property, requested, tokenOptions, false, property === 'border-radius' ? sharedRadius ?? null : undefined)
         },
       })
       if (!fields.querySelector('button.li-padding-scope')) {
@@ -559,12 +614,8 @@
     entry.liveTarget = ui.describePreviewTarget(node)
     return temporary.delete(entry) ? entry : null
   }
-  const route = () => {
-    const { pathname, search, hash } = location
-    const routeFragment = /^#!?\//.test(hash) ? hash : ''
-    return pathname + search + routeFragment
-  }
-  const isCurrentRoute = (path, version) => path === route() && version === activeRouteVersion
+  const route = () => ui.editRoute(location)
+  const isCurrentRoute = (path, version) => isLiveDocument() && path === route() && version === activeRouteVersion
   function status(message, error = false) {
     const notice = get('status')
     notice.textContent = message
@@ -594,7 +645,7 @@
     }
   }
   async function run(action, { background = false, keepPopup = false, rethrow = false } = {}) {
-    if (busy || loadingRoute || currentRoute !== route()) {
+    if (busy || loadingRoute || waitingDestination || !isLiveDocument() || currentRoute !== route()) {
       if (rethrow) throw Error('The inspector is busy.')
       return
     }
@@ -742,8 +793,23 @@
     }
   }
   ui.bindInspectorShortcuts({ root, panel, selection, undo: get('undo'), parent: get('parent') })
-  window.addEventListener('pagehide', () => { ui.dismissTooltip(); ui.closeMenu(); revertDialog.dismiss() })
-  async function commitEdit(node, property, requested, tokenOptions, selectionOnly = false) {
+  window.addEventListener('pagehide', () => {
+    documentActive = false
+    selectionVersion++
+    for (const entry of temporary) discardTemporary(entry)
+    recovery.clearAuthoredProjection()
+    ui.dismissTooltip()
+    ui.closeMenu()
+    revertDialog.dismiss()
+  })
+  window.addEventListener('pageshow', event => {
+    if (!event.persisted) return
+    documentActive = true
+    selection.select(null)
+    currentRoute = route()
+    window.phaseAInspectorReady = loadRoute()
+  })
+  async function commitEdit(node, property, requested, tokenOptions, selectionOnly = false, admittedScope) {
     if (comparing || !canEdit(node, property)) {
       if (tokenOptions) throw Error('The selected property cannot be edited.')
       return
@@ -751,6 +817,14 @@
     const editRoute = currentRoute
     const version = activeRouteVersion
     const isCurrent = () => isCurrentRoute(editRoute, version)
+    const scope = property === 'border-radius' ? radiusScope(node) : null
+    if (scope || admittedScope) {
+      if (!ui.sameAuthoredScope(admittedScope, scope)) {
+        throw Error(scope?.reason ?? 'The shared radius owner changed. Select the element again.')
+      }
+      await commitAuthoredRadius(node, requested, scope, editRoute, version)
+      return
+    }
     const target = ui.describePreviewTarget(node)
     const marker = !selectionOnly && templatePreviews && !tokenOptions?.pendingColor ? ui.templatePreview.of(node) : undefined
     const source = marker ? recovery.templateSource(node, property) : undefined
@@ -798,6 +872,42 @@
     if (template) await restore(editRoute, version)
     reportRecovery()
     if (marker && !template && sameTarget()) status('Preview applies to the selected element. Shared CSS scope could not be verified.')
+  }
+
+  async function commitAuthoredRadius(node, requested, scope, editRoute, version) {
+    const property = 'border-radius'
+    if (!ui.onlookPreview.supportsValue(requested)) throw Error('Enter a shared corner radius from 0 to 999.999px.')
+    const selectionAtStart = selectionVersion
+    const frameState = readFrameState()
+    if (frameState === 'unverified') throw Error('Open the original Canvas view before editing its shared corners.')
+    const current = () => isCurrentRoute(editRoute, version) && selectionVersion === selectionAtStart &&
+      selection.current === node && !comparing && readFrameState() === frameState &&
+      ui.sameAuthoredScope(scope, radiusScope(node))
+    const value = document.createElement('div').style
+    value.setProperty(property, requested)
+    requested = value.getPropertyValue(property)
+    const target = ui.describePreviewTarget(node)
+    const before = getComputedStyle(node).getPropertyValue(property)
+    const edit = await editRecord({ node, property, requested, before, observed: requested }, target, {
+      editRoute, sourceContext: ui.describeSourceContext(node),
+    })
+    if (!edit.target.key && !edit.target.id && !edit.target.anchor && target.text) {
+      edit.target.textFingerprint = await ui.previewOccurrenceFingerprint(target.text)
+    }
+    edit.authoredOwner = scope.owner
+    edit.restore = 'unique'
+    const result = await recovery.commitAuthored(edit, scope, node, current, () =>
+      write({ type: 'save', record: edit }, editRoute, version))
+    if (!result && isCurrentRoute(editRoute, version)) {
+      window.phaseAInspectorReady = loadRoute()
+      return
+    }
+    if (result?.visualEvidence) {
+      const evidence = ++evidenceVersion
+      ui.captureEditEvidence?.(node, panel, edit, () => evidence === evidenceVersion && current() &&
+        scope.members.every(member => getComputedStyle(member).getPropertyValue(property) === requested))
+    }
+    if (current()) reportRecovery()
   }
   const paddingProperties = axis => axis === 'vertical' ? ui.sharedPadding.properties : ['padding-left', 'padding-right']
 
@@ -1130,7 +1240,7 @@
     if (entries.length) await rewindComponentEntries(entries, requestedRoute, version, persist)
     else await persist()
     if (isCurrentRoute(requestedRoute, version)) {
-      recovery.forget(id)
+      await recovery.removeOperation(id, [], () => isCurrentRoute(requestedRoute, version))
       reportRecovery()
     } else if (currentRoute === requestedRoute) {
       window.phaseAInspectorReady = loadRoute()
@@ -1214,7 +1324,7 @@
     if (!dock) return
     const unavailable = journalRevision === null || buttonSizeRequiresReload || comparing ||
       recovery.hasConflicts || recovery.hasUnattached || recovery.hasSessionPreview || get('status').hasAttribute('data-error')
-    host.dataset.previewRestoration = loadingRoute ? 'pending' : unavailable ? 'unavailable' : 'ready'
+    host.dataset.previewRestoration = loadingRoute || waitingDestination ? 'pending' : unavailable ? 'unavailable' : 'ready'
   }
   function reportRecovery() {
     updateRestorationState()
@@ -1228,8 +1338,8 @@
         recovery.hasSessionPreview ? 'Some previews last only while this page stays open.' : ''
     if (notice.textContent !== message) status(message)
   }
-  async function restore(requestedRoute, version, fromOriginal = false) {
-    await recovery.restore(() => isCurrentRoute(requestedRoute, version) && !comparing, fromOriginal)
+  async function restore(requestedRoute, version, fromOriginal = false, current = () => true) {
+    await recovery.restore(() => isCurrentRoute(requestedRoute, version) && !comparing && current(), fromOriginal)
     if (isCurrentRoute(requestedRoute, version)) reportRecovery()
   }
   function validSnapshot(snapshot) {
@@ -1262,10 +1372,41 @@
     return snapshot.revision
   }
   let currentRoute = route()
+  window.localhostInspectorGeneration = () => isLiveDocument() && currentRoute === route()
+    ? [documentIdentity, activeRouteVersion, selectionVersion].join(':') : null
+  window.localhostInspectorSelection = () => {
+    const generation = window.localhostInspectorGeneration()
+    const node = selection.current
+    if (!generation || !node?.isConnected || loadingRoute || comparing || journalRevision === null) return null
+    const scope = radiusScope(node)
+    return { node, document, generation, route: currentRoute, journalRevision,
+      authoredOwner: scope?.owner, pending: pendingRows.map(edit => ({ ...edit })), target: ui.describePreviewTarget(node) }
+  }
+  window.localhostInspectorRefresh = async (minimumRevision = 0) => {
+    if (!Number.isSafeInteger(minimumRevision) || minimumRevision < 0) return null
+    const path = currentRoute
+    const deadline = performance.now() + 4500
+    while (isLiveDocument() && currentRoute === path && route() === path && performance.now() < deadline) {
+      if (!busy && !loadingRoute && !waitingDestination && !refreshing) {
+        await refreshJournal(minimumRevision)
+        if (isLiveDocument() && route() === path && journalRevision !== null && journalRevision >= minimumRevision) {
+          return journalRevision
+        }
+      }
+      await new Promise(resolve => setTimeout(resolve, 50))
+    }
+    return null
+  }
+  document.addEventListener('inspector-source-settled', event => {
+    if (event.target === document && event.detail?.generation === window.localhostInspectorGeneration()) {
+      void window.localhostInspectorRefresh(event.detail.revision)
+    }
+  })
   async function loadRoute() {
     const requestedRoute = currentRoute
     const version = ++activeRouteVersion
     loadingRoute = true
+    waitingDestination = false
     if (dock) host.dataset.previewRestoration = 'pending'
     journalRevision = null
     scopedPreviewTargets = false
@@ -1320,11 +1461,11 @@
     }
   }
   function queueRecovery() {
-    if (recoveryScheduled || !recoveryRequested || busy || loadingRoute || comparing) return
+    if (recoveryScheduled || !recoveryRequested || busy || loadingRoute || waitingDestination || comparing) return
     recoveryScheduled = true
     requestAnimationFrame(() => {
       recoveryScheduled = false
-      if (busy || loadingRoute || comparing || route() !== currentRoute) return
+      if (busy || loadingRoute || waitingDestination || comparing || route() !== currentRoute) return
       recoveryRequested = false
       if (!recovery.needsRestore) return
       const requestedRoute = currentRoute
@@ -1344,8 +1485,22 @@
   }
   const observedAttributes = new Set(['id', 'data-slot', 'data-inspector-target', 'role', 'style', 'class', 'data-theme', 'hidden',
     'fill', 'stroke', 'fill-opacity', 'stroke-opacity', 'opacity', 'visibility', 'data-localhost-inspector-layer-hidden', 'aria-hidden', 'aria-labelledby', 'aria-label', 'aria-selected', 'open', 'data-state',
-    ui.sharedPadding.attribute, ui.templatePreview.attribute])
+    ui.sharedPadding.attribute, ui.templatePreview.attribute, 'data-oid', 'data-li-revision', 'data-li-onlook-source'])
+  const appStyle = node => node.matches?.('style:not([data-li-onlook-runtime]), link[rel~="stylesheet"]')
+  function sourceChanged() {
+    selectionVersion++
+    if (!recovery.hasAuthoredEdits) return
+    recovery.invalidateAuthoredSource()
+    recoveryRequested = true
+    queueRecovery()
+  }
+  document.addEventListener('load', event => {
+    if (event.target.matches?.('link[rel~="stylesheet"]')) sourceChanged()
+  }, true)
+  document.addEventListener('inspector-source-changed', sourceChanged)
   new MutationObserver(mutations => {
+    if (mutations.some(record => appStyle(record.target) || appStyle(record.target.parentElement ?? record.target) ||
+      [...record.addedNodes, ...record.removedNodes].some(appStyle))) sourceChanged()
     const records = mutations.filter(record => record.type !== 'attributes' ||
       observedAttributes.has(record.attributeName) || ui.isPreviewContextAttribute(record.attributeName))
     if (!records.length) return
@@ -1392,6 +1547,7 @@
     }
     if (!recovery.hasRecords) return
     recoveryRequested ||= styleChanges.length !== records.length || recovery.hasTargetClassChange(styleChanges) ||
+      (recovery.hasAuthoredEdits && styleChanges.length > 0) ||
       ((recovery.hasScopedEdits || recovery.hasTemplateEdits) && styleChanges.some(record => record.attributeName === 'class')) ||
       (!busy && !loadingRoute && !comparing && recovery.hasStyleConflict(styleChanges))
     queueRecovery()
@@ -1409,6 +1565,11 @@
     ))) renderFields({ keepPopup: true })
   }
   window.addEventListener('focus', () => void refreshJournal())
+  document.addEventListener('transitionend', event => {
+    if (!busy && !loadingRoute && event.target === selection.current && /^border-.*radius$/.test(event.propertyName)) {
+      renderFields({ keepPopup: true })
+    }
+  })
   window.addEventListener('resize', refreshResponsiveSpacing)
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
     refreshResponsiveSpacing()

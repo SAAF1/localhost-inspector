@@ -1,4 +1,23 @@
-import { buildSourceHandoff } from './source-handoff.mjs'
+import { activeSourceOperations, buildSourceHandoff, sourceJournalState } from './source-handoff.mjs'
+import { sourceOperationWinners } from './journal-lineage.mjs'
+import { inspectSourceWriteState } from './journal-source-writes.mjs'
+import { currentSourceBasis, requireSourceReceipt, sourceVerificationBasis } from './source-verification.mjs'
+
+export function requireHandoffReceipt(binding, journal, receipt, report, { exclude } = {}) {
+  const { basis } = requireSourceReceipt(receipt)
+  const state = sourceJournalState(binding, journal)
+  const operationIds = report?.verified?.map(item => item?.id)
+  const current = requireSourceReceipt(receipt, sourceVerificationBasis({ stage: 'handoff', projectId: binding.id,
+    source: currentSourceBasis(binding.source, { exclude, artifactPaths: basis.source.artifacts }), journal: state, operationIds }))
+  for (const id of current.basis.operationIds) {
+    const operation = state.operations.find(item => item.id === id)
+    if (typeof operation.sourceOwner === 'object' &&
+      inspectSourceWriteState(binding.source, state.sourceWrites[id])?.status !== 'awaiting-verification') {
+      throw Error('Verify the exact qualified source write for this operation before completing it.')
+    }
+  }
+  return current
+}
 
 export function completeHandoff(binding, journal, report, completedAt) {
   const { projectId, verified } = report ?? {}
@@ -20,9 +39,14 @@ export function completeHandoff(binding, journal, report, completedAt) {
   // A handoff can show only the edits needed to describe one source change.
   // Completion must also retire its preview-only journal members.
   const completedIds = new Set(completed.map(entry => entry.id))
-  const retired = new Set(journal.edits.filter(edit =>
-    !edit.undone && completedIds.has(edit.group ?? edit.id),
-  ).map(edit => edit.id))
+  const byOperation = activeSourceOperations(journal)
+  const winners = sourceOperationWinners(byOperation)
+  const superseded = [...winners].flatMap(([id, winner]) => id !== winner && completedIds.has(winner)
+    ? [{ id, status: 'superseded', supersededBy: winner, completedAt, edits: byOperation.get(id) }] : [])
+  const retired = new Set(journal.edits.filter(edit => {
+    const id = edit.group ?? edit.id
+    return !edit.undone && completedIds.has(winners.get(id) ?? id)
+  }).map(edit => edit.id))
   const retiredStyles = new Set(journal.edits.flatMap(edit =>
     retired.has(edit.id) && edit.pendingTextStyle ? [edit.pendingTextStyle.name] : []))
   const remaining = journal.edits.filter(edit => !retired.has(edit.id))
@@ -34,5 +58,6 @@ export function completeHandoff(binding, journal, report, completedAt) {
 
   journal.edits = remaining
   journal.completed = [...(journal.completed ?? []), ...completed]
-  return { completed, retired: [...retired] }
+  if (superseded.length) journal.superseded = [...(journal.superseded ?? []), ...superseded]
+  return { completed, retired: [...retired], ...(superseded.length ? { superseded } : {}) }
 }

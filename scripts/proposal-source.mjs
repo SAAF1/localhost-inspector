@@ -96,7 +96,7 @@ export function snapshot(root, appRoot, basis, names, objectEnvironment = {}) {
 }
 
 
-export function applyMergedChanges(appRoot, basis, currentTree, candidateTree, destination) {
+export function mergedSourceTree(appRoot, basis, currentTree, candidateTree) {
   const current = commitTree(appRoot, currentTree, basis, 'Current working copy')
   const candidate = commitTree(appRoot, candidateTree, basis, 'Candidate')
   let merged
@@ -106,11 +106,39 @@ export function applyMergedChanges(appRoot, basis, currentTree, candidateTree, d
     if (error.status !== 1) throw error
     throw Error('Resolve overlapping changes before continuing: ' + error.stdout.toString().trim().split('\n').slice(1).join(', '))
   }
-  const patch = git(appRoot, ['diff', '--no-ext-diff', '--no-renames', '--binary', '--full-index', currentTree, merged])
-  if (patch.length) {
-    // apply's default all-or-nothing check refuses changed context and occupied paths.
-    git(destination, ['apply', '--binary', '--whitespace=nowarn', '-'], { input: patch,
-      env: { ...process.env, GIT_DIR: join(appRoot, '.git'), GIT_WORK_TREE: destination } })
-  }
+  return merged
+}
+
+export function sourcePatch(appRoot, before, after) {
+  return git(appRoot, ['diff', '--no-ext-diff', '--no-renames', '--binary', '--full-index', before, after])
+}
+
+export function applySourcePatch(appRoot, destination, patch, { check = false } = {}) {
+  if (!patch.length) return
+  // Git apply checks every hunk before touching the destination. A private
+  // object directory preserves the original Git index and staged changes.
+  git(destination, ['apply', ...(check ? ['--check'] : []), '--binary', '--whitespace=nowarn', '-'], { input: patch,
+    env: { ...process.env, GIT_DIR: join(appRoot, '.git'), GIT_WORK_TREE: destination } })
+}
+
+export function treeFiles(appRoot, tree) {
+  return git(appRoot, ['ls-tree', '-rz', '--name-only', tree]).toString().split('\0').filter(Boolean)
+}
+
+export function snapshotFilePatch(appRoot, tree, patch) {
+  const tmp = mkdtempSync(join(tmpdir(), 'inspector-proposal-index-'))
+  const options = { env: { ...process.env, GIT_INDEX_FILE: join(tmp, 'index') } }
+  try {
+    const blob = git(appRoot, ['hash-object', '-w', '--stdin', '--path=' + patch.path], { input: patch.replacement }).toString().trim()
+    git(appRoot, ['read-tree', tree], options)
+    const mode = patch.mode & 0o111 ? '100755' : '100644'
+    git(appRoot, ['update-index', '--add', '--cacheinfo', mode + ',' + blob + ',' + patch.path], options)
+    return git(appRoot, ['write-tree'], options).toString().trim()
+  } finally { rmSync(tmp, { recursive: true, force: true }) }
+}
+
+export function applyMergedChanges(appRoot, basis, currentTree, candidateTree, destination) {
+  const merged = mergedSourceTree(appRoot, basis, currentTree, candidateTree)
+  applySourcePatch(appRoot, destination, sourcePatch(appRoot, currentTree, merged))
   return merged
 }
