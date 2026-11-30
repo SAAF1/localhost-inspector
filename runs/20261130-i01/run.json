@@ -11,13 +11,13 @@
   "deadline": "2026-12-01T03:43:00Z",
   "feature_cutoff": "2026-12-01T01:43:00Z",
   "status": "running",
-  "latest_checkpoint": "2026-11-30T16:29:58.722543+00:00",
+  "latest_checkpoint": "2026-11-30T16:38:05.325016+00:00",
   "caps_minutes": {
     "aggregate": 1440,
     "elapsed": 720,
     "qa": 360
   },
-  "charged_estimate_minutes": 262,
+  "charged_estimate_minutes": 310,
   "reservations": {
     "W0": 0,
     "W1": 40,
@@ -29,12 +29,13 @@
     "flex": 30
   },
   "active_jobs": [
-    "W5 independent same-lineage T1/T2",
-    "W4 public installed T2 and independent Keep worker on issue",
-    "W6 public T1 primary plus separate maintenance/Undo/fault",
-    "W1 isolated integrity companions",
-    "W2 normal proposal native route recheck",
-    "W6 master regression/evidence and assembly"
+    "W5 original pending/source workflow",
+    "W5 new sealed independent confirmation hosted",
+    "W4 genuine public physical refresh+Keep",
+    "W6 public original T1 primary + Undo + fault",
+    "W1 tracked directory-link source basis",
+    "W2 stable Q / CI timing",
+    "master review integration and evidence"
   ],
   "record": "runs/20261130-i01/run.json",
   "slots": 7,
@@ -81,24 +82,29 @@
   },
   "ci": [
     {
-      "run": 46460429490,
-      "stage": "rc4 full hosted",
-      "result": "71/71 node, 200/200 browser, build green"
+      "run": 46462186643,
+      "stage": "rc6 hosted",
+      "status": "passed"
     },
     {
-      "run": 46460928411,
-      "stage": "rc5 full hosted",
-      "result": "71/71 node, 199/200 browser; old late-return recurrence"
-    },
-    {
-      "run": 46461531494,
-      "stage": "public hosted T2 genuine worker",
+      "run": 46463349079,
+      "stage": "rc7 hosted",
       "status": "running"
     },
     {
-      "run": 46461636870,
-      "stage": "public T1-fault normal endpoint and actual remaining O2 check",
-      "status": "archived"
+      "run": 46461531494,
+      "stage": "public T2 core through R",
+      "status": "passed"
+    },
+    {
+      "run": 46462830873,
+      "stage": "public T1",
+      "status": "actual source/UUID verified, Q lost on replay"
+    },
+    {
+      "run": 46463934912,
+      "stage": "rc7 public T2 real refresh",
+      "status": "running"
     }
   ],
   "private_qa_commitment": {
@@ -111,17 +117,21 @@
     "hosted-public-T2": "W4",
     "public-T1": "W6 pilot preparing; W0 role reassigned"
   },
-  "next_gate": "Same original T1 through returned Q and source; T2 after observed genuine generation, native start; repair & falsify refreshed owner mismatch and premature pending selection; distinct heldout confirmation.",
+  "next_gate": "Original Q and V2 after controlling incoming Git update; same semantic set through physical refresh and ordinary R; independent clean confirmation.",
   "control": "df05c9d1334c742110bfb90794e38dcaf1369a0b",
-  "candidate": "dfb9966d08868e31f6bb25b36adffb151f27ee77",
-  "candidate_tree": "77a0572d53509d299b220723829cbac3609a8505",
+  "candidate": "02c61945bb1788259bd630a8352eca15fdedabbf",
+  "candidate_tree": "f7b8211100eae3daf5ab1c917b60dcb9f9dc52aa",
   "candidate_ref": "experiment/inspector-integration/20261130-i01/review",
   "w0_evidence": "6a6f301e58d5c025af60791831f1fd879bb0b074",
   "w3_done": "cb7ba6e9e9792f581f048c2850f8063fb3a228c5",
   "first_product_tree": "ac0c54e0d47a477576df1277cb3f61563719f095",
   "pending_integrations": [
-    "W1 cleaned-owner refresh guard",
-    "W2 saved-row selected only after location"
+    "W1 admissible internal directory alias",
+    "W2 native mounted tab context proof"
   ],
-  "report": "runs/20261130-i01/review.md"
+  "report": "runs/20261130-i01/review.md",
+  "second_qa_commitment": {
+    "time": "2026-11-30T16:30:57.798696Z",
+    "sha256": "2f201c1582b3550d0296135f82757091ea75dfd702c6621ea8fdc34b0de66823"
+  }
 }

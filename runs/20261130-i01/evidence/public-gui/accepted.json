@@ -1,0 +1,52 @@
+{
+  "status": "accepted",
+  "verification": {
+    "version": 1,
+    "id": "4bb5035a-b3a1-4921-bee8-f1914e5e4658",
+    "basis": {
+      "version": 1,
+      "stage": "original",
+      "projectId": "76f1bad1-65a1-4e8f-bfbd-54091236b5b3",
+      "source": {
+        "version": 1,
+        "root": "/home/runner/work/_temp/inspector-public-gui/source",
+        "directoryId": "2049:8777137",
+        "digest": "956ad3c534e8326b5058405529ea230fec0891924c7427a9c0c4e4c73eecf235",
+        "artifacts": [],
+        "exclude": null,
+        "originalRoot": null
+      },
+      "journal": {
+        "projectId": "76f1bad1-65a1-4e8f-bfbd-54091236b5b3",
+        "revision": 1,
+        "digest": "fbdcf516af6613ba5fb993323c8d5615b9b33887553e7f5af4bda59bae048d42"
+      },
+      "operationIds": [],
+      "proposal": {
+        "directory": "/home/runner/work/_temp/inspector-public-gui/runtime/proposal",
+        "appRoot": "/home/runner/work/_temp/inspector-public-gui/runtime/proposal/app",
+        "sourceRoot": "/home/runner/work/_temp/inspector-public-gui/source",
+        "basis": "aeeb5a60b1f5fcdc0f6dd90f706c795de4f95ffb",
+        "candidateJournal": {
+          "projectId": "d84b0244-56e4-41c5-bfd2-75de5e3a9a92",
+          "revision": 0,
+          "digest": "c48ee6a027b92d03994237000643e87fa299f893aaa019a1511bd4b55c39942b"
+        },
+        "application": "5357f42f4a556e39745b7ba7f08213f97f1afbae"
+      },
+      "selection": {
+        "setId": "v-4b56b4caaa2c4cf386230b480dfba242",
+        "revision": 4,
+        "choiceId": "plum",
+        "requestId": "96e944c5-9e0b-4ac2-83a0-550cf1450961"
+      }
+    },
+    "endpoint": "http://127.0.0.1:35439/tasks",
+    "buildId": "222aac59bea658d2cb29954969148d6a44e8793857aa5cd0429b0495045b9d45",
+    "evidence": [
+      "Tasks title rendered plum rgb(107, 33, 168) at 32px on the ordinary Tasks page.",
+      "The task summary and table were present; Create opened the Create Task drawer and Escape closed it. The expected button read Import CSV."
+    ]
+  },
+  "originalQ": "f412457d-5d9e-46f8-bb1a-10919c3d9f0f"
+}

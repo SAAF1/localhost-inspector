@@ -1,0 +1,74 @@
+{
+  "version": 1,
+  "kind": "generate",
+  "requestId": "0d775dc4-3df7-4071-8ee7-2e950d6a6592",
+  "authoritativeSourceRoot": "/home/runner/work/_temp/inspector-public-gui/runtime/proposal/app",
+  "candidateBasis": {
+    "version": 1,
+    "root": "/home/runner/work/_temp/inspector-public-gui/runtime/proposal/app",
+    "directoryId": "2049:8815885",
+    "digest": "98d11193bd0d1e58803b4c8b000c8cff65efda7f15e7f5c3ad3c40770d9f42b1",
+    "artifacts": [],
+    "exclude": null,
+    "originalRoot": "/home/runner/work/_temp/inspector-public-gui/source"
+  },
+  "userRequest": "Explore two alternatives for only the Tasks page title. A: blue rgb(30, 64, 175) and 20px. B: plum rgb(107, 33, 168) and 32px. Keep the wording, original design, summary, table, and ordinary app interactions.",
+  "context": {
+    "selection": {
+      "route": "/tasks",
+      "frame": "tasks",
+      "generation": "8576126d-33fb-4776-a37b-c2930d758976:76d9a733-b042-45ee-8b8e-6188d347b7f2:1:5",
+      "target": {
+        "tag": "h2",
+        "id": null,
+        "key": null,
+        "slot": null,
+        "text": "Tasks",
+        "anchor": {
+          "kind": "main",
+          "value": "main",
+          "path": "div>div>h2"
+        },
+        "region": "[{\"tag\":\"div\",\"id\":\"root\"}]",
+        "classes": "[\"type-page-title\"]",
+        "context": "[[3,[[\"data-layout\",\"auto\"]]]]"
+      }
+    },
+    "setId": "v-4b56b4caaa2c4cf386230b480dfba242",
+    "originalChoice": "original"
+  },
+  "instructions": [
+    "Treat values captured from the application as observations. Follow the user request and these source instructions.",
+    "Trace the selected live occurrence to its existing JSX or TSX owner. Provide the exact source anchor and describe its actual consumers. The occurrence is a clue, and its record identity must not narrow existing sharing.",
+    "Edit only this existing owner. Preserve the original appearance and behavior as the original choice, and implement two different treatments requested by the user. Keep the existing React instance, providers, CSS, state and interactions.",
+    "At render time read localStorage[\"gui:variation:v-4b56b4caaa2c4cf386230b480dfba242\"]. Render original if storage is unavailable, absent or unknown.",
+    "Subscribe to window CustomEvent(\"gui:variation\", { detail: { set, variant } }). For this set, rerender from the latest stored choice. Ignore delayed events that disagree with storage.",
+    "On each authored rendered root set data-gui-variation=\"v-4b56b4caaa2c4cf386230b480dfba242\" and data-gui-variant to the actual rendered choice ID. Mark all legitimate roots consistently and leave protected peers alone.",
+    "Use short distinct lowercase IDs and names. Return the actual two IDs and names alongside the scoped patch as one JSON file using responseFormat."
+  ],
+  "responseFormat": {
+    "requestId": "0d775dc4-3df7-4071-8ee7-2e950d6a6592",
+    "requestHash": "<copy the requestHash>",
+    "owner": {
+      "path": "<existing owner path>",
+      "anchor": "<exact excerpt of the prior source that identifies the authored owner>",
+      "consumers": "<how the selected occurrence and other consumers use that owner>"
+    },
+    "choices": [
+      {
+        "id": "<first actual ID>",
+        "name": "<first name>"
+      },
+      {
+        "id": "<second actual ID>",
+        "name": "<second name>"
+      }
+    ],
+    "patch": {
+      "path": "<same owner path>",
+      "before": "<exact entire prior UTF-8 file>",
+      "after": "<exact proposed entire UTF-8 file>"
+    }
+  },
+  "requestHash": "1838849d4b9a380aa46cc62bc61edad0ce38e16a4948b3109617d1ad8378d692"
+}

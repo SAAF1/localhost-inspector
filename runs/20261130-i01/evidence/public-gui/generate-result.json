@@ -1,0 +1,24 @@
+{
+  "requestId": "0d775dc4-3df7-4071-8ee7-2e950d6a6592",
+  "requestHash": "1838849d4b9a380aa46cc62bc61edad0ce38e16a4948b3109617d1ad8378d692",
+  "owner": {
+    "path": "src/features/tasks/index.tsx",
+    "anchor": "<h2 className='type-page-title'>Tasks</h2>",
+    "consumers": "The authenticated '/tasks' route mounts Tasks, which renders this single static heading inside Main. The summary, controls and table are separate elements. Dashboard, Users and Apps use the same typography utility on independent headings."
+  },
+  "choices": [
+    {
+      "id": "blue",
+      "name": "blue"
+    },
+    {
+      "id": "plum",
+      "name": "plum"
+    }
+  ],
+  "patch": {
+    "path": "src/features/tasks/index.tsx",
+    "before": "import { ConfigDrawer } from '@/components/config-drawer'\nimport { Header } from '@/components/layout/header'\nimport { Main } from '@/components/layout/main'\nimport { ProfileDropdown } from '@/components/profile-dropdown'\nimport { Search } from '@/components/search'\nimport { ThemeSwitch } from '@/components/theme-switch'\nimport { TasksDialogs } from './components/tasks-dialogs'\nimport { TasksPrimaryButtons } from './components/tasks-primary-buttons'\nimport { TasksProvider } from './components/tasks-provider'\nimport { TasksTable } from './components/tasks-table'\nimport { tasks } from './data/tasks'\n\nexport function Tasks() {\n  return (\n    <TasksProvider>\n      <Header fixed>\n        <Search className='me-auto' />\n        <ThemeSwitch />\n        <ConfigDrawer />\n        <ProfileDropdown />\n      </Header>\n\n      <Main className='flex flex-1 flex-col gap-4 sm:gap-6'>\n        <div className='flex flex-wrap items-end justify-between gap-2'>\n          <div>\n            <h2 className='type-page-title'>Tasks</h2>\n            <p className='text-muted-foreground'>\n              Here&apos;s a list of your tasks for this month!\n            </p>\n          </div>\n          <TasksPrimaryButtons />\n        </div>\n        <TasksTable data={tasks} />\n      </Main>\n\n      <TasksDialogs />\n    </TasksProvider>\n  )\n}\n",
+    "after": "import { useSyncExternalStore } from 'react'\nimport { ConfigDrawer } from '@/components/config-drawer'\nimport { Header } from '@/components/layout/header'\nimport { Main } from '@/components/layout/main'\nimport { ProfileDropdown } from '@/components/profile-dropdown'\nimport { Search } from '@/components/search'\nimport { ThemeSwitch } from '@/components/theme-switch'\nimport { TasksDialogs } from './components/tasks-dialogs'\nimport { TasksPrimaryButtons } from './components/tasks-primary-buttons'\nimport { TasksProvider } from './components/tasks-provider'\nimport { TasksTable } from './components/tasks-table'\nimport { tasks } from './data/tasks'\n\nconst tasksTitleSet = 'v-4b56b4caaa2c4cf386230b480dfba242'\nconst tasksTitleStyles = {\n  blue: { color: 'rgb(30, 64, 175)', fontSize: '20px' },\n  plum: { color: 'rgb(107, 33, 168)', fontSize: '32px' },\n}\n\nfunction readTasksTitleChoice() {\n  try {\n    const choice = window.localStorage.getItem('gui:variation:' + tasksTitleSet)\n    if (choice === 'blue' || choice === 'plum') return choice\n  } catch {\n    // Storage may be unavailable in a restricted preview.\n  }\n  return 'original'\n}\n\nfunction subscribeToTasksTitleChoice(onChange: () => void) {\n  function handleVariation(event: Event) {\n    const detail = (event as CustomEvent<{ set: string; variant: string }>).detail\n    if (detail?.set === tasksTitleSet && detail.variant === readTasksTitleChoice()) {\n      onChange()\n    }\n  }\n\n  window.addEventListener('gui:variation', handleVariation)\n  return () => window.removeEventListener('gui:variation', handleVariation)\n}\n\nexport function Tasks() {\n  const titleChoice = useSyncExternalStore(\n    subscribeToTasksTitleChoice,\n    readTasksTitleChoice,\n    () => 'original' as const\n  )\n\n  return (\n    <TasksProvider>\n      <Header fixed>\n        <Search className='me-auto' />\n        <ThemeSwitch />\n        <ConfigDrawer />\n        <ProfileDropdown />\n      </Header>\n\n      <Main className='flex flex-1 flex-col gap-4 sm:gap-6'>\n        <div className='flex flex-wrap items-end justify-between gap-2'>\n          <div>\n            <h2\n              className='type-page-title'\n              data-gui-variation={tasksTitleSet}\n              data-gui-variant={titleChoice}\n              style={titleChoice === 'original' ? undefined : tasksTitleStyles[titleChoice]}\n            >\n              Tasks\n            </h2>\n            <p className='text-muted-foreground'>\n              Here&apos;s a list of your tasks for this month!\n            </p>\n          </div>\n          <TasksPrimaryButtons />\n        </div>\n        <TasksTable data={tasks} />\n      </Main>\n\n      <TasksDialogs />\n    </TasksProvider>\n  )\n}\n"
+  }
+}

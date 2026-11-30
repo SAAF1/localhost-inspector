@@ -1,0 +1,364 @@
+{
+  "metadata": {
+    "commit": "2fe86e3aacd6455a13d5136c7bb08e13ff3fb511",
+    "tree": "42b32a380cad185110d6c7771841c047576c5b15",
+    "trackedStatusBefore": "",
+    "scope": "Deterministic HTTP companions, original journal is actual standalone SQLite. No browser, source worker or normal visual workflow claimed."
+  },
+  "trackedStatusAfter": "",
+  "result": {
+    "cold-recover-disjoint": {
+      "status": "pass",
+      "setId": "v-5464aa9d21f049b4bd0025fdca32b635",
+      "appliedBeforeCold": {
+        "enabled": false,
+        "mutable": true,
+        "reviewAvailable": true,
+        "revision": 4,
+        "phase": "awaiting-original-verification",
+        "originalRecovery": true,
+        "setId": "v-5464aa9d21f049b4bd0025fdca32b635",
+        "route": "/",
+        "frame": "frame-1",
+        "owner": "src/Owner.jsx",
+        "choices": [
+          {
+            "id": "original",
+            "name": "Original"
+          },
+          {
+            "id": "a",
+            "name": "Restrained"
+          },
+          {
+            "id": "b",
+            "name": "Enlarged"
+          }
+        ],
+        "chosen": {
+          "id": "b",
+          "name": "Enlarged"
+        },
+        "target": {
+          "tag": "div",
+          "id": "fixture"
+        },
+        "sourceDigest": "98f1abbc089e645c264e2929fc56d07ac2433df7ef6988dc095b66dc05c105ba",
+        "stale": false,
+        "requestStale": true
+      },
+      "actual": "export const design = 'radius-6'\n// independent authored location\nexport const detail = 'caption-later-unrelated'\n",
+      "heading": "export const heading = 'heading-later-unrelated'\n",
+      "index": "f2df40b6a6cd0eaac80fd6b14a2ccdf4133e0d0b27e54aca858b34b7361e760c",
+      "readback": {
+        "enabled": true,
+        "mutable": true,
+        "reviewAvailable": true,
+        "revision": 4,
+        "phase": "recovered",
+        "originalRecovery": false,
+        "setId": "v-5464aa9d21f049b4bd0025fdca32b635",
+        "route": "/",
+        "frame": "frame-1",
+        "owner": "src/Owner.jsx",
+        "choices": [
+          {
+            "id": "original",
+            "name": "Original"
+          },
+          {
+            "id": "a",
+            "name": "Restrained"
+          },
+          {
+            "id": "b",
+            "name": "Enlarged"
+          }
+        ],
+        "chosen": {
+          "id": "b",
+          "name": "Enlarged"
+        },
+        "target": {
+          "tag": "div",
+          "id": "fixture"
+        },
+        "sourceDigest": "98f1abbc089e645c264e2929fc56d07ac2433df7ef6988dc095b66dc05c105ba",
+        "stale": false,
+        "requestStale": true
+      },
+      "q": {
+        "q": "b759b430-96ba-4e2d-8ad0-c7701084ee61",
+        "revision": 1
+      }
+    },
+    "cold-recover-overlap": {
+      "status": "pass",
+      "setId": "v-3c0e50aae3f5469baa320fe6f403b145",
+      "actual": "export const design = 'radius-16'\n// independent authored location\nexport const detail = 'caption-original'\n",
+      "heading": "export const heading = 'heading-protected'\n",
+      "index": "e046f912f0d0d1406bdf54446484257bd29f63877e4f29fc2e53f3eba8c16243",
+      "readback": {
+        "enabled": false,
+        "mutable": true,
+        "reviewAvailable": true,
+        "revision": 4,
+        "phase": "awaiting-original-verification",
+        "originalRecovery": true,
+        "setId": "v-3c0e50aae3f5469baa320fe6f403b145",
+        "route": "/",
+        "frame": "frame-1",
+        "owner": "src/Owner.jsx",
+        "choices": [
+          {
+            "id": "original",
+            "name": "Original"
+          },
+          {
+            "id": "a",
+            "name": "Restrained"
+          },
+          {
+            "id": "b",
+            "name": "Enlarged"
+          }
+        ],
+        "chosen": {
+          "id": "b",
+          "name": "Enlarged"
+        },
+        "target": {
+          "tag": "div",
+          "id": "fixture"
+        },
+        "sourceDigest": "6e859d6af4aed2bee7e7b4082a5c4afb3bb2f5bf7b61dffb85618f6920bb0adf",
+        "stale": false,
+        "requestStale": true
+      },
+      "q": {
+        "q": "ff251eca-aca5-4836-9587-35df72693dd5",
+        "revision": 1
+      }
+    },
+    "sequential-same-owner-keep": {
+      "status": "pass",
+      "onlookId": "4a262dc8-7f0f-423d-9c50-2808feb0374c",
+      "q": {
+        "q": "5526f970-4db3-48aa-b4f2-0046e9070fec",
+        "revision": 5
+      },
+      "blocked": {
+        "status": 409,
+        "body": {
+          "error": "Settle the pending source edit in Inspector before exploring alternatives on this owner."
+        }
+      },
+      "settled": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "value": {
+            "accepted": true,
+            "revision": 5
+          }
+        }
+      },
+      "guiSet": {
+        "enabled": false,
+        "mutable": false,
+        "reviewAvailable": true,
+        "revision": 4,
+        "phase": "accepted",
+        "originalRecovery": false,
+        "setId": "v-9286a464f00548b299b9f8cbca0a1ab0",
+        "route": "/",
+        "frame": "frame-1",
+        "owner": "src/Owner.jsx",
+        "choices": [
+          {
+            "id": "original",
+            "name": "Original"
+          },
+          {
+            "id": "a",
+            "name": "Restrained"
+          },
+          {
+            "id": "b",
+            "name": "Enlarged"
+          }
+        ],
+        "chosen": {
+          "id": "b",
+          "name": "Enlarged"
+        },
+        "target": {
+          "tag": "div",
+          "id": "fixture"
+        },
+        "sourceDigest": "f0cec51a2ebb8f1b68b5778e252f1d0354c62cfe1666774f81bd2f6013b4b226",
+        "stale": false,
+        "requestStale": true
+      },
+      "predecessor": "/workspace/scratch/af3861e9c039/w1-evidence/rc4-companions/attempt-CTHjJn/sequential-same-owner-keep/proposal",
+      "successor": "/workspace/scratch/af3861e9c039/w1-evidence/rc4-companions/attempt-CTHjJn/sequential-same-owner-keep/proposal-successor",
+      "c": "cafd0e2c75c5187505c3959f55c4c5f5540e265a",
+      "r": "8458cb5229fa0c8117c8d397ba901842f08321de",
+      "staged": "559388b581aad35fac2a5ace15dcd08cd210b9e0f35590527a3fa16fb52c66ed",
+      "finalSource": "export const card = () => <div className=\"card rounded-[18px]\"/>\n",
+      "finalPeer": "export const peer = 'peer-original'\nexport const peerCard = () => <div className=\"rounded-[6px]\"/>\n",
+      "finalHeading": "export const heading = 'heading-later-original'\n",
+      "coldOrdinaryAuthorityBuildId": "81e7257c7efc2784f2dc60b327b5504353cb7740c3f890583f9c38d47074dde5",
+      "sourceModeAssetDigestOnColdReopen": "92b4f1e1631e70452722e631ac0926797106d40f112249da14628c8246d9cc92"
+    },
+    "stale-cleaned-owner-refresh": {
+      "status": "pass",
+      "refusal": "The alternatives owner differs from its retained cleaned source. Reconcile the owner before continuing this same alternatives set.",
+      "oldSet": "v-45d92a5b034d46bda2056f4f3e9e7ef2",
+      "beforeRefresh": {
+        "enabled": true,
+        "mutable": true,
+        "reviewAvailable": true,
+        "revision": 4,
+        "phase": "awaiting-candidate-verification",
+        "originalRecovery": false,
+        "setId": "v-45d92a5b034d46bda2056f4f3e9e7ef2",
+        "route": "/",
+        "frame": "frame-1",
+        "owner": "src/Owner.jsx",
+        "choices": [
+          {
+            "id": "original",
+            "name": "Original"
+          },
+          {
+            "id": "a",
+            "name": "Restrained"
+          },
+          {
+            "id": "b",
+            "name": "Enlarged"
+          }
+        ],
+        "chosen": {
+          "id": "b",
+          "name": "Enlarged"
+        },
+        "target": {
+          "tag": "div",
+          "id": "fixture"
+        },
+        "sourceDigest": "efc650920f4d00262c130d12494a1fca5784237d0e6e7ba660d691644c36dae4",
+        "stale": true,
+        "requestStale": true
+      },
+      "originalOwnerPreserved": "export const design = 'radius-6'\n// independent authored location\nexport const detail = 'caption-original'\n",
+      "foreignCandidatePreserved": "export const design = 'radius-17'\n// independent authored location\nexport const detail = 'caption-original'\n",
+      "retainedCleaned": "export const design = 'radius-18'\n// independent authored location\nexport const detail = 'caption-original'\n",
+      "requestId": "f0256b89-36f4-4cbe-8554-c36010edbb1a",
+      "keptCheckpoint": "aa816c4fd2789bb4a5b4f20e070522e5ed1f2586",
+      "c": "732d1c11842a041676981fcb670ddf09da7d2e72",
+      "r": "732d1c11842a041676981fcb670ddf09da7d2e72",
+      "acceptedAfterExplicitReconciliation": {
+        "enabled": false,
+        "mutable": false,
+        "reviewAvailable": true,
+        "revision": 4,
+        "phase": "accepted",
+        "originalRecovery": false,
+        "setId": "v-45d92a5b034d46bda2056f4f3e9e7ef2",
+        "route": "/",
+        "frame": "frame-1",
+        "owner": "src/Owner.jsx",
+        "choices": [
+          {
+            "id": "original",
+            "name": "Original"
+          },
+          {
+            "id": "a",
+            "name": "Restrained"
+          },
+          {
+            "id": "b",
+            "name": "Enlarged"
+          }
+        ],
+        "chosen": {
+          "id": "b",
+          "name": "Enlarged"
+        },
+        "target": {
+          "tag": "div",
+          "id": "fixture"
+        },
+        "sourceDigest": "8160f5c6ec0f25f5183b597153caf66d12e1b9800a7165090176b495d359ead6",
+        "stale": false,
+        "requestStale": true
+      },
+      "final": "export const design = 'radius-18'\n// independent authored location\nexport const detail = 'caption-original'\n",
+      "heading": "export const heading = 'heading-disjoint-refresh'\n",
+      "index": "a3c29f6aa2fbb4870b89c3cbe28aff00cc2a27847b69569123911a5cac5f0e79",
+      "q": {
+        "q": "3f61135e-585d-455b-bc3a-4b8127459517",
+        "revision": 1
+      }
+    },
+    "merged-original-owner-override": {
+      "status": "pass",
+      "refused": {
+        "status": 409,
+        "body": {
+          "error": "The alternatives owner differs from its retained cleaned source. Reconcile the owner before continuing this same alternatives set."
+        }
+      },
+      "setId": "v-1cb5dd4fc3584fcdb8ab6aca6895b2ec",
+      "accepted": {
+        "enabled": false,
+        "mutable": false,
+        "reviewAvailable": true,
+        "revision": 4,
+        "phase": "accepted",
+        "originalRecovery": false,
+        "setId": "v-1cb5dd4fc3584fcdb8ab6aca6895b2ec",
+        "route": "/",
+        "frame": "frame-1",
+        "owner": "src/Owner.jsx",
+        "choices": [
+          {
+            "id": "original",
+            "name": "Original"
+          },
+          {
+            "id": "a",
+            "name": "Restrained"
+          },
+          {
+            "id": "b",
+            "name": "Enlarged"
+          }
+        ],
+        "chosen": {
+          "id": "b",
+          "name": "Enlarged"
+        },
+        "target": {
+          "tag": "div",
+          "id": "fixture"
+        },
+        "sourceDigest": "873f3ad755a8ab843483bebe82fa38ed2ce61d70004454d8e7702ee8a3661144",
+        "stale": false,
+        "requestStale": true
+      },
+      "c": "aba66ce1dc17f8a0173747f728fa4f424cada2db",
+      "r": "d16200da73c8515fce8e2e8d5667431d3859ddc2",
+      "actual": "const choice = 'radius-18'\n// stable separator\nconst forced = null\nexport const design = forced ?? choice\nexport const detail = 'caption-original'\n",
+      "finalHeading": "export const heading = 'heading-independent'\n",
+      "index": "385394945c0e447d497e044d5a281b38e756f834309b7ce4e8e5395cab7ab31d",
+      "q": {
+        "q": "ad150778-fc74-4782-bcf2-9669f3bac573",
+        "revision": 1
+      }
+    }
+  }
+}

@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "kind": "keep",
+  "requestId": "96e944c5-9e0b-4ac2-83a0-550cf1450961",
+  "authoritativeSourceRoot": "/home/runner/work/_temp/inspector-public-gui/runtime/proposal/app",
+  "candidateBasis": {
+    "version": 1,
+    "root": "/home/runner/work/_temp/inspector-public-gui/runtime/proposal/app",
+    "directoryId": "2049:8815885",
+    "digest": "accf162f4b2b4dbe3304619f94dad4129bda932f88a0759f033a1cc96a67e5a6",
+    "artifacts": [],
+    "exclude": null,
+    "originalRoot": "/home/runner/work/_temp/inspector-public-gui/source"
+  },
+  "userRequest": "Explore two alternatives for only the Tasks page title. A: blue rgb(30, 64, 175) and 20px. B: plum rgb(107, 33, 168) and 32px. Keep the wording, original design, summary, table, and ordinary app interactions.",
+  "context": {
+    "selection": {
+      "route": "/tasks",
+      "frame": "tasks",
+      "generation": "8576126d-33fb-4776-a37b-c2930d758976:76d9a733-b042-45ee-8b8e-6188d347b7f2:1:5",
+      "target": {
+        "tag": "h2",
+        "id": null,
+        "key": null,
+        "slot": null,
+        "text": "Tasks",
+        "anchor": {
+          "kind": "main",
+          "value": "main",
+          "path": "div>div>h2"
+        },
+        "region": "[{\"tag\":\"div\",\"id\":\"root\"}]",
+        "classes": "[\"type-page-title\"]",
+        "context": "[[3,[[\"data-layout\",\"auto\"]]]]"
+      }
+    },
+    "setId": "v-4b56b4caaa2c4cf386230b480dfba242",
+    "originalChoice": "original",
+    "owner": {
+      "path": "src/features/tasks/index.tsx",
+      "anchor": "<h2 className='type-page-title'>Tasks</h2>",
+      "consumers": "The authenticated '/tasks' route mounts Tasks, which renders this single static heading inside Main. The summary, controls and table are separate elements. Dashboard, Users and Apps use the same typography utility on independent headings."
+    },
+    "chosen": {
+      "id": "plum",
+      "name": "plum"
+    }
+  },
+  "instructions": [
+    "Keep the exact chosen option as ordinary code in its existing owner and preserve unrelated source and existing behavior.",
+    "Remove all temporary alternatives for this set, including the storage key, event listener, switch branches and rendered markers.",
+    "Edit only the selected owner file and return the scoped patch as one JSON file using responseFormat. The result will still require ordinary application review."
+  ],
+  "responseFormat": {
+    "requestId": "96e944c5-9e0b-4ac2-83a0-550cf1450961",
+    "requestHash": "<copy the requestHash>",
+    "patch": {
+      "path": "src/features/tasks/index.tsx",
+      "before": "<exact entire prepared UTF-8 file>",
+      "after": "<exact clean entire UTF-8 file>"
+    }
+  },
+  "requestHash": "443c43769766db0cfd18d623f8b505cf383c79bb8eceea67cb8022c8f66bc6f2"
+}
