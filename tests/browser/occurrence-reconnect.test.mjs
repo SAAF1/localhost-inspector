@@ -82,6 +82,7 @@ test('trusted selection and confirmation reconnect a legacy report edit under it
     const dialog = h.host.getByRole('dialog', { name: 'Reconnect this saved edit?' })
     await dialog.getByText(/18px on Quarterly revenue/).waitFor()
     await dialog.getByRole('button', { name: 'Cancel' }).click()
+    await h.settled()
     assert.equal((await h.journal())[0].target.contextFingerprint, legacy)
     await reconnect.focus()
     await reconnect.press('Enter')

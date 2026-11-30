@@ -2,10 +2,10 @@ import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import { once } from 'node:events'
-import { appendFileSync, chmodSync, createWriteStream, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
+import { appendFileSync, createWriteStream, mkdirSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
-import { dirname, join, resolve } from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 
 const product = realpathSync(process.argv[2])
 const dependencies = realpathSync(process.argv[3])
@@ -15,8 +15,6 @@ console.log('EVIDENCE ' + output)
 const { chromium } = await import(pathToFileURL(join(product, 'node_modules/playwright/index.mjs')))
 const browsers = new Set()
 const source = await import(pathToFileURL(join(product, 'scripts/proposal.mjs')))
-const { prepareOnlook, onlookSourceKey } = await import(pathToFileURL(join(product, 'integrations/onlook-v1/index.mjs')))
-const { variantJournal } = await import(pathToFileURL(join(product, 'scripts/flow/variant-journal.mjs')))
 const command = (cwd, bin, args) => execFileSync(bin, args, { cwd, encoding: 'utf8' }).trim()
 const git = (cwd, ...args) => command(cwd, 'git', args)
 const hash = data => createHash('sha256').update(data).digest('hex')
@@ -254,7 +252,7 @@ let activeCompanion
 async function exerciseRecovery(label, overlap) {
   activeCompanion = label
   const project = await makeProject(label)
-  const { originalRoot, directory } = project
+  const { originalRoot } = project
   const initialIndex = index(originalRoot)
   const before = ownerText(6)
   const r = ownerText(18)
