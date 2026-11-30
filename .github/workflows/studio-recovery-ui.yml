@@ -1,0 +1,40 @@
+name: Studio post-apply recovery UI companion
+on:
+  push:
+    branches:
+      - experiment/inspector-integration/20261130-i01/w6-recovery-ui
+
+jobs:
+  recover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      RECOVERY_PRODUCT_SHA: cb7fcccbadd4708b052b52c9a73d7d5467f44c58
+      RECOVERY_PRODUCT_TREE: 99a78a378bf3ecaca22858c2f775348f5d1cb048
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install reviewed product and browser
+        run: |
+          test "$(git rev-parse "$RECOVERY_PRODUCT_SHA^{tree}")" = "$RECOVERY_PRODUCT_TREE"
+          git worktree add --detach "$RUNNER_TEMP/studio-product" "$RECOVERY_PRODUCT_SHA"
+          npm ci --prefix "$RUNNER_TEMP/studio-product"
+          npm exec --prefix "$RUNNER_TEMP/studio-product" -- playwright install --with-deps chromium
+          npm install --prefix "$RUNNER_TEMP/studio-fixture-deps" --no-audit --no-fund vite@8.3.5
+      - name: Recover through Studio after cold restart
+        run: |
+          node tests/pilots/studio-recovery-ui.mjs "$RUNNER_TEMP/studio-product" \
+            "$RUNNER_TEMP/studio-fixture-deps/node_modules" "$RUNNER_TEMP/studio-recovery"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: studio-recovery-ui
+          path: |
+            ${{ runner.temp }}/studio-recovery/*.json
+            ${{ runner.temp }}/studio-recovery/*.jsonl
+            ${{ runner.temp }}/studio-recovery/*.log
+            ${{ runner.temp }}/studio-recovery/*.png
