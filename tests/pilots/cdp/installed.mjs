@@ -378,15 +378,36 @@ async function spacingAndFaults() {
     await select(page.locator(sharedGap).first(), 'gap', { x: 8, y: 8 })
   }
   await page.screenshot({ path: join(evidence, '09-gap-fault-return.png') })
+  await refuseExternalUndo(gapCount, revision, false)
+  await cascadeNegative(title, revision)
+}
+
+async function refuseExternalUndo(gapCount, revision, requireTarget) {
+  await panel('#edits-tab', true)
   await externalRuleUpdate(sharedGap, 'gap', '24px')
   await expectValues(page, sharedGap, 'gap', '24px', gapCount)
-  await panel('#edits-tab', true)
+  const traceStart = events.length
   await panel('#undo', true)
   await waitFor(async () => (await panel('#status'))?.error, 'Undo accepted an external edit to the same declaration')
   await expectValues(page, sharedGap, 'gap', '24px', gapCount)
   assert.equal(handoff().revision, revision)
-  record('Undo refused external change to the same live declaration', { revision, externalValue: '24px', notice: (await panel('#status')).text })
-  await cascadeNegative(title, revision)
+  const trace = events.slice(traceStart)
+  const targetGuardReached = trace.some(row => row.method === 'CSS.getMatchedStylesForNode' && row.rules?.some(rule =>
+    rule.selector === sharedGap && rule.declarations.some(decl => decl.range && decl.value === '24px')))
+  assert.ok(!trace.some(row => row.method === 'CSS.setStyleTexts'), 'Conflict altered a live declaration')
+  if (requireTarget) assert.ok(targetGuardReached, 'Undo declined elsewhere before rechecking the target declaration')
+  record(targetGuardReached ? 'Undo rechecked and refused the externally changed target declaration' :
+    'Undo refused before rechecking its target with another active draft', { revision, externalValue: '24px', targetGuardReached, notice: (await panel('#status')).text })
+}
+
+async function isolatedUndoConflict() {
+  const gapCount = await page.locator(sharedGap).count()
+  await expectValues(page, sharedGap, 'gap', '10px', gapCount)
+  await select(page.locator(sharedGap).first(), 'gap', { x: 8, y: 8 })
+  const savedGap = await saved(page, sharedGap, 'gap', 21, gapCount)
+  const { revision } = handoff()
+  await refuseExternalUndo(gapCount, revision, true)
+  assert.deepEqual(handoff().operations.map(edit => edit.id), [savedGap.id])
 }
 
 async function externalRuleUpdate(selector, property, value) {
@@ -454,6 +475,7 @@ try {
   } else {
     await open(trial)
     if (trial === 'primary') await lifecycle()
+    else if (trial === 'conflict') await isolatedUndoConflict()
     else await spacingAndFaults()
   }
   assert.equal(git('status', '--porcelain'), '')

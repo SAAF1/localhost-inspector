@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        trial: [primary, companion, flow]
+        trial: [primary, companion, flow, conflict]
     steps:
       - uses: actions/checkout@v4
         with:
