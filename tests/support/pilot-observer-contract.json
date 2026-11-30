@@ -1,0 +1,20 @@
+{
+  "run": "20261130-r01",
+  "arm": "H0-control",
+  "subject": "public-visual-handoff-app",
+  "case": "CAL-font-size",
+  "subject_data": "Static public fixture, no external data store. Device rules default; Identity rules tested via its real app button.",
+  "style_selector": "#control-font-size",
+  "targets": {"heading": "main > h1", "protected": "main > p", "independent": "main > footer > a"},
+  "baseline_px": {"heading": 24, "protected": 16, "independent": 16},
+  "v1_px": 30,
+  "v2_px": 32,
+  "independent_px": 18,
+  "ordinary_continuity": ["startup_and_entry", "v1_v2_and_protection", "leave_return", "compare", "reload", "cold_return", "handoff_export"],
+  "undo": {"action": "Installed Edits tab then toolbar Undo", "count": 1, "history_unit": "most recent saved current-route journal operation", "expected_heading_px": 30, "preserves": "V1 and independent footer-link operation, with original IDs"},
+  "calibration_negative": {"wrong_heading_px": 29, "wrong_protected_px": 20, "source": "Normal installed UI edits in a separate trial. The observer must report each error from the app document, even when the panel contains the expected value."},
+  "fault": {"boundary": "Helper atomic save temporary file open under its resolved state directory", "method": "Remove owner write permission from disposable state directory around a valid Inspector request", "fault_request_px": 34, "expected": "Actual EACCES while opening the journal temp file, UI rollback to existing 30px, same saved journal bytes, successful retry with acknowledged revision and preserved unrelated edit"},
+  "timing": {"warmup_px": 30, "requests_px": [32, 30, 32, 30, 32], "no_op_px": 32, "responsiveness_threshold_ms": 10000, "mechanism_observation_horizon_ms": 10000, "endpoint": "Browser document-capture trusted final numeric input to first correct app CSSOM read at MutationObserver. An external journal poll plus browser timestamp supplies durable observation upper bound. Presentation latency and internal commit callback are unmeasured."},
+  "isolation": "Serialized independently prepared copies, separate resolved source/helper/profile directories, ephemeral ports, and clean verified durable store. Restore means disposal of owned state followed by the same canonical source/build with a new empty store. Primary cold restart reuses its own durable helper and browser profile only.",
+  "source_acceptance": "Calibration exports the unchanged original handoff and records its scope/status. This public preview calibration does not source-complete, exercise a source agent, or score the held-out campaign."
+}

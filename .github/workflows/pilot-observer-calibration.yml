@@ -1,0 +1,48 @@
+name: Installed public observer calibration
+on:
+  push:
+    branches: [experiment/preview-frameworks-20261130-r01/pilot-calibration]
+
+permissions:
+  contents: read
+
+jobs:
+  installed-observer:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 12
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install locked dependencies and build the extension
+        run: |
+          mkdir -p "$RUNNER_TEMP/observer-calibration"
+          (
+            set -e
+            if ! test -x /usr/bin/lsof; then
+              sudo apt-get update
+              sudo apt-get install -y lsof
+            fi
+            npm ci
+            npx playwright install --with-deps chromium
+            npm run build
+          ) 2>&1 | tee "$RUNNER_TEMP/observer-calibration/setup.log"
+      - name: Calibrate the installed-product observer
+        run: |
+          node tests/support/pilot-observer.mjs . "$RUNNER_TEMP/observer-calibration/results" 2>&1 |
+            tee "$RUNNER_TEMP/observer-calibration/pilot.log"
+      - name: Retain first outcomes and raw measurements
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: public-observer-calibration-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/observer-calibration
+          if-no-files-found: error
+          retention-days: 7
