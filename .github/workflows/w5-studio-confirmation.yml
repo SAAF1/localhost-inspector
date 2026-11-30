@@ -13,9 +13,9 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 18
     env:
-      PRODUCT_REVISION: 02c61945bb1788259bd630a8352eca15fdedabbf
-      PRODUCT_TREE: f7b8211100eae3daf5ab1c917b60dcb9f9dc52aa
-      PRODUCT_EXTENSION_DIGEST: c1844c855ca27d26dc4ddd54dd6f373ae9c2ef60c6dc8445365cf6fda56fc486
+      PRODUCT_REVISION: 8b7ccc9f99e7dcd2959f610ca71c347576bd6638
+      PRODUCT_TREE: 6ef8748beede5ded83433efddad66ee3b6c7e6e6
+      PRODUCT_EXTENSION_DIGEST: f23ff8e9d44f2d22632f33c10b696f53c05dcbbc83677ccf52e98849be8526d3
       SUBJECT_REVISION: fb5ceb09a6130db7510f9fff4a7d943f3b2d80b4
       SUBJECT_TREE: 1817ace7605869226036865f284be6866f6a5222
       SUBJECT_LOCK_DIGEST: 6984b2a607cc793bfda577ccba5da06231636bc9973c0f396e55f946ca801bb3
@@ -26,7 +26,7 @@ jobs:
           path: observer
       - uses: actions/checkout@v4
         with:
-          ref: 02c61945bb1788259bd630a8352eca15fdedabbf
+          ref: 8b7ccc9f99e7dcd2959f610ca71c347576bd6638
           persist-credentials: false
           path: product-checkout
       - uses: actions/checkout@v4
