@@ -16,9 +16,9 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - name: Verify the exact product tree
         run: |
-          git restore --source=3dadd47f329d9a0a8aeaba7334b1a113f7d096dd --staged .github/workflows/check.yml
+          git restore --source=HEAD^2 --staged .github/workflows/check.yml
           git rm --cached .github/w2-public-vite.mjs
-          test "$(git write-tree)" = 7ea65cf0d1ebcf46bd22fef602bbfe0b1ab72573
+          test "$(git write-tree)" = 907b980558301cc47edc07783a082b8940064def
           git reset --quiet HEAD
       - name: Run the public browser baseline and repaired paths
         shell: bash

@@ -27,7 +27,7 @@ async function launch(version, port, ...flags) {
   await writeFile(join(app, 'package.json'), '{"type":"module"}')
   await writeFile(join(app, 'vite.config.mjs'), "export default { base: '/app/' }\n")
   await writeFile(join(app, 'index.html'),
-    '<main><h1>Start</h1><a href="' + nativeRecord + '">Open original record</a><p></p></main><script type="module" src="/app/record.js"></script>')
+    '<main><h1>Start</h1><a href="' + nativeRecord + '">Open original record</a><p></p></main><script type="module" src="/record.js"></script>')
   await writeFile(join(app, 'record.js'), "if (location.pathname === '" + recordsPath + "') {\n" +
     "document.querySelector('h1').textContent = 'Records'\n" +
     "document.querySelector('p').textContent = '" + version + ": ' + new URLSearchParams(location.search).get('record')\n}\n")
