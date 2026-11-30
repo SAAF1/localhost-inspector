@@ -181,8 +181,10 @@ test('Gui cleaned source is choice-bound; ordinary R needs its own uninstrumente
 
 test('a killed apply discovers the actual original on reopen; checked recovery preserves disjoint work and refuses overlap', async t => {
   const project = fixture(t)
+  const source = radius => '// retained declaration\n' + view(radius) + "// stable separator\nconst caption = 'original'\n// retained ending\n"
+  writeFileSync(project.file, source(6))
   const { appRoot } = createProposal(project.root, project.proposal)
-  writeFileSync(join(appRoot, relativeView), view(14))
+  writeFileSync(join(appRoot, relativeView), source(14))
   const child = `
     import { applyProposal, proposalVerificationBasis } from './scripts/proposal.mjs'
     import { observeFixture } from './tests/support/source-authority-observer.mjs'
@@ -191,18 +193,19 @@ test('a killed apply discovers the actual original on reopen; checked recovery p
     const proof = await observeFixture({after(){}}, basis, {path, bytes})
     await applyProposal(proposal, {receipt: proof, afterWrite(){ process.exit(91) }})
   `
-  await assert.rejects(execute(process.execPath, ['--input-type=module', '-e', child, project.proposal, relativeView, view(14)]), { code: 91 })
+  await assert.rejects(execute(process.execPath, ['--input-type=module', '-e', child, project.proposal, relativeView, source(14)]), { code: 91 })
   assert.equal(readProposal(project.proposal).status, 'awaiting-original-verification')
-  assert.equal(readFileSync(project.file, 'utf8'), view(14))
-  writeFileSync(project.file, view(17))
+  assert.equal(readFileSync(project.file, 'utf8'), source(14))
+  writeFileSync(project.file, source(17))
   await assert.rejects(recoverUnacceptedProposal(project.proposal), /overlaps later original source changes/)
-  assert.equal(readFileSync(project.file, 'utf8'), view(17))
-  writeFileSync(project.file, view(14))
+  assert.equal(readFileSync(project.file, 'utf8'), source(17))
+  const withLaterCaption = radius => source(radius).replace("'original'", "'later'")
+  writeFileSync(project.file, withLaterCaption(14))
   writeFileSync(join(project.root, 'heading.txt'), 'Later original edit\n')
   project.git('add', 'heading.txt')
   const index = readFileSync(join(project.root, '.git/index'))
   assert.equal((await recoverUnacceptedProposal(project.proposal)).status, 'draft')
-  assert.equal(readFileSync(project.file, 'utf8'), view(6))
+  assert.equal(readFileSync(project.file, 'utf8'), withLaterCaption(6))
   assert.equal(readFileSync(join(project.root, 'heading.txt'), 'utf8'), 'Later original edit\n')
   assert.ok(readFileSync(join(project.root, '.git/index')).equals(index))
 })

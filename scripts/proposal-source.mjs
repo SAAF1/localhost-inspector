@@ -104,7 +104,8 @@ export function mergedSourceTree(appRoot, basis, currentTree, candidateTree) {
     merged = git(appRoot, ['merge-tree', '--write-tree', '--name-only', '--no-messages', current, candidate]).toString().trim()
   } catch (error) {
     if (error.status !== 1) throw error
-    throw Error('Resolve overlapping changes before continuing: ' + error.stdout.toString().trim().split('\n').slice(1).join(', '))
+    throw Object.assign(Error('Resolve overlapping changes before continuing: ' +
+      error.stdout.toString().trim().split('\n').slice(1).join(', ')), { code: 'SOURCE_OVERLAP' })
   }
   return merged
 }

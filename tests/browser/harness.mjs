@@ -110,6 +110,7 @@ export async function createHarness(options = {}) {
         const pending = async () => settings.pendingEdits
           ? await window.summarizeFixtureJournal(window.__journal.filter(edit => !edit.undone))
           : undefined
+        if (type === 'load' && settings.failJournalLoad) throw Error('Saved edits could not be loaded.')
         if (type === 'load') return { ...(message.forComponentReset ? { componentEdits: structuredClone(window.__journal.filter(edit => edit.target.mount)) } : {}), textStyleDefinitions: structuredClone(window.__textStyleDefinitions), revision: window.__revision, route: message.route, scopedPreviewTargets: !settings.legacyPreviewHelper, landmarkPreviewTargets: !settings.legacyPreviewHelper, sectionPreviewTargets: !settings.legacyPreviewHelper && !settings.legacySectionHelper, templatePreviews: !settings.legacyPreviewHelper, templateSourcePreviews: !settings.legacyPreviewHelper && !settings.legacyTemplateSourceHelper, templatePaddingPreviews: !settings.legacyPreviewHelper, previewVisibility: !settings.legacyPreviewHelper, projectWideRevert: !settings.legacyPreviewHelper, buttonSizeKey: settings.buttonSizeKey, pending: await pending(), edits: structuredClone(window.__journal.filter(edit => !edit.undone && (edit.route === message.route || edit.template))) }
         if (['save', 'saveSelectionPaint', 'saveTextStyle', 'saveComponentProperty', 'saveButtonSize', 'saveSharedPadding', 'savePairedPadding'].includes(type)) {
           window.__saveCount++

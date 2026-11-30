@@ -11,6 +11,20 @@ const groupedEdits = [
   { ...otherEdit, id: 'padding-bottom', group: 'padding-top', property: 'padding-bottom', requested: '16px' },
 ]
 
+test('a fresh Canvas dock stays mounted when the first journal load fails', async () => {
+  const h = await createHarness({ pendingEdits: true, dock: true, canvas: true, failJournalLoad: true })
+  try {
+    await h.open()
+    await h.select()
+    assert.equal(await h.field('Corner radius').isDisabled(), true)
+    assert.equal(await h.host.locator('#status').textContent(), 'Saved edits could not be loaded.')
+    await h.app.locator('#localhost-inspector-outlines #outline').waitFor()
+    await h.app.evaluate(() => { window.__settings.failJournalLoad = false })
+    assert.equal(await h.app.evaluate(() => window.localhostInspectorRefresh()), 0)
+    assert.equal(await h.field('Corner radius').isDisabled(), false)
+  } finally { await h.close() }
+})
+
 test('Design and Edits use the rendered button label and preserve explicit labels', async () => {
   const h = await createHarness({ pendingEdits: true })
   try {

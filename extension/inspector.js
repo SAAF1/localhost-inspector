@@ -308,7 +308,7 @@
     let destination
     try { destination = JSON.parse(sessionStorage.getItem(editDestinationKey)) }
     catch { return }
-    if (destination?.route !== savedRoute) return
+    if (!destination || destination.route !== savedRoute) return
     const canLocate = recovery.canLocate(destination.id)
     const path = currentRoute
     const version = activeRouteVersion

@@ -24,19 +24,28 @@ function recoveryTrees(record) {
   return [checkpointTree(record, record.application.before), checkpointTree(record, record.application.after)]
 }
 
-function canApply(record, from, to, patch = sourcePatch(record.appRoot, from, to)) {
-  try { applySourcePatch(record.appRoot, record.sourceRoot, patch, { check: true }); return true }
-  catch (error) { if (error.status === 1) return false; throw error }
+function compatibleTree(record, base, current, desired) {
+  try { return mergedSourceTree(record.appRoot, base, current, desired) }
+  catch (error) { if (error.code === 'SOURCE_OVERLAP') return null; throw error }
+}
+
+function patchPresence(record, current, before, after, beforeCommit, afterCommit) {
+  if (current === before) return 'not-applied'
+  if (current === after) return 'applied'
+  const forward = compatibleTree(record, beforeCommit, current, after)
+  const reverse = compatibleTree(record, afterCommit, current, before)
+  if (forward === current && reverse && reverse !== current) return 'applied'
+  if (reverse === current && forward && forward !== current) return 'not-applied'
+  return 'conflict'
 }
 
 function coldApplicationPhase(record) {
   const [before, after] = recoveryTrees(record)
   const current = originalTree(record, after)
-  if (current === before) return 'applying'
-  if (current === after || (canApply(record, after, before) && !canApply(record, before, after))) {
-    return 'awaiting-original-verification'
-  }
-  return canApply(record, before, after) && !canApply(record, after, before) ? 'applying' : 'application-conflict'
+  const phase = patchPresence(record, current, before, after, record.application.before, record.application.after)
+  if (phase === 'applied') return 'awaiting-original-verification'
+  if (phase === 'not-applied') return 'applying'
+  return 'application-conflict'
 }
 
 export function readProposal(directory) {
@@ -47,8 +56,10 @@ export function readProposal(directory) {
   }
   if (record.status === 'recovering') {
     const current = originalTree(record, record.application.afterRecovery)
-    if (current === record.application.afterRecovery) return recoveredRecord(record)
-    record.status = current === record.application.beforeRecovery ? 'awaiting-original-verification' : 'application-conflict'
+    const { beforeRecovery, afterRecovery, recoveryBefore, recoveryAfter } = record.application
+    const phase = patchPresence(record, current, beforeRecovery, afterRecovery, recoveryBefore, recoveryAfter)
+    if (phase === 'applied') return recoveredRecord(record)
+    record.status = phase === 'not-applied' ? 'awaiting-original-verification' : 'application-conflict'
     if (record.alternatives) record.alternatives.phase = record.status
   }
   if (record.candidateWrite) record.status = 'candidate-recovery'
@@ -142,7 +153,6 @@ export async function applyProposal(directory, { receipt, journal, checkJournal,
       after: keepProposalCheckpoint(record, merged, 'Intended original result'),
       candidateVerification: receipt, originalJournal: receipt.basis.journal,
     } }
-    const draft = { ...record }
     if (applying.alternatives) {
       applying.alternatives = { ...applying.alternatives, phase: 'applying' }
     }
@@ -153,7 +163,7 @@ export async function applyProposal(directory, { receipt, journal, checkJournal,
     try {
       applySourcePatch(appRoot, sourceRoot, patch)
     } catch (error) {
-      if (originalTree(record, merged) === original) saveProposal(path, draft)
+      if (originalTree(record, merged) === original) saveProposal(path, record)
       throw error
     }
     await afterWrite?.()
@@ -193,20 +203,23 @@ function recoveredRecord(record) {
 export async function recoverUnacceptedProposal(directory) {
   return withProposalAuthority(directory, (path, record) => {
     if (!['applying', 'awaiting-original-verification', 'application-conflict'].includes(record.status) || !record.application) {
-      if (record.status === 'draft' && record.application?.recovered) return record
+      if (record.status === 'draft' && record.application?.recovered) {
+        saveProposal(path, record)
+        return record
+      }
       throw Error('No unaccepted original-source application can be recovered.')
     }
     const { appRoot, sourceRoot } = record
     const [before, after] = recoveryTrees(record)
-    if (record.status === 'applying' && canApply(record, before, after) && !canApply(record, after, before)) {
+    if (record.status === 'applying') {
       const recovered = recoveredRecord(record)
       saveProposal(path, recovered)
       return recovered
     }
-    const reverse = sourcePatch(appRoot, after, before)
-    if (!canApply(record, after, before, reverse)) throw Error('Recovery overlaps later original source changes. The current source and application were preserved.')
     const current = originalTree(record, after)
-    const planned = mergedSourceTree(appRoot, record.application.after, current, before)
+    const planned = compatibleTree(record, record.application.after, current, before)
+    if (!planned) throw Error('Recovery overlaps later original source changes. The current source and application were preserved.')
+    const reverse = sourcePatch(appRoot, current, planned)
     const source = currentSourceBasis(sourceRoot)
     const recovering = { ...record, status: 'recovering', application: { ...record.application,
       beforeRecovery: current, afterRecovery: planned,
