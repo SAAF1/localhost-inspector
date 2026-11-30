@@ -361,8 +361,18 @@ async function runPrimary(set, peers) {
   record('ordinary Keep request captured', { set, request: keepRequest })
   await session.panel.getByRole('button', { name: 'Check source cleanup' }).click()
   await status().filter({ hasText: 'still has temporary code' }).waitFor()
-  if (publicReplay) return
-  if (exchangeSource) await exchangeSource(keepRequest)
+  if (publicReplay) {
+    const directory = resolve(process.env.A5_PUBLIC_WORKER_OUTPUT)
+    const receipt = JSON.parse(await readFile(join(directory,'keep-receipt.json'),'utf8'))
+    const originalPatch = await readFile(join(directory,'keep.diff'),'utf8')
+    assert.equal(digest(originalPatch),receipt.patchSha256)
+    const currentSource = await readFile(source,'utf8')
+    assert.equal(digest(currentSource.replaceAll(set,receipt.previousSet)),receipt.previousSourceSha256)
+    const translatedPatch = originalPatch.replaceAll(receipt.previousSet,set)
+    applySourceWorkerPatch(app,translatedPatch)
+    assert.equal(digest(await readFile(source)),receipt.acceptedSourceSha256)
+    record('applied exact separate clean Keep worker with public set-ID translation', {set,receipt,acceptedSourceSha256:receipt.acceptedSourceSha256})
+  } else if (exchangeSource) await exchangeSource(keepRequest)
   else {
     await writeFile(source, initial)
     await writePublicDemo(app, set, { keep: emphasis.id })

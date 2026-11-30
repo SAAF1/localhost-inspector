@@ -1,0 +1,17 @@
+{
+  "kind": "keep",
+  "userRequest": "Keep \"Emphasized\" (`emphasized`) of the \"v-7829107b22994d0a961c56fa293c9c83\" variations as the real code. Remove the other versions and Gui's switch (its localStorage reading, event listener and data-gui-variation attributes), so nothing of the set is left.",
+  "productContext": {
+    "set": "v-7829107b22994d0a961c56fa293c9c83",
+    "variant": {
+      "id": "emphasized",
+      "name": "Emphasized"
+    },
+    "generation": "0bbe91b7e01f2fd28167ad8e86814107050c6026ff35bd232d98ad614ee15a64",
+    "checkpoint": "0bbe91b7e01f2fd28167ad8e86814107050c6026ff35bd232d98ad614ee15a64"
+  },
+  "instructions": [
+    "Keep the design at its existing owner and preserve unrelated work. Edit only the file containing this set.",
+    "Remove all temporary event, storage and marker code. Leave the result unstaged and report the change for ordinary source verification."
+  ]
+}

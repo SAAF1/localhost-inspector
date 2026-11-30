@@ -1,0 +1,76 @@
+--- a/tasker-web/src/views/CalendarView.tsx
++++ b/tasker-web/src/views/CalendarView.tsx
+@@ -1,7 +1,7 @@
+ import { effectiveStatus } from '../../shared/planner'
+ import { todayKey } from '../lib/dates'
+ import { viewUrl, followLink } from '../app/routes'
+-import { useState, useSyncExternalStore } from 'react'
++import { useState } from 'react'
+ import { EmptyState } from '../components/EmptyState'
+ import { SectionPicker } from '../components/SectionPicker'
+ import { TaskForm } from '../components/TaskForm'
+@@ -21,50 +21,6 @@
+ 
+ const statuses: Array<'all' | TaskStatus> = ['all', 'pending', 'in_progress', 'done', 'cancelled', 'postponed']
+ const priorities: Array<'all' | TaskPriority> = ['all', 'low', 'normal', 'high', 'urgent']
+-const monthTitleVariationSet = 'v-7829107b22994d0a961c56fa293c9c83'
+-const monthTitleStyles = {
+-  compact: { fontSize: 20, lineHeight: 1.2, fontWeight: 600 },
+-  emphasized: { color: 'var(--accent)', fontSize: 'clamp(32px, 4vw, 42px)', lineHeight: 1.05, fontWeight: 800 },
+-}
+-type MonthTitleVariant = 'original' | keyof typeof monthTitleStyles
+-
+-function readMonthTitleVariant(): MonthTitleVariant {
+-  try {
+-    const variant = window.localStorage.getItem(`gui:variation:${monthTitleVariationSet}`)
+-    if (variant === 'compact' || variant === 'emphasized') return variant
+-  } catch {
+-    // Storage can be unavailable in some browser contexts.
+-  }
+-  return 'original'
+-}
+-
+-function subscribeToMonthTitleVariant(onChange: () => void) {
+-  function handleVariation(event: Event) {
+-    if ((event as CustomEvent<{ set: string }>).detail?.set === monthTitleVariationSet) onChange()
+-  }
+-
+-  window.addEventListener('gui:variation', handleVariation)
+-  return () => window.removeEventListener('gui:variation', handleVariation)
+-}
+-
+-function MonthTitle({ month }: { month: string }) {
+-  const variant = useSyncExternalStore<MonthTitleVariant>(
+-    subscribeToMonthTitleVariant,
+-    readMonthTitleVariant,
+-    () => 'original',
+-  )
+-
+-  return (
+-    <h3
+-      className="calendar-monthbar__title"
+-      data-gui-variation={monthTitleVariationSet}
+-      data-gui-variant={variant}
+-      style={variant === 'original' ? undefined : monthTitleStyles[variant]}
+-    >
+-      {formatMonthLabel(month)}
+-    </h3>
+-  )
+-}
+ 
+ export function CalendarView({ sections, tasks, onCreateTask, selectedDate, month, onSelect }: CalendarViewProps) {
+   const [sectionId, setSectionId] = useState<number | null>(null)
+@@ -94,7 +50,12 @@
+       <div className="calendar-monthbar card card--pad">
+         <div>
+           <p className="view-eyebrow">Viewing month</p>
+-          <MonthTitle month={month} />
++          <h3
++            className="calendar-monthbar__title"
++            style={{ color: 'var(--accent)', fontSize: 'clamp(32px, 4vw, 42px)', lineHeight: 1.05, fontWeight: 800 }}
++          >
++            {formatMonthLabel(month)}
++          </h3>
+           <p className="calendar-monthbar__meta">Current month: {formatMonthLabel(currentMonth)}</p>
+         </div>
+         <div className="inline-actions">
