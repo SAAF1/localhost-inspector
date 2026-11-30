@@ -112,14 +112,18 @@ async function native(version, chosen) {
 try {
   const base = await native(original, false)
   assert.equal(await native(sibling, false), base)
+  const basis = () => helperResult(join(dir, 'helper'), 'verification-basis', String(design.port))
+  const sourceBasis = basis()
   const paint = await native(design, true)
   assert.notEqual(paint, base)
+  assert.deepEqual(basis(), sourceBasis)
   const report = join(state, 'verified.json')
   await writeFile(
     report,
     JSON.stringify({
       projectId: handoff.project.id,
       revision: handoff.revision,
+      sourceBasis,
       verified: handoff.operations.map((o) => ({
         id: o.id,
         summary:

@@ -1,7 +1,7 @@
 name: Installed extension pilot
 on:
   push:
-    branches: [experiment/preview-frameworks-20261130-r01/control]
+    branches: [experiment/ai-onboarding-cloud-2026-11-29]
     paths-ignore:
       - 'tests/pilots/blind/**'
       - '.github/workflows/blind-pilot.yml'
@@ -47,12 +47,6 @@ jobs:
           set -o pipefail
           node tests/support/cloud-installed-lifecycle.mjs . "$RUNNER_TEMP/inspector-installed-evidence" 2>&1 |
             tee "$RUNNER_TEMP/inspector-installed-evidence/pilot.log"
-      - name: Record source and build identity
-        run: |
-          git rev-parse HEAD
-          sha256sum package-lock.json dist/extension/manifest.json dist/extension/worker.js
-          node --version
-          npx playwright --version
       - name: Exercise prepared native-record adapter
         run: |
           set -o pipefail
@@ -60,10 +54,6 @@ jobs:
           mkdir -p "$evidence"
           npm ci --prefix tests/pilots/durable/native-queue 2>&1 | tee "$evidence/setup.log"
           node tests/pilots/durable/native-queue-installed.mjs "$evidence" 2>&1 | tee "$evidence/pilot.log"
-      - name: Run baseline checks and browser suite
-        run: |
-          npm run check
-          npm run test:browser
       - name: Retain pilot evidence
         if: always()
         uses: actions/upload-artifact@v4

@@ -54,6 +54,54 @@ export function baseRule(rule) {
   }
   return true
 }
+
+function declarationInputs(styles, decl, base, utilities) {
+  return (styles ?? []).filter(style => {
+    if (style.css?.mappedDeclarations) return !decl.important && style.css.mappedDeclarations.some(d =>
+      d.declaration === decl.prop && d.value === decl.value && d.base === base)
+    if (!base) return false
+    if (style.utility) return utilities
+    return style.css.declaration === decl.prop && style.css.value === decl.value
+  })
+}
+
+function prepareDeclaration(rule, decl, styles) {
+  const base = baseRule(rule)
+  const utilities = rule.parent.name === 'layer' && rule.parent.params.trim() === 'utilities'
+  const inputs = property => declarationInputs(styles.get(property), decl, base, utilities)
+  const readiness = new Set()
+  const wrap = (consumers, fallback, property) => {
+    const names = consumers.map(style => {
+      readiness.add(cssReady(style))
+      return cssInput(property ? { ...style, property } : style)
+    })
+    return [...new Set(names)].sort().reduceRight((value, name) => 'var(' + name + ', ' + value + ')', fallback)
+  }
+  let value = decl.value
+  if (decl.prop === 'padding') {
+    const top = inputs('padding-top')
+    const reviewed = top.filter(style => style.css?.mappedDeclarations)
+    if (reviewed.length) {
+      const [first, ...rest] = paddingParts(value)
+      value = [wrap(reviewed, first), ...rest].join(' ')
+    }
+    const sidesPrepared = sides.map(side =>
+      inputs('padding-' + side).filter(style => style.css?.declaration === 'padding'))
+    if (sidesPrepared.every(owners => owners.length) && cssFields(decl).length === 4) {
+      // Each automatic input supplies the entire shorthand. A reviewed top
+      // input supplies one side and keeps the other authored values.
+      value = wrap(sidesPrepared.flat(), value, 'padding')
+    }
+  } else if (decl.prop === 'padding-inline' && !/\s+(?![^()]*\))/.test(value)) {
+    const left = inputs('padding-left').filter(style => style.utility?.axis === 'inline')
+    const right = inputs('padding-right').filter(style => style.utility?.axis === 'inline')
+    if (left.length && right.length) value = wrap(left, value) + ' ' + wrap(right, value)
+  } else value = wrap(inputs(decl.prop), value)
+  for (const marker of [...readiness].sort()) rule.append({ prop: marker, value: '1' })
+  decl.value = value
+  return readiness.size > 0
+}
+
 export function preparedStyles(root, manifest) {
   if (!manifest) return
   const postcss = cssParser(root)
@@ -94,7 +142,9 @@ export function preparedStyles(root, manifest) {
           if (style.css?.member && (file !== style.css.file || !compiled || !/^[\w-]+$/.test(compiled))) continue
           const key = style.css?.selector ?? '.' + (compiled || style.literal)
           const styles = byClass.get(key) ?? new Map()
-          styles.set(style.property, style)
+          const consumers = styles.get(style.property) ?? []
+          consumers.push(style)
+          styles.set(style.property, consumers)
           byClass.set(key, styles)
         }
       }
@@ -108,58 +158,7 @@ export function preparedStyles(root, manifest) {
         const styles = byClass.get(rule.selector) ?? (rule.selector.startsWith('.') && byClass.get('.' + literal))
         if (!styles) return
         for (const decl of [...rule.nodes]) {
-          if (decl.type !== 'decl') continue
-          const mapped = styles.get(decl.prop === 'padding' ? 'padding-top' : decl.prop)
-          if (!decl.important && mapped?.css?.mappedDeclarations?.some(d =>
-            d.declaration === decl.prop && d.value === decl.value)) {
-            const variable = cssInput(mapped)
-            if (decl.prop === 'padding') {
-              const [top, ...untouched] = paddingParts(decl.value)
-              decl.value = ['var(' + variable + ', ' + top + ')', ...untouched].join(' ')
-            } else decl.value = 'var(' + variable + ', ' + decl.value + ')'
-            rule.append({prop:cssReady(mapped),value:'1'})
-            changed = true
-            continue
-          }
-          if (!baseRule(rule)) continue
-          const wrap = (field, value) => {
-            // A conditional branch or an independent unlayered rule owns its own value.
-            if (
-              styles.get(field)?.utility &&
-              (rule.parent.type !== 'atrule' ||
-                rule.parent.name !== 'layer' ||
-                rule.parent.params.trim() !== 'utilities')
-            )
-              return value
-            const style = styles.get(field)
-            if (!style || (style.css && (style.css.declaration !== decl.prop || style.css.value !== decl.value)))
-              return value
-            changed = true
-            rule.append({ prop: cssReady(style), value: '1' })
-            return 'var(' + cssInput(style) + ', ' + value + ')'
-          }
-          if (
-            decl.prop === 'padding-inline' &&
-            styles.get('padding-left')?.utility?.axis === 'inline' &&
-            styles.get('padding-right')?.utility?.axis === 'inline' &&
-            !/\s+(?![^()]*\))/.test(decl.value) &&
-            rule.parent.name === 'layer' &&
-            rule.parent.params.trim() === 'utilities'
-          ) {
-            const left = styles.get('padding-left'),
-              right = styles.get('padding-right')
-            // Keep the compiler's logical declaration and its exact empty-journal fallback.
-            decl.value =
-              'var(' + cssInput(left) + ', ' + decl.value + ') var(' + cssInput(right) + ', ' + decl.value + ')'
-            for (const style of [left, right]) rule.append({ prop: cssReady(style), value: '1' })
-            changed = true
-          } else if (decl.prop === 'padding' && styles.has('padding-left') && cssFields(decl).length === 4) {
-            const sidesPrepared = sides.map((side) => styles.get('padding-' + side))
-            if (!sidesPrepared.every((style) => style?.css?.value === decl.value)) continue
-            for (const style of sidesPrepared) rule.append({ prop: cssReady(style), value: '1' })
-            decl.value = 'var(' + cssInput({ ...sidesPrepared[0], property: 'padding' }) + ', ' + decl.value + ')'
-            changed = true
-          } else decl.value = wrap(decl.prop, decl.value)
+          if (decl.type === 'decl' && prepareDeclaration(rule, decl, styles)) changed = true
         }
       })
       const prepared = changed ? sheet.toString() : source.value
