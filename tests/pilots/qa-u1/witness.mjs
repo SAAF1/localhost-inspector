@@ -24,7 +24,14 @@ export async function runWitness({page, frame, worker, context, design, studioUr
   const goto = async () => {
     await page.goto(studioUrl(route),{waitUntil:'domcontentloaded'})
     await page.waitForFunction(() => document.querySelector('#app-preview')?.dataset.inspectorDocument)
+    const landed=await frame.locator('body').evaluate(()=>location.pathname)
+    if(landed!==route){
+      const link=frame.locator('a[href="/templates"]:visible').first()
+      await link.waitFor({timeout:15000})
+      await link.click()
+    }
     await frame.getByText('Blog database schema',{exact:true}).waitFor()
+    assert.equal(await frame.locator('body').evaluate(()=>location.pathname),route)
   }
   const cards=frame.locator('.grid > div.rounded-md')
   const blog=cards.filter({hasText:'Blog database schema'})
