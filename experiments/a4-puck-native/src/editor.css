@@ -1,0 +1,23 @@
+.region-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.8rem;
+  margin: 0;
+  padding: 0.6rem 1rem;
+  background: #fff;
+  color: #171b23;
+  font: 14px/1.5 system-ui, sans-serif;
+}
+
+.region-bar output {
+  margin-inline-start: auto;
+}
+
+.region-error {
+  margin: 0;
+  padding: 0.6rem 1rem;
+  background: #fff2ee;
+  color: #842e18;
+  font: 14px/1.5 system-ui, sans-serif;
+}
