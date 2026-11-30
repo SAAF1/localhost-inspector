@@ -68,3 +68,4 @@ jobs:
           retention-days: 7
 
 # Repeat the isolated observer with the original mechanism inputs.
+# D08 follow-up uses the corrected shared viewport and diagram observer.
