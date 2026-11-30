@@ -1,0 +1,16 @@
+{
+  "candidateBasis": {
+    "version": 1,
+    "root": "/home/runner/work/_temp/inspector-public-gui/runtime/proposal/app",
+    "directoryId": "2049:8815889",
+    "digest": "311b74efc532658a184b539817e2cabd6602cae632decb60c83fa138f1499b11",
+    "artifacts": [],
+    "exclude": null,
+    "originalRoot": "/home/runner/work/_temp/inspector-public-gui/source"
+  },
+  "candidateTree": "a70bc12a7d8469f527f38a9dcf1628fc74f54c41",
+  "basisCommit": "fdddc8c50c840930a997c55f3930ad353a17f173",
+  "subjectTree": "a70bc12a7d8469f527f38a9dcf1628fc74f54c41",
+  "fileCount": 269,
+  "fullContentSha256": "0cd8526b112e5f346c5fcff9fb32dd836a74460ae4a730ab55e1b152ee7c88aa"
+}

@@ -1,0 +1,77 @@
+diff --git a/src/features/tasks/index.tsx b/src/features/tasks/index.tsx
+index 411d564..0047075 100644
+--- a/src/features/tasks/index.tsx
++++ b/src/features/tasks/index.tsx
+@@ -1,3 +1,4 @@
++import { useSyncExternalStore } from 'react'
+ import { ConfigDrawer } from '@/components/config-drawer'
+ import { Header } from '@/components/layout/header'
+ import { Main } from '@/components/layout/main'
+@@ -10,7 +11,51 @@ import { TasksProvider } from './components/tasks-provider'
+ import { TasksTable } from './components/tasks-table'
+ import { tasks } from './data/tasks'
+ 
++const taskTitleVariationSet = 'v-9708ddfdd74440b58df1c4cbf848dd01'
++const taskTitleStyles = {
++  original: undefined,
++  blue: { color: 'rgb(30, 64, 175)', fontSize: 20 },
++  plum: { color: 'rgb(107, 33, 168)', fontSize: 32 },
++}
++
++function readStoredTaskTitleVariant() {
++  try {
++    return window.localStorage.getItem(`gui:variation:${taskTitleVariationSet}`)
++  } catch {
++    return null
++  }
++}
++
++function getTaskTitleVariant() {
++  const variant = readStoredTaskTitleVariant()
++  return variant === 'blue' || variant === 'plum' ? variant : 'original'
++}
++
++function subscribeToTaskTitleVariant(onChange: () => void) {
++  function onVariation(event: Event) {
++    const detail = (event as CustomEvent<{ set: string; variant: string }>).detail
++    if (detail?.set !== taskTitleVariationSet) return
++
++    const storedVariant = readStoredTaskTitleVariant()
++    if (
++      detail.variant === storedVariant ||
++      (storedVariant === null && detail.variant === 'original')
++    ) {
++      onChange()
++    }
++  }
++
++  window.addEventListener('gui:variation', onVariation)
++  return () => window.removeEventListener('gui:variation', onVariation)
++}
++
+ export function Tasks() {
++  const taskTitleVariant = useSyncExternalStore(
++    subscribeToTaskTitleVariant,
++    getTaskTitleVariant,
++    () => 'original' as const
++  )
++
+   return (
+     <TasksProvider>
+       <Header fixed>
+@@ -23,7 +68,14 @@ export function Tasks() {
+       <Main className='flex flex-1 flex-col gap-4 sm:gap-6'>
+         <div className='flex flex-wrap items-end justify-between gap-2'>
+           <div>
+-            <h2 className='type-page-title'>Tasks</h2>
++            <h2
++              className='type-page-title'
++              style={taskTitleStyles[taskTitleVariant]}
++              data-gui-variation={taskTitleVariationSet}
++              data-gui-variant={taskTitleVariant}
++            >
++              Tasks
++            </h2>
+             <p className='text-muted-foreground'>
+               Here&apos;s a list of your tasks for this month!
+             </p>

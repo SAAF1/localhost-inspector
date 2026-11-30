@@ -1,0 +1,80 @@
+{
+  "id": "1aa6c781-7aad-4a1f-8c25-4b0bda77613e",
+  "status": "pending",
+  "scope": "feature-template",
+  "sourceOwner": {
+    "site": "onlook-49da75a7d59af4c995a7",
+    "revision": "d30569c137e683271e825452906dc68cdfce72b9b2d806c096a2c6af952eed77",
+    "file": "src/features/tasks/components/tasks-table.tsx",
+    "tag": "div",
+    "className": "overflow-hidden rounded-md border",
+    "utility": "rounded-md",
+    "sourceRoot": "3dd737d9b7ebe7787632d49713d242b0dde5d8cdbd7475ef3ba599861bc07aae"
+  },
+  "changes": [
+    {
+      "id": "1aa6c781-7aad-4a1f-8c25-4b0bda77613e",
+      "route": "/tasks?~e42ae9c2cd15437398a2e458e51e0316638e0a487e35dc0d484fcc2a7d892f50",
+      "viewport": {
+        "width": 960,
+        "height": 958
+      },
+      "target": {
+        "tag": "div",
+        "id": null,
+        "slot": null,
+        "key": null
+      },
+      "sourceContext": {
+        "ancestors": [
+          {
+            "tag": "div"
+          },
+          {
+            "tag": "main"
+          },
+          {
+            "tag": "div",
+            "slot": "sidebar-inset"
+          },
+          {
+            "tag": "div",
+            "slot": "sidebar-wrapper"
+          },
+          {
+            "tag": "div"
+          },
+          {
+            "tag": "body"
+          }
+        ],
+        "childTags": [
+          "div"
+        ],
+        "bounds": [
+          272,
+          224,
+          664,
+          91
+        ]
+      },
+      "previewRestore": "unique",
+      "property": "border-radius",
+      "affectedProperties": [
+        "border-radius"
+      ],
+      "requested": "19px",
+      "before": "8px",
+      "observed": "19px",
+      "authoredOwner": {
+        "site": "onlook-49da75a7d59af4c995a7",
+        "revision": "d30569c137e683271e825452906dc68cdfce72b9b2d806c096a2c6af952eed77",
+        "file": "src/features/tasks/components/tasks-table.tsx",
+        "tag": "div",
+        "className": "overflow-hidden rounded-md border",
+        "utility": "rounded-md",
+        "sourceRoot": "3dd737d9b7ebe7787632d49713d242b0dde5d8cdbd7475ef3ba599861bc07aae"
+      }
+    }
+  ]
+}

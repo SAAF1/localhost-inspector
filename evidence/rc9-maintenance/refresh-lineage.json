@@ -1,0 +1,75 @@
+{
+  "developerBefore": "af61cc9c6a840eb26f85eef6088dac89b6017ae0",
+  "developerAfter": "866c06fcd8651670ae6550928fea6b938a977bfb",
+  "old": {
+    "nativeRoute": "/tasks?filter=TASK-9366",
+    "inspectorGeneration": "e93184c3-283e-40b6-bd44-865ba7dd89fd:1:10",
+    "origin": "http://127.0.0.1:5262"
+  },
+  "next": {
+    "nativeRoute": "/tasks?filter=TASK-9366",
+    "inspectorGeneration": "d9849716-c168-4b1b-8ad0-13dc0bea15b2:1:2",
+    "origin": "http://127.0.0.1:35515"
+  },
+  "predecessor": {
+    "proposalDir": "/home/runner/work/_temp/inspector-public-gui/runtime/proposal-refresh-dcc93465-96a5-414d-b0d2-1b2bc0929c93",
+    "basis": "45d1db564de32a76c6b3ad56f8c41fdc95640555"
+  },
+  "successor": {
+    "proposalDir": "/home/runner/work/_temp/inspector-public-gui/runtime/proposal",
+    "basis": "fdddc8c50c840930a997c55f3930ad353a17f173"
+  },
+  "browserChoice": "plum",
+  "sharedSessionChoice": null,
+  "setId": "v-9708ddfdd74440b58df1c4cbf848dd01",
+  "originalRequestId": "621cdbbb-cca5-4dac-933b-5df6762f65ca",
+  "originalQ": "1aa6c781-7aad-4a1f-8c25-4b0bda77613e",
+  "sourceBefore": "baa8c6f57dd2033a0f04c2ec44fbb0186a87150d1ca541159f04da609a922376",
+  "sourceAfter": "ffdc6e8fcf3ae8c6295080fc54688da28bba8a1c27408051057a1664adb2dadb",
+  "firstAcknowledgements": [
+    {
+      "usableKeep": false,
+      "variant": null
+    },
+    {
+      "note": "",
+      "usableKeep": false,
+      "variant": null
+    },
+    {
+      "note": "Open the saved proposal frame to verify a choice.",
+      "usableKeep": false,
+      "variant": null
+    },
+    {
+      "note": "Waiting for the app to show the choice…",
+      "usableKeep": false,
+      "variant": "original"
+    },
+    {
+      "note": "Waiting for the app to show the choice…",
+      "usableKeep": false,
+      "variant": "plum"
+    },
+    {
+      "note": "Showing plum 32px.",
+      "usableKeep": true,
+      "variant": "plum"
+    },
+    {
+      "note": "The choice changed in the app. Select a choice or retry to verify it again.",
+      "usableKeep": false,
+      "variant": "plum"
+    },
+    {
+      "note": "Waiting for the app to show the choice…",
+      "usableKeep": false,
+      "variant": "plum"
+    },
+    {
+      "note": "Showing plum 32px.",
+      "usableKeep": true,
+      "variant": "plum"
+    }
+  ]
+}

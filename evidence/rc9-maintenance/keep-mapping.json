@@ -1,0 +1,16 @@
+{
+  "candidateBasis": {
+    "version": 1,
+    "root": "/home/runner/work/_temp/inspector-public-gui/runtime/proposal-refresh-dcc93465-96a5-414d-b0d2-1b2bc0929c93/app",
+    "directoryId": "2049:8817587",
+    "digest": "ffdc6e8fcf3ae8c6295080fc54688da28bba8a1c27408051057a1664adb2dadb",
+    "artifacts": [],
+    "exclude": null,
+    "originalRoot": "/home/runner/work/_temp/inspector-public-gui/source"
+  },
+  "candidateTree": "6ab070f8a2aebc831063a570ae88db38219792a6",
+  "basisCommit": "45d1db564de32a76c6b3ad56f8c41fdc95640555",
+  "subjectTree": "a70bc12a7d8469f527f38a9dcf1628fc74f54c41",
+  "fileCount": 269,
+  "fullContentSha256": "5b73afc225bd3bb63dd2785be14393a0118222a385ffc4e9793aecb25ed475b6"
+}

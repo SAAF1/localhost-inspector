@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "kind": "keep",
+  "requestId": "1d6a1b29-f4df-4b3a-a2fb-3ae248db7bfd",
+  "authoritativeSourceRoot": "/home/runner/work/_temp/inspector-public-gui/runtime/proposal-refresh-dcc93465-96a5-414d-b0d2-1b2bc0929c93/app",
+  "candidateBasis": {
+    "version": 1,
+    "root": "/home/runner/work/_temp/inspector-public-gui/runtime/proposal-refresh-dcc93465-96a5-414d-b0d2-1b2bc0929c93/app",
+    "directoryId": "2049:8817587",
+    "digest": "ffdc6e8fcf3ae8c6295080fc54688da28bba8a1c27408051057a1664adb2dadb",
+    "artifacts": [],
+    "exclude": null,
+    "originalRoot": "/home/runner/work/_temp/inspector-public-gui/source"
+  },
+  "userRequest": "Explore two alternatives for only the Tasks page title. A: blue rgb(30, 64, 175) and 20px. B: plum rgb(107, 33, 168) and 32px. Keep the wording, original design, summary, table, and ordinary app interactions.",
+  "context": {
+    "selection": {
+      "route": "/tasks?filter=TASK-9366",
+      "frame": "tasks",
+      "generation": "15fa9312-64da-4a8c-8473-7237122729a3:e93184c3-283e-40b6-bd44-865ba7dd89fd:1:5",
+      "target": {
+        "tag": "h2",
+        "id": null,
+        "key": null,
+        "slot": null,
+        "text": "Tasks",
+        "anchor": {
+          "kind": "main",
+          "value": "main",
+          "path": "div>div>h2"
+        },
+        "region": "[{\"tag\":\"div\",\"id\":\"root\"}]",
+        "classes": "[\"type-page-title\"]",
+        "context": "[[3,[[\"data-layout\",\"auto\"]]]]"
+      }
+    },
+    "setId": "v-9708ddfdd74440b58df1c4cbf848dd01",
+    "originalChoice": "original",
+    "owner": {
+      "path": "src/features/tasks/index.tsx",
+      "anchor": "<h2 className='type-page-title'>Tasks</h2>",
+      "consumers": "The authenticated Tasks route renders this Tasks component as its page for every task search state, including the selected filtered URL. This h2 is the page title and is shared across filter, status, priority and pagination changes. The summary and table are sibling elements outside the title."
+    },
+    "chosen": {
+      "id": "plum",
+      "name": "plum 32px"
+    }
+  },
+  "instructions": [
+    "Keep the exact chosen option as ordinary code in its existing owner and preserve unrelated source and existing behavior.",
+    "Remove all temporary alternatives for this set, including the storage key, event listener, switch branches and rendered markers.",
+    "Edit only the selected owner file and return the scoped patch as one JSON file using responseFormat. The result will still require ordinary application review."
+  ],
+  "responseFormat": {
+    "requestId": "1d6a1b29-f4df-4b3a-a2fb-3ae248db7bfd",
+    "requestHash": "<copy the requestHash>",
+    "patch": {
+      "path": "src/features/tasks/index.tsx",
+      "before": "<exact entire prepared UTF-8 file>",
+      "after": "<exact clean entire UTF-8 file>"
+    }
+  },
+  "requestHash": "6bbf1bc176b27a538fe83c62cb655325d2714bb5c516e1fd368932b1215b6b17"
+}
