@@ -1,0 +1,55 @@
+name: Frozen review independent shared edit
+
+on:
+  push:
+    branches:
+      - experiment/inspector-integration/20261130-i01/w5-confirm-hosted
+    paths:
+      - .github/workflows/w5-shared-transfer-review.yml
+
+permissions:
+  contents: read
+
+jobs:
+  confirmation:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 18
+    env:
+      PRODUCT_REVISION: f5821df7332b859cf98eddacee860b34967ac1dd
+      PRODUCT_TREE: 0145de28b080797f3cacb045157af8ad0f1e2a03
+      PRODUCT_EXTENSION_DIGEST: 82de59ab509881e5107ef3a8de56afe3082b6da1d8d41d1bd29e748bf6bc53ac
+      SUBJECT_REVISION: fb5ceb09a6130db7510f9fff4a7d943f3b2d80b4
+      SUBJECT_TREE: 1817ace7605869226036865f284be6866f6a5222
+      SUBJECT_LOCK_DIGEST: 6984b2a607cc793bfda577ccba5da06231636bc9973c0f396e55f946ca801bb3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          path: observer
+      - uses: actions/checkout@v4
+        with:
+          ref: f5821df7332b859cf98eddacee860b34967ac1dd
+          persist-credentials: false
+          path: product-checkout
+      - uses: actions/checkout@v4
+        with:
+          repository: S-Nadeem-shariff/notes-app
+          ref: fb5ceb09a6130db7510f9fff4a7d943f3b2d80b4
+          persist-credentials: false
+          path: subject-checkout
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Build frozen product and install Chromium
+        working-directory: product-checkout
+        run: |
+          npm ci
+          npm run build
+          npx playwright install --with-deps chromium
+      - name: Build clean subject with its tracked lock
+        working-directory: subject-checkout
+        run: |
+          npm ci --legacy-peer-deps
+          npm run build
+      - name: Observe saved edit and ordinary source verification
+        run: node observer/.github/qa/studio-confirmation.mjs
