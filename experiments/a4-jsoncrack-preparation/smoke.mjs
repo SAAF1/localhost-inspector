@@ -75,7 +75,7 @@ async function editor(page) {
   const iframe = page.frameLocator("iframe").first();
   const node = graph(iframe, library);
   await node.getByText("Apple", { exact: false }).first().waitFor({ timeout: 25000 });
-  await iframe.getByText("fruits:", { exact: true }).waitFor({ timeout: 10000 });
+  await iframe.getByTestId("dropzone:Panel-tree:content").getByText("fruits:", { exact: true }).waitFor({ timeout: 10000 });
   const desktopControl = page.getByTitle("Switch to Desktop 1280 × 900 viewport", { exact: true });
   if (await desktopControl.isEnabled()) await desktopControl.click();
   const desktop = await metric(node);
@@ -96,10 +96,10 @@ async function editor(page) {
   const before = await metric(node);
   assert.deepEqual(before.viewport, { width: 768, height, dpr: 1, visualScale: 1 });
   assert.equal(before.css.background, "rgb(20, 20, 20)");
-  await node.click({ position: { x: 30, y: 30 } });
-  const theme = page.getByLabel("Canvas theme", { exact: true });
-  await theme.selectOption("light");
-  const selected = await theme.inputValue();
+  await iframe.getByRole("button", { name: library, exact: true }).click({ position: { x: 30, y: 30 } });
+  const theme = page.getByTitle("Canvas theme", { exact: true });
+  await theme.selectOption({ label: "Light" });
+  const selected = JSON.parse(await theme.inputValue()).value;
   assert.equal(selected, "light");
   await page.locator("header").getByText("Save", { exact: true }).filter({ visible: true }).click();
   await page.getByRole("status").filter({ hasText: /^Saved revision 1$/ }).waitFor();
