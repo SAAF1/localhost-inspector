@@ -1,0 +1,449 @@
+[
+  {
+    "at": "2026-11-30T17:14:04.938Z",
+    "step": "verified public basis",
+    "candidate": "f5821df7332b859cf98eddacee860b34967ac1dd",
+    "tree": "0145de28b080797f3cacb045157af8ad0f1e2a03",
+    "extensionBuild": "82de59ab509881e5107ef3a8de56afe3082b6da1d8d41d1bd29e748bf6bc53ac",
+    "productLockfile": "d43acbe638a9749ea8a069d782345d7370fb4cded19b0faae1e6e8bcf941a868",
+    "subject": "0d963ec24f550eb86d0947f8d4a6f1443267b057",
+    "subjectTree": "9ad3c5781a388d87b9fa1f89de10720ec775753b",
+    "node": "v24.22.3",
+    "browser": "matching Playwright Chromium",
+    "app": "/home/runner/work/_temp/inspector-public-maintenance.0fwjrO/primary",
+    "trial": "primary",
+    "initialSource": "2978fd1b61b6d346ee30ffeb97fca6540aadeba2ac256c4e5d31cd30ebc37f70",
+    "lockfile": "c793e2893337dfb24f5534d8a8cf86ef5c5abf375c2b7bb688e56fa66600b4c1",
+    "root": "/tmp/inspector-i01-w6-public-RU3u0B",
+    "studio": "http://127.0.0.1:5267/__inspector-flow/?page=%2Ftemplates",
+    "topology": "helper-backed embedded durable canvas"
+  },
+  {
+    "at": "2026-11-30T17:14:23.494Z",
+    "step": "native protected record and shared selection",
+    "selection": {
+      "child": "AppearanceCorner radiusSelect Parent to reach the element that owns the shared corners.",
+      "scope": "AppearanceCorner radiusShared corners \u00b7 div in Templates.jsx \u00b7 6 uses",
+      "parents": 3,
+      "selected": {
+        "x": 328,
+        "y": 306,
+        "width": 412,
+        "height": 318
+      }
+    },
+    "native": {
+      "opened": "/editor/templates/080d20c8-32d3-4639-b1f1-a09469293ad9",
+      "final": "/editor/diagrams/c18f6663-cf37-46d3-8a46-cf98dbf20a47",
+      "savedAsTemplate": true
+    },
+    "recordId": {
+      "id": 7,
+      "templateId": "16dc9d30-4f9f-4cb1-9524-65d8d2515114",
+      "custom": 1,
+      "title": "Blog database schema"
+    },
+    "protectedCard": {
+      "title": "Blog database schema",
+      "radius": "6px",
+      "thumbnail": "6px",
+      "owner": "56332efddb9ff7dcaca7"
+    },
+    "original": [
+      {
+        "title": "Blog database schema",
+        "radius": "6px",
+        "thumbnail": "6px",
+        "owner": "92fe826cc483d74fc302"
+      },
+      {
+        "title": "Human resources schema",
+        "radius": "6px",
+        "thumbnail": "6px",
+        "owner": "92fe826cc483d74fc302"
+      },
+      {
+        "title": "E-commerce schema",
+        "radius": "6px",
+        "thumbnail": "6px",
+        "owner": "92fe826cc483d74fc302"
+      },
+      {
+        "title": "Library schema",
+        "radius": "6px",
+        "thumbnail": "6px",
+        "owner": "92fe826cc483d74fc302"
+      },
+      {
+        "title": "Bank schema",
+        "radius": "6px",
+        "thumbnail": "6px",
+        "owner": "92fe826cc483d74fc302"
+      },
+      {
+        "title": "University schema",
+        "radius": "6px",
+        "thumbnail": "6px",
+        "owner": "92fe826cc483d74fc302"
+      }
+    ],
+    "generation": {
+      "route": "/templates",
+      "generation": 1796058847759.1,
+      "viewport": [
+        960,
+        958
+      ],
+      "outer": [
+        1480,
+        1024
+      ],
+      "theme": "light"
+    }
+  },
+  {
+    "at": "2026-11-30T17:14:24.286Z",
+    "step": "shared edit saved",
+    "px": 10,
+    "operation": {
+      "id": "05a2608f-a141-4392-bae9-325f44a89d9d",
+      "status": "pending",
+      "scope": "feature-template",
+      "sourceOwner": {
+        "site": "onlook-92fe826cc483d74fc302",
+        "revision": "3c9cfa73ad338abb3c85c005a5c4be9b946f964230d86b0c740a7dc2c8f3c24d",
+        "file": "src/pages/Templates.jsx",
+        "tag": "div",
+        "className": "bg-gray-100 hover:translate-y-[-6px] transition-all duration-300 border rounded-md",
+        "utility": "rounded-md",
+        "sourceRoot": "60fd9e32eb1a2cee6660e1a8649e668149f24656a7d3859331c80642176c5b2c"
+      },
+      "changes": [
+        {
+          "id": "05a2608f-a141-4392-bae9-325f44a89d9d",
+          "route": "/templates",
+          "viewport": {
+            "width": 960,
+            "height": 958
+          },
+          "target": {
+            "tag": "div",
+            "id": null,
+            "slot": null,
+            "key": null
+          },
+          "sourceContext": {
+            "ancestors": [
+              {
+                "tag": "div"
+              },
+              {
+                "tag": "div"
+              },
+              {
+                "tag": "div",
+                "role": "tabpanel"
+              },
+              {
+                "tag": "div"
+              },
+              {
+                "tag": "div"
+              },
+              {
+                "tag": "div"
+              }
+            ],
+            "childTags": [
+              "div",
+              "div"
+            ],
+            "bounds": [
+              48,
+              240,
+              412,
+              318
+            ]
+          },
+          "previewRestore": "unique",
+          "property": "border-radius",
+          "affectedProperties": [
+            "border-radius"
+          ],
+          "requested": "10px",
+          "before": "6px",
+          "observed": "10px",
+          "authoredOwner": {
+            "site": "onlook-92fe826cc483d74fc302",
+            "revision": "3c9cfa73ad338abb3c85c005a5c4be9b946f964230d86b0c740a7dc2c8f3c24d",
+            "file": "src/pages/Templates.jsx",
+            "tag": "div",
+            "className": "bg-gray-100 hover:translate-y-[-6px] transition-all duration-300 border rounded-md",
+            "utility": "rounded-md",
+            "sourceRoot": "60fd9e32eb1a2cee6660e1a8649e668149f24656a7d3859331c80642176c5b2c"
+          }
+        }
+      ]
+    },
+    "observed": [
+      {
+        "title": "Blog database schema",
+        "radius": "10px",
+        "thumbnail": "6px",
+        "owner": "92fe826cc483d74fc302"
+      },
+      {
+        "title": "Human resources schema",
+        "radius": "10px",
+        "thumbnail": "6px",
+        "owner": "92fe826cc483d74fc302"
+      },
+      {
+        "title": "E-commerce schema",
+        "radius": "10px",
+        "thumbnail": "6px",
+        "owner": "92fe826cc483d74fc302"
+      },
+      {
+        "title": "Library schema",
+        "radius": "10px",
+        "thumbnail": "6px",
+        "owner": "92fe826cc483d74fc302"
+      },
+      {
+        "title": "Bank schema",
+        "radius": "10px",
+        "thumbnail": "6px",
+        "owner": "92fe826cc483d74fc302"
+      },
+      {
+        "title": "University schema",
+        "radius": "10px",
+        "thumbnail": "6px",
+        "owner": "92fe826cc483d74fc302"
+      }
+    ]
+  },
+  {
+    "at": "2026-11-30T17:14:24.973Z",
+    "step": "shared edit saved",
+    "px": 14,
+    "operation": {
+      "id": "e0363e3d-6358-4913-a09c-51d84f122d3b",
+      "status": "pending",
+      "scope": "feature-template",
+      "sourceOwner": {
+        "site": "onlook-92fe826cc483d74fc302",
+        "revision": "3c9cfa73ad338abb3c85c005a5c4be9b946f964230d86b0c740a7dc2c8f3c24d",
+        "file": "src/pages/Templates.jsx",
+        "tag": "div",
+        "className": "bg-gray-100 hover:translate-y-[-6px] transition-all duration-300 border rounded-md",
+        "utility": "rounded-md",
+        "sourceRoot": "60fd9e32eb1a2cee6660e1a8649e668149f24656a7d3859331c80642176c5b2c"
+      },
+      "changes": [
+        {
+          "id": "e0363e3d-6358-4913-a09c-51d84f122d3b",
+          "route": "/templates",
+          "viewport": {
+            "width": 960,
+            "height": 958
+          },
+          "target": {
+            "tag": "div",
+            "id": null,
+            "slot": null,
+            "key": null
+          },
+          "sourceContext": {
+            "ancestors": [
+              {
+                "tag": "div"
+              },
+              {
+                "tag": "div"
+              },
+              {
+                "tag": "div",
+                "role": "tabpanel"
+              },
+              {
+                "tag": "div"
+              },
+              {
+                "tag": "div"
+              },
+              {
+                "tag": "div"
+              }
+            ],
+            "childTags": [
+              "div",
+              "div"
+            ],
+            "bounds": [
+              48,
+              240,
+              412,
+              318
+            ]
+          },
+          "previewRestore": "unique",
+          "property": "border-radius",
+          "affectedProperties": [
+            "border-radius"
+          ],
+          "requested": "14px",
+          "before": "10px",
+          "observed": "14px",
+          "authoredOwner": {
+            "site": "onlook-92fe826cc483d74fc302",
+            "revision": "3c9cfa73ad338abb3c85c005a5c4be9b946f964230d86b0c740a7dc2c8f3c24d",
+            "file": "src/pages/Templates.jsx",
+            "tag": "div",
+            "className": "bg-gray-100 hover:translate-y-[-6px] transition-all duration-300 border rounded-md",
+            "utility": "rounded-md",
+            "sourceRoot": "60fd9e32eb1a2cee6660e1a8649e668149f24656a7d3859331c80642176c5b2c"
+          }
+        }
+      ]
+    },
+    "observed": [
+      {
+        "title": "Blog database schema",
+        "radius": "14px",
+        "thumbnail": "6px",
+        "owner": "92fe826cc483d74fc302"
+      },
+      {
+        "title": "Human resources schema",
+        "radius": "14px",
+        "thumbnail": "6px",
+        "owner": "92fe826cc483d74fc302"
+      },
+      {
+        "title": "E-commerce schema",
+        "radius": "14px",
+        "thumbnail": "6px",
+        "owner": "92fe826cc483d74fc302"
+      },
+      {
+        "title": "Library schema",
+        "radius": "14px",
+        "thumbnail": "6px",
+        "owner": "92fe826cc483d74fc302"
+      },
+      {
+        "title": "Bank schema",
+        "radius": "14px",
+        "thumbnail": "6px",
+        "owner": "92fe826cc483d74fc302"
+      },
+      {
+        "title": "University schema",
+        "radius": "14px",
+        "thumbnail": "6px",
+        "owner": "92fe826cc483d74fc302"
+      }
+    ]
+  },
+  {
+    "at": "2026-11-30T17:15:01.168Z",
+    "step": "disjoint incoming Git update kept original IDs and the rendered V2",
+    "commit": "6cb98389400f729ad19583264189ec87602a5af1",
+    "ids": [
+      "05a2608f-a141-4392-bae9-325f44a89d9d",
+      "e0363e3d-6358-4913-a09c-51d84f122d3b",
+      "0a3f31e1-ea98-4235-bd87-381ba3fd3814"
+    ]
+  },
+  {
+    "at": "2026-11-30T17:15:08.853Z",
+    "step": "same original operation IDs revalidated through ordinary Studio UI",
+    "commit": "24ccda8f7acb79254146f616b2d1a3c5f480daa0",
+    "ids": [
+      "05a2608f-a141-4392-bae9-325f44a89d9d",
+      "e0363e3d-6358-4913-a09c-51d84f122d3b",
+      "0a3f31e1-ea98-4235-bd87-381ba3fd3814"
+    ]
+  },
+  {
+    "at": "2026-11-30T17:15:21.738Z",
+    "step": "ordinary app and source diff verified",
+    "url": "http://127.0.0.1:46845/templates",
+    "realCards": [
+      {
+        "title": "Blog database schema",
+        "radius": "14px",
+        "thumbnail": "6px",
+        "owner": null
+      },
+      {
+        "title": "Human resources schema",
+        "radius": "14px",
+        "thumbnail": "6px",
+        "owner": null
+      },
+      {
+        "title": "E-commerce schema",
+        "radius": "14px",
+        "thumbnail": "6px",
+        "owner": null
+      },
+      {
+        "title": "Library schema",
+        "radius": "14px",
+        "thumbnail": "6px",
+        "owner": null
+      },
+      {
+        "title": "Bank schema",
+        "radius": "14px",
+        "thumbnail": "6px",
+        "owner": null
+      },
+      {
+        "title": "University schema",
+        "radius": "14px",
+        "thumbnail": "6px",
+        "owner": null
+      }
+    ],
+    "realProtected": {
+      "title": "Blog database schema",
+      "radius": "6px",
+      "thumbnail": "6px",
+      "owner": null
+    },
+    "realFork": {
+      "opened": "/editor/templates/2607fafb-3c37-432b-9595-b5c37f1c3f80",
+      "final": "/editor/diagrams/82b336b4-cfc0-48d7-b928-80082a3505b6",
+      "savedAsTemplate": true
+    },
+    "sha": "49d08d71a956d22f4398609419505dd6901ec616201934a853d71bae2062cc07"
+  },
+  {
+    "at": "2026-11-30T17:15:23.987Z",
+    "step": "ordinary source confirmation retired V1 and V2, preserving Q",
+    "v1": "05a2608f-a141-4392-bae9-325f44a89d9d",
+    "v2": "e0363e3d-6358-4913-a09c-51d84f122d3b",
+    "independent": "0a3f31e1-ea98-4235-bd87-381ba3fd3814",
+    "revision": 7
+  },
+  {
+    "at": "2026-11-30T17:15:28.874Z",
+    "step": "cleanup",
+    "cleanup": [
+      {
+        "status": "fulfilled"
+      },
+      {
+        "status": "fulfilled"
+      }
+    ],
+    "remainingBrowser": [],
+    "previewPorts": [
+      46845
+    ]
+  }
+]

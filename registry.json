@@ -11,13 +11,13 @@
   "deadline": "2026-12-01T03:43:00Z",
   "feature_cutoff": "2026-12-01T01:43:00Z",
   "status": "running",
-  "latest_checkpoint": "2026-11-30T17:08:51.596390+00:00",
+  "latest_checkpoint": "2026-11-30T17:18:08.489948+00:00",
   "caps_minutes": {
     "aggregate": 1440,
     "elapsed": 720,
     "qa": 360
   },
-  "charged_estimate_minutes": 477,
+  "charged_estimate_minutes": 510,
   "reservations": {
     "W0": 0,
     "W1": 40,
@@ -29,58 +29,52 @@
     "flex": 30
   },
   "active_jobs": [
-    "W5 original T1/T2",
-    "W5 independent secondary genuine alternatives",
-    "W2 exact occurrence/scope message + negative fallback",
-    "W4 native saved view return",
-    "master ordinary-base verification and final assembly"
+    "W5 finish first independent original shared-source ordinary proof, private reviewer receipt",
+    "W5 untouched secondary genuine Gui subject and workers",
+    "master final evidence review and closure"
   ],
   "record": "runs/20261130-i01/run.json",
   "ci": [
     {
-      "run": 46468189643,
-      "stage": "rc10 all required",
-      "result": "81/81 node,206/206 Chromium, lint/module/build all passed"
+      "run": 46470670987,
+      "stage": "final RC11 required checks",
+      "result": "82/82 node,208/208 browser,build pass"
     },
     {
-      "run": 46466921907,
-      "stage": "four public T1 histories",
+      "run": 46470803024,
+      "stage": "final public installed T1",
       "status": "success"
     },
     {
       "run": 46466871422,
-      "stage": "confirmed public T2 physical refresh + final usable Q",
+      "stage": "public physical refresh+Keep and active Q",
       "status": "success"
     },
     {
-      "run": 46468416290,
-      "stage": "second independent fresh original source",
-      "status": "observed normal source accepted; saved occurrence unavailable"
+      "run": 46468727024,
+      "stage": "normal recovery + fault companion",
+      "status": "success"
     },
     {
-      "run": 46468727024,
-      "stage": "normal postapply Recover",
-      "status": "success in both GUI companions"
+      "run": 46471554927,
+      "stage": "second independent source-alternatives opportunity",
+      "status": "pending observation"
     }
   ],
   "control": "df05c9d1334c742110bfb90794e38dcaf1369a0b",
-  "candidate": "cb7fcccbadd4708b052b52c9a73d7d5467f44c58",
-  "candidate_tree": "99a78a378bf3ecaca22858c2f775348f5d1cb048",
+  "candidate": "f5821df7332b859cf98eddacee860b34967ac1dd",
+  "candidate_tree": "0145de28b080797f3cacb045157af8ad0f1e2a03",
   "candidate_ref": "experiment/inspector-integration/20261130-i01/review",
   "browser_lease": "W5 local; project-only hosted runner per public trial",
-  "next_gate": "Both public primaries verified; finish grading independent alternatives and original ordinary locally built app before releasing decision.",
-  "pending_integrations": [
-    "W6 deployment base loopback actual production review",
-    "W2 distinguish shared cohort and ambiguous individual occurrence",
-    "W4 explicit return to trusted bound proposal view if needed"
-  ],
+  "next_gate": "Public and independent Gui reached final ordinary acceptance; finish remaining independent proof and final accountability. No open product patch currently planned.",
+  "pending_integrations": [],
   "report": "runs/20261130-i01/review.md",
   "second_qa_commitment": {
     "time": "2026-11-30T16:30:57.798696Z",
     "sha256": "2f201c1582b3550d0296135f82757091ea75dfd702c6621ea8fdc34b0de66823"
   },
-  "upper_bound_charged_minutes": 602,
-  "extension_directory_digest": "0d6ef76c45903e951d2653ef1df880d38728c76b5d2f6cccdd3244c88dbd8f24",
+  "upper_bound_charged_minutes": 672,
+  "extension_directory_digest": "82de59ab509881e5107ef3a8de56afe3082b6da1d8d41d1bd29e748bf6bc53ac",
   "digest_method": "SHA-256 of compact JSON of sorted [relative path, file SHA-256] pairs, 59 files",
   "closed_jobs": [
     "W0/W6 public T1",
