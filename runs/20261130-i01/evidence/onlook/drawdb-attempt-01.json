@@ -1,0 +1,416 @@
+{
+  "rootCommit": "0d963ec24f550eb86d0947f8d4a6f1443267b057",
+  "sourceVersion": "2978fd1b61b6d346ee30ffeb97fca6540aadeba2ac256c4e5d31cd30ebc37f70",
+  "origin": "http://127.0.0.1:5533",
+  "inspections": [
+    {
+      "step": "app server",
+      "detail": {
+        "pid": 94,
+        "origin": "http://127.0.0.1:5533",
+        "stop": "kill -TERM 94"
+      }
+    },
+    {
+      "step": "browser error",
+      "detail": "Network Error"
+    },
+    {
+      "step": "homepage wrong-child guard",
+      "detail": {
+        "child": {
+          "trusted": true,
+          "tag": "div",
+          "className": null,
+          "marker": false,
+          "result": {
+            "status": "unsupported",
+            "reason": "Select Parent to reach the element that owns the shared corners."
+          }
+        },
+        "explicitParent": {
+          "status": "supported",
+          "owner": {
+            "site": "onlook-dc69afdbf7d856555528",
+            "revision": "8ed2c01860f941ed12e9915f0022f70daa462926aadc7ed1af01f7834a1e66f7",
+            "file": "src/pages/LandingPage.jsx",
+            "tag": "div",
+            "className": "flex rounded-xl hover:bg-zinc-100 border border-zinc-100 shadow-xs hover:-translate-y-2 transition-all duration-300",
+            "utility": "rounded-xl",
+            "sourceRoot": "290728bb8f279a08c656d7644064869360f037776dc1b4b3456d7277c1b27645"
+          },
+          "mounted": 12
+        },
+        "recordedMutations": 0,
+        "sheet": 0
+      }
+    },
+    {
+      "step": "six ordinary default cards",
+      "detail": [
+        {
+          "title": "users",
+          "radius": "6px",
+          "thumbnail": null,
+          "site": "72451ef25702e7040966"
+        },
+        {
+          "title": "employees",
+          "radius": "6px",
+          "thumbnail": null,
+          "site": "72451ef25702e7040966"
+        },
+        {
+          "title": "products",
+          "radius": "6px",
+          "thumbnail": null,
+          "site": "72451ef25702e7040966"
+        },
+        {
+          "title": "books",
+          "radius": "6px",
+          "thumbnail": null,
+          "site": "72451ef25702e7040966"
+        },
+        {
+          "title": "accounts",
+          "radius": "6px",
+          "thumbnail": null,
+          "site": "72451ef25702e7040966"
+        },
+        {
+          "title": "students",
+          "radius": "6px",
+          "thumbnail": null,
+          "site": "72451ef25702e7040966"
+        }
+      ]
+    },
+    {
+      "step": "native fork and Save as template",
+      "detail": {
+        "forkRoute": "/editor/diagrams/3fae0c4e-abab-4be8-801f-6b263f6c3386",
+        "toast": "Template saved!"
+      }
+    },
+    {
+      "step": "stylesheet preview 10px",
+      "detail": {
+        "projected": [
+          {
+            "status": "supported",
+            "label": "div in Templates.jsx",
+            "mounted": 6
+          }
+        ],
+        "initial": [
+          {
+            "title": "users",
+            "radius": "6px",
+            "thumbnail": null,
+            "site": "72451ef25702e7040966"
+          },
+          {
+            "title": "employees",
+            "radius": "6px",
+            "thumbnail": null,
+            "site": "72451ef25702e7040966"
+          },
+          {
+            "title": "products",
+            "radius": "6px",
+            "thumbnail": null,
+            "site": "72451ef25702e7040966"
+          },
+          {
+            "title": "books",
+            "radius": "6px",
+            "thumbnail": null,
+            "site": "72451ef25702e7040966"
+          },
+          {
+            "title": "accounts",
+            "radius": "6px",
+            "thumbnail": null,
+            "site": "72451ef25702e7040966"
+          },
+          {
+            "title": "students",
+            "radius": "6px",
+            "thumbnail": null,
+            "site": "72451ef25702e7040966"
+          }
+        ],
+        "settled": [
+          {
+            "title": "users",
+            "radius": "10px",
+            "thumbnail": null,
+            "site": "72451ef25702e7040966"
+          },
+          {
+            "title": "employees",
+            "radius": "10px",
+            "thumbnail": null,
+            "site": "72451ef25702e7040966"
+          },
+          {
+            "title": "products",
+            "radius": "10px",
+            "thumbnail": null,
+            "site": "72451ef25702e7040966"
+          },
+          {
+            "title": "books",
+            "radius": "10px",
+            "thumbnail": null,
+            "site": "72451ef25702e7040966"
+          },
+          {
+            "title": "accounts",
+            "radius": "10px",
+            "thumbnail": null,
+            "site": "72451ef25702e7040966"
+          },
+          {
+            "title": "students",
+            "radius": "10px",
+            "thumbnail": null,
+            "site": "72451ef25702e7040966"
+          }
+        ],
+        "sourceUnchanged": true
+      }
+    },
+    {
+      "step": "stylesheet preview 14px",
+      "detail": {
+        "projected": [
+          {
+            "status": "supported",
+            "label": "div in Templates.jsx",
+            "mounted": 6
+          },
+          {
+            "status": "supported",
+            "label": "div in Templates.jsx",
+            "mounted": 6
+          }
+        ],
+        "initial": [
+          {
+            "title": "users",
+            "radius": "10px",
+            "thumbnail": null,
+            "site": "72451ef25702e7040966"
+          },
+          {
+            "title": "employees",
+            "radius": "10px",
+            "thumbnail": null,
+            "site": "72451ef25702e7040966"
+          },
+          {
+            "title": "products",
+            "radius": "10px",
+            "thumbnail": null,
+            "site": "72451ef25702e7040966"
+          },
+          {
+            "title": "books",
+            "radius": "10px",
+            "thumbnail": null,
+            "site": "72451ef25702e7040966"
+          },
+          {
+            "title": "accounts",
+            "radius": "10px",
+            "thumbnail": null,
+            "site": "72451ef25702e7040966"
+          },
+          {
+            "title": "students",
+            "radius": "10px",
+            "thumbnail": null,
+            "site": "72451ef25702e7040966"
+          }
+        ],
+        "settled": [
+          {
+            "title": "users",
+            "radius": "14px",
+            "thumbnail": null,
+            "site": "72451ef25702e7040966"
+          },
+          {
+            "title": "employees",
+            "radius": "14px",
+            "thumbnail": null,
+            "site": "72451ef25702e7040966"
+          },
+          {
+            "title": "products",
+            "radius": "14px",
+            "thumbnail": null,
+            "site": "72451ef25702e7040966"
+          },
+          {
+            "title": "books",
+            "radius": "14px",
+            "thumbnail": null,
+            "site": "72451ef25702e7040966"
+          },
+          {
+            "title": "accounts",
+            "radius": "14px",
+            "thumbnail": null,
+            "site": "72451ef25702e7040966"
+          },
+          {
+            "title": "students",
+            "radius": "14px",
+            "thumbnail": null,
+            "site": "72451ef25702e7040966"
+          }
+        ],
+        "sourceUnchanged": true
+      }
+    },
+    {
+      "step": "protected custom card",
+      "detail": [
+        {
+          "title": "users",
+          "radius": "6px",
+          "thumbnail": null,
+          "site": "aeb8db274b613b63010f"
+        }
+      ]
+    },
+    {
+      "step": "projection removal baseline",
+      "detail": [
+        {
+          "title": "users",
+          "radius": "6px",
+          "thumbnail": null,
+          "site": "72451ef25702e7040966"
+        },
+        {
+          "title": "employees",
+          "radius": "6px",
+          "thumbnail": null,
+          "site": "72451ef25702e7040966"
+        },
+        {
+          "title": "products",
+          "radius": "6px",
+          "thumbnail": null,
+          "site": "72451ef25702e7040966"
+        },
+        {
+          "title": "books",
+          "radius": "6px",
+          "thumbnail": null,
+          "site": "72451ef25702e7040966"
+        },
+        {
+          "title": "accounts",
+          "radius": "6px",
+          "thumbnail": null,
+          "site": "72451ef25702e7040966"
+        },
+        {
+          "title": "students",
+          "radius": "6px",
+          "thumbnail": null,
+          "site": "72451ef25702e7040966"
+        }
+      ]
+    },
+    {
+      "step": "first physical write failure",
+      "detail": {
+        "name": "Error",
+        "code": "EACCES",
+        "syscall": "open",
+        "attemptedInsideSourceDirectory": true,
+        "callCount": 1,
+        "bytes": "2978fd1b61b6d346ee30ffeb97fca6540aadeba2ac256c4e5d31cd30ebc37f70"
+      }
+    },
+    {
+      "step": "same request retry through current W1",
+      "detail": {
+        "path": "src/pages/Templates.jsx",
+        "beforeClass": "rounded-md",
+        "afterClass": "rounded-[14px]",
+        "beforeDigest": "2978fd1b61b6d346ee30ffeb97fca6540aadeba2ac256c4e5d31cd30ebc37f70",
+        "afterDigest": "49d08d71a956d22f4398609419505dd6901ec616201934a853d71bae2062cc07",
+        "diff": "diff --git a/src/pages/Templates.jsx b/src/pages/Templates.jsx\nindex b542a8e..725315d 100644\n--- a/src/pages/Templates.jsx\n+++ b/src/pages/Templates.jsx\n@@ -66,7 +66,7 @@ export default function Templates() {\n                 {defaultTemplates?.map((t, i) => (\n                   <div\n                     key={t.id}\n-                    className=\"bg-gray-100 hover:translate-y-[-6px] transition-all duration-300 border rounded-md\"\n+                    className=\"bg-gray-100 hover:translate-y-[-6px] transition-all duration-300 border rounded-[14px]\"\n                   >\n                     <div className=\"h-48\">\n                       <Thumbnail",
+        "callCount": 2
+      }
+    },
+    {
+      "step": "runtime basis reproof",
+      "detail": {
+        "site": "onlook-72451ef25702e7040966",
+        "before": "8875a40847c1e0eff32b3e9036d29a3c087715abe04a16b97c16a4a012b4a228",
+        "after": "9ade468ef596fdd523805914b73fe57e905d424ebe4f903db72e4a32f0b0c195"
+      }
+    },
+    {
+      "step": "fresh ordinary production result",
+      "detail": {
+        "ordinary": [
+          {
+            "title": "users",
+            "radius": "14px",
+            "thumbnail": null,
+            "site": null
+          },
+          {
+            "title": "employees",
+            "radius": "14px",
+            "thumbnail": null,
+            "site": null
+          },
+          {
+            "title": "products",
+            "radius": "14px",
+            "thumbnail": null,
+            "site": null
+          },
+          {
+            "title": "books",
+            "radius": "14px",
+            "thumbnail": null,
+            "site": null
+          },
+          {
+            "title": "accounts",
+            "radius": "14px",
+            "thumbnail": null,
+            "site": null
+          },
+          {
+            "title": "students",
+            "radius": "14px",
+            "thumbnail": null,
+            "site": null
+          }
+        ],
+        "ordinaryCustom": [
+          {
+            "title": "users",
+            "radius": "6px",
+            "thumbnail": null,
+            "site": null
+          }
+        ],
+        "extensionScriptLoaded": false
+      }
+    }
+  ],
+  "completed": true
+}
