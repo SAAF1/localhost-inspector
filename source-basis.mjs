@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync, statSync } from 'node:fs'
-import { isAbsolute, join, sep } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path'
 import { candidateFiles, directoryId, files, git, inside, validatePath } from './scripts/proposal-source.mjs'
 
 const checksum = bytes => createHash('sha256').update(bytes).digest('hex')
@@ -45,6 +45,43 @@ function fileStamp(file) {
   return [stat.dev, stat.ino, stat.mode, stat.size, stat.mtimeNs, stat.ctimeNs].join(':')
 }
 
+function requireDirectoryAliasCoverage(root, aliases, names, artifacts) {
+  if (!aliases.length) return
+  const sourceDirectories = new Set()
+  const physicalParents = new Map()
+  function physicalParent(path) {
+    const parent = dirname(path)
+    if (!physicalParents.has(parent)) physicalParents.set(parent, realpathSync(parent))
+    return physicalParents.get(parent)
+  }
+  const graph = aliases.map(alias => ({ ...alias, path: join(physicalParent(alias.path), basename(alias.path)) }))
+  for (const path of names) {
+    let directory = physicalParent(path)
+    while (inside(root, directory) && !sourceDirectories.has(directory)) {
+      sourceDirectories.add(directory)
+      if (directory === root) break
+      directory = dirname(directory)
+    }
+  }
+  const visiting = new Set()
+  const checked = new Set()
+  function visit(alias) {
+    if (visiting.has(alias)) throw Error('Cyclic project directory link: ' + alias.name)
+    if (checked.has(alias)) return
+    visiting.add(alias)
+    // Follow edges between known aliases, never filesystem directory links.
+    for (const next of graph) if (inside(alias.target, next.path)) visit(next)
+    visiting.delete(alias)
+    checked.add(alias)
+  }
+  for (const alias of graph) {
+    if (!sourceDirectories.has(alias.target) && !artifacts.some(path => inside(path, alias.target))) {
+      throw Error('Project directory link target is outside the verified source and artifacts: ' + alias.name)
+    }
+    visit(alias)
+  }
+}
+
 export function currentSourceBasis(root, { artifactPaths: requestedArtifacts = [], exclude, originalRoot } = {}) {
   root = realpathSync(root)
   const hasNestedState = exclude && exclude !== root && inside(root, exclude)
@@ -61,6 +98,8 @@ export function currentSourceBasis(root, { artifactPaths: requestedArtifacts = [
   const rootId = directoryId(root)
   const tree = createHash('sha256')
   const observed = new Map()
+  const scopedPaths = []
+  const directoryAliases = []
   tree.update(JSON.stringify([version, rootId, artifacts]))
   for (const name of [...new Set([...source, ...explicit])].sort()) {
     const path = join(root, name)
@@ -70,20 +109,35 @@ export function currentSourceBasis(root, { artifactPaths: requestedArtifacts = [
       continue // A tracked file can already be deleted in the verified working copy.
     }
     const stamp = fileStamp(path)
-    const target = stat.isSymbolicLink() ? realpathSync(path) : path
+    const link = stat.isSymbolicLink()
+    const target = link ? realpathSync(path) : path
+    if (link && !inside(root, target)) throw Error('External project link: ' + name)
     const targetStamp = target !== path ? fileStamp(target) : stamp
-    if (stat.isSymbolicLink() && !statSync(target).isFile()) throw Error('Expected a file link: ' + name)
-    tree.update(JSON.stringify([name, stat.mode & 0o111, stat.isSymbolicLink() ? readlinkSync(path) : '',
-      checksum(readFileSync(target))]))
+    const linkText = link ? readlinkSync(path) : ''
+    const targetInfo = link ? statSync(target) : stat
+    scopedPaths.push(path)
+    if (link && targetInfo.isDirectory()) {
+      const targetName = relative(root, target)
+      if (targetName.split(sep).includes('.git') || ignore(targetName)) throw Error('Unsafe project directory link: ' + name)
+      directoryAliases.push({ name, path, target })
+      // Existing source/artifact enumeration owns the target's bytes. Record
+      // each Git alias without walking the target a second time.
+      tree.update(JSON.stringify([name, stat.mode & 0o111, linkText, 'directory', targetName]))
+    } else {
+      if (link && !targetInfo.isFile()) throw Error('Expected a file link: ' + name)
+      tree.update(JSON.stringify([name, stat.mode & 0o111, linkText, checksum(readFileSync(target))]))
+    }
     observed.set(path, stamp)
     if (target !== path) observed.set(target, targetStamp)
   }
+  requireDirectoryAliasCoverage(root, directoryAliases, scopedPaths, artifacts.map(path => join(root, path)))
   const currentExplicit = new Set(explicitFiles())
   if (JSON.stringify(sourceInputs()) !== JSON.stringify(source) ||
       currentExplicit.size !== explicit.size || [...currentExplicit].some(name => !explicit.has(name)) ||
       directoryId(root) !== rootId) throw staleSource()
   // Catch replacements and writes that occurred while another input was read.
   for (const [path, stamp] of observed) if (fileStamp(path) !== stamp) throw staleSource()
+  for (const { path, target } of directoryAliases) if (realpathSync(path) !== target) throw staleSource()
   return { version, root, directoryId: rootId, digest: tree.digest('hex'), artifacts, exclude: hasNestedState ? exclude : null, originalRoot: originalRoot ?? null }
 }
 
@@ -94,7 +148,7 @@ export function requireSourceBasis(basis) {
   try {
     current = currentSourceBasis(basis.root, { artifactPaths: basis.artifacts, exclude: basis.exclude, originalRoot: basis.originalRoot })
   } catch (error) {
-    if (['ENOENT', 'ENOTDIR', 'EISDIR'].includes(error.code)) throw staleSource()
+    if (['ENOENT', 'ENOTDIR', 'EISDIR', 'ELOOP'].includes(error.code)) throw staleSource()
     throw error
   }
   if (current.digest !== basis.digest || current.directoryId !== basis.directoryId || current.root !== basis.root) throw staleSource()
