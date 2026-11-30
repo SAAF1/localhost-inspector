@@ -23,9 +23,9 @@ async function artifactIdentity(root) {
   return hash.digest('hex')
 }
 
-async function buildOrdinaryApp(root, outDir, cacheDir) {
+async function buildOrdinaryApp(root, outDir, cacheDir, signal) {
   const child = fork(new URL('./ordinary-review-build.mjs', import.meta.url), [outDir, cacheDir], {
-    cwd: root, stdio: ['ignore', 'inherit', 'inherit', 'ipc'], execArgv: [], timeout: 300_000,
+    cwd: root, stdio: ['ignore', 'inherit', 'inherit', 'ipc'], execArgv: [], timeout: 300_000, signal,
   })
   let base
   child.on('message', message => { base = message.base })
@@ -41,7 +41,7 @@ async function buildOrdinaryApp(root, outDir, cacheDir) {
 // transforms and pending projections. The human reviewer checks the design.
 export function ordinarySourceReview() {
   const sessions = new Map()
-  const building = new Set()
+  const building = new Map()
   let closed = false
 
   async function dispose(id) {
@@ -57,14 +57,15 @@ export function ordinarySourceReview() {
       if (closed) throw Error('The review server is closing.')
       const root = await realpath(stage === 'candidate' ? record.appRoot : record.sourceRoot)
       if (building.has(root)) throw Error('A review build is already starting for this source.')
-      building.add(root)
+      const controller = new AbortController()
+      building.set(root, controller)
       let directory, server
       try {
         const local = createRequire(join(root, 'package.json'))
         const { preview } = await import(pathToFileURL(local.resolve('vite')))
         directory = await mkdtemp(join(tmpdir(), 'inspector-ordinary-review-'))
         const outDir = join(directory, 'dist')
-        const base = await buildOrdinaryApp(root, outDir, join(directory, 'cache'))
+        const base = await buildOrdinaryApp(root, outDir, join(directory, 'cache'), controller.signal)
         const options = { configFile: false, root, base, build: { outDir } }
         const buildId = await artifactIdentity(outDir)
         server = await preview({ ...options, preview: { host: '127.0.0.1', port: 0, open: false, strictPort: true } })
@@ -106,6 +107,7 @@ export function ordinarySourceReview() {
     },
     async close() {
       closed = true
+      for (const controller of building.values()) controller.abort()
       await Promise.all([...sessions.keys()].map(dispose))
     },
   }

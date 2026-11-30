@@ -144,6 +144,7 @@ async function serve(request, response) {
   }
   const url = new URL(request.url, origin)
   const path = decodeURIComponent(url.pathname)
+  if (sourceTools.refresh && path === flowPath + 'proposal-refresh') return sourceTools.refresh(request, response)
   if (sourceTools.shared && path === flowPath + 'shared-source') return sourceTools.shared(request, response)
   if (sourceTools.gui && path === flowPath + 'gui-alternatives') return sourceTools.gui(request, response)
   if (editor && path === flowPath + 'workspace-inspector') return handleVariantInspector(request, response, new URL(origin), editor)
@@ -213,6 +214,7 @@ async function serve(request, response) {
           map.activityVersion = activityVersion(map.variants, map.activity)
         }
         if (sourceTools.shared) map.sharedSource = true
+        if (sourceTools.refresh) map.sourceRefresh = sourceTools.refreshContext()
         if (sourceTools.gui) map.sourceAlternatives = true
         if (editor) map.canvasId = createHash('sha256').update(mapRoot).digest('hex')
         map.origin = origin

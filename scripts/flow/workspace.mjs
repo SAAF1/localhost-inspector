@@ -40,12 +40,12 @@ function sourcePreview() {
   const doc = preview.contentDocument
   const frame = currentFrame()
   if (!frame || !doc || doc.URL === 'about:blank') return null
-  return { document: doc, route: routeOf(preview), frame: frame.id, generation: [documentVersions.get(doc), doc.defaultView.localhostInspectorGeneration?.()].join(':'),
+  return { document: doc, route: nativeRoute(doc.location), frame: frame.id, generation: [documentVersions.get(doc), doc.defaultView.localhostInspectorGeneration?.()].join(':'),
     selection: doc.defaultView.localhostInspectorSelection?.() }
 }
 if (data.sharedSource) {
   const { mountSharedSource } = await import('./shared-source-panel.mjs')
-  mountSharedSource(toolbar, () => routeOf(preview),
+  mountSharedSource(toolbar, () => preview.contentDocument && nativeRoute(preview.contentDocument.location),
     () => preview.contentWindow?.localhostInspectorSharedRevalidation?.(),
     revision => preview.contentWindow?.localhostInspectorRefresh?.(revision))
 }
@@ -1683,7 +1683,14 @@ openProposal.onclick = () => {
 toolbar.prepend(openProposal)
 if (data.sourceAlternatives) {
   const { mountGuiAlternatives } = await import('./gui-alternatives.mjs')
-  alternativesPanel = mountGuiAlternatives(toolbar, { getPreview: sourcePreview, originalUrl: comparison.otherOrigin })
+  alternativesPanel = mountGuiAlternatives(toolbar, { getPreview: sourcePreview, originalUrl: comparison.otherOrigin, initialChoice: data.sourceRefresh?.choice })
+  if (data.sourceRefresh) {
+    const { mountProposalRefresh } = await import('./proposal-refresh-panel.mjs')
+    mountProposalRefresh(toolbar, () => {
+      const context = comparisonContext()
+      return { frame: context.frame?.id, page: context.route, expanded, choice: alternativesPanel.preference() }
+    })
+  }
 }
 function centerLinkedPair(id) {
   const card = cards.get(id)

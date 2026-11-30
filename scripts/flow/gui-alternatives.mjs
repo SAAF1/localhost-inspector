@@ -18,7 +18,7 @@ const labels = {
   accepted: 'The chosen design was verified in the original application and accepted.',
 }
 
-export function mountGuiAlternatives(toolbar, { getPreview, endpoint = './gui-alternatives', originalUrl, onState, onVariation } = {}) {
+export function mountGuiAlternatives(toolbar, { getPreview, endpoint = './gui-alternatives', originalUrl, initialChoice, onState, onVariation } = {}) {
   const document = toolbar.ownerDocument
   const control = document.createElement('div')
   control.className = 'gui-alternatives'
@@ -103,7 +103,7 @@ export function mountGuiAlternatives(toolbar, { getPreview, endpoint = './gui-al
     runtime = value
     onVariation?.(value.ack && { setId: state.setId, ...value.ack })
     render()
-  })
+  }, initialChoice)
   function selection() {
     const { document, route, frame, generation, selection } = getPreview() ?? {}
     if (selection?.node?.ownerDocument !== document || !selection?.node?.isConnected) return null
@@ -287,6 +287,10 @@ export function mountGuiAlternatives(toolbar, { getPreview, endpoint = './gui-al
 
   void refresh()
   return {
+    preference() {
+      const ack = relay.check()
+      return ack && { setId: state.setId, choiceId: ack.choiceId }
+    },
     connect() { relay.connect(); render() },
     refresh,
   }

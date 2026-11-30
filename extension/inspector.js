@@ -286,17 +286,24 @@
       : 'Couldn’t reopen the original view. Your edit is still saved.', true)
   })
 
-  async function selectEditTarget(id, navigation) {
+  async function selectEditTarget(id, navigation, replay = false) {
     const path = currentRoute
     const version = activeRouteVersion
     const isCurrent = () => navigation === editNavigation && isCurrentRoute(path, version)
     const node = await recovery.locateSavedNode(id, isCurrent)
     if (!node?.isConnected || !isCurrent() || !node.getClientRects().length ||
         getComputedStyle(node).visibility !== 'visible') return false
+    const expectsPreview = !comparing && !pendingRows.find(edit => edit.id === id)?.previewHidden
+    // The target can mount during locateSavedNode. Recheck eligibility here,
+    // before confirming the row against the first render of that target.
+    if (replay && expectsPreview && !recovery.previewNode(id) && recovery.needsRestore) {
+      await restore(path, version, false, isCurrent)
+      if (!node.isConnected || !isCurrent()) return false
+    }
     node.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
     selection.select(node)
     status('')
-    if (!comparing && !pendingRows.find(edit => edit.id === id)?.previewHidden && !recovery.previewNode(id)) {
+    if (expectsPreview && !recovery.previewNode(id)) {
       const baseline = recovery.changedBaseline(id, node)
       status(baseline ? 'The app now uses ' + baseline.value + ' for ' + baseline.label + '. Your edit is still saved.' :
         'Found the element. The saved preview couldn’t be applied here.', true)
@@ -324,8 +331,8 @@
     renderActions()
     try {
       while (isCurrent()) {
-        if (!comparing && recovery.needsRestore) await restore(path, version, false, isCurrent)
-        if (await selectEditTarget(destination.id, navigation)) {
+        if (!busy && !comparing && recovery.needsRestore) await restore(path, version, false, isCurrent)
+        if (!busy && await selectEditTarget(destination.id, navigation, true)) {
           editsUI.markSelected(destination.id)
           return true
         }

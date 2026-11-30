@@ -5,6 +5,7 @@ import { canvasHelper, proposalCanvasHelper } from './canvas-helper.mjs'
 import { variantJournal, handleVariantInspector } from './variant-journal.mjs'
 import { projectUsesTailwind4 } from '../../integrations/onlook-v1/prepare.mjs'
 import { createGuiAlternativesHandler } from './gui-variation-source.mjs'
+import { createProposalRefreshHandler, proposalRefreshSession } from './proposal-refresh.mjs'
 import { ordinarySourceReview } from './ordinary-source-review.mjs'
 import { sharedSourceController } from './shared-source.mjs'
 
@@ -24,7 +25,9 @@ export async function studioSourceTools({ appRoot, mapRoot, comparison, origin, 
       if (!paired) throw Error('The candidate journal is connecting. Reopen the proposal when its preview is ready.')
       return paired.handle(message)
     } }
-    return { editor, gui: createGuiAlternativesHandler({ appRoot, origin, journal, ordinarySourceReview: review }), close: review.close }
+    return { editor, gui: createGuiAlternativesHandler({ appRoot, origin, journal, ordinarySourceReview: review }),
+      refresh: process.connected ? createProposalRefreshHandler(origin) : undefined,
+      refreshContext: () => proposalRefreshSession(proposalDir), close: review.close }
   }
   if (originalEditor && projectUsesTailwind4(appRoot)) {
     const controller = sharedSourceController(appRoot, originalEditor, review)

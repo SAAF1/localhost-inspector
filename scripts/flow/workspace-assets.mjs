@@ -20,7 +20,7 @@ const assets = new Map([
   ['linked-frame.mjs', ['linked-frame.mjs', 'text/javascript']],
   ...['variant-inspection.mjs', 'variant-layers.mjs', 'variant-layers.html', 'variant-panels.mjs', 'variant-editor-docks.mjs'].map(name =>
     [name, [name, name.endsWith('.html') ? 'text/html' : 'text/javascript']]),
-  ...['gui-alternatives.mjs', 'gui-variation-relay.mjs', 'gui-variation-protocol.mjs', 'shared-source-panel.mjs'].map(
+  ...['proposal-refresh-panel.mjs', 'gui-alternatives.mjs', 'gui-variation-relay.mjs', 'gui-variation-protocol.mjs', 'shared-source-panel.mjs'].map(
     name => [name, [name, 'text/javascript']]),
   ...['gui-alternatives.css', 'source-review.css'].map(name => [name, [name, 'text/css']]),
   ['workspace-editor.mjs', ['workspace-editor.mjs', 'text/javascript']],

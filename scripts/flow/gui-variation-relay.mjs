@@ -6,7 +6,7 @@ const samePreview = (a, b) => a?.document === b?.document && a?.generation === b
   a?.route === b?.route && a?.frame === b?.frame
 const stateIdentity = state => [state?.setId, state?.revision, state?.sourceDigest, state?.stale, state?.enabled].join('/')
 
-export function createGuiVariationRelay(getPreview, changed) {
+export function createGuiVariationRelay(getPreview, changed, initialChoice) {
   let context
   let state
   let ack
@@ -93,7 +93,8 @@ export function createGuiVariationRelay(getPreview, changed) {
       attributeFilter: [SET_ATTRIBUTE, CHOICE_ATTRIBUTE, 'class', 'style', 'hidden'] })
     try {
       const stored = storedVariation(document.defaultView, state.setId)
-      void activate(state.choices.some(choice => choice.id === stored) ? stored : ORIGINAL)
+      const desired = stored ?? (initialChoice?.setId === state.setId ? initialChoice.choiceId : ORIGINAL)
+      void activate(state.choices.some(choice => choice.id === desired) ? desired : ORIGINAL)
     } catch {
       note = 'The candidate app could not load the saved choice.'
       report()
