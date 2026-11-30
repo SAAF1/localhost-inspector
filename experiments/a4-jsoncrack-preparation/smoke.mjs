@@ -80,6 +80,7 @@ async function editor(page) {
   if (await desktopControl.isEnabled()) await desktopControl.click();
   const desktop = await metric(node);
   assert.deepEqual(desktop.viewport, { width, height, dpr: 1, visualScale: 1 });
+  assert.ok(Math.abs(desktop.frame.width - width) < 1, "Puck desktop display must remain at 100% zoom");
   await capture(page, "native-editor-1280.png");
   await page.getByTitle("Switch to Tablet 768 × 900 viewport", { exact: true }).click();
   await iframe.locator("body").evaluate(body => new Promise((done, fail) => {
@@ -95,8 +96,9 @@ async function editor(page) {
   }));
   const before = await metric(node);
   assert.deepEqual(before.viewport, { width: 768, height, dpr: 1, visualScale: 1 });
+  assert.ok(Math.abs(before.frame.width - 768) < 1, "Puck tablet display must remain at 100% zoom");
   assert.equal(before.css.background, "rgb(20, 20, 20)");
-  await iframe.getByRole("button", { name: library, exact: true }).click({ position: { x: 30, y: 30 } });
+  await iframe.locator('[data-puck-component="LibraryGraph-library-graph"]').click({ position: { x: 30, y: 30 } });
   const theme = page.getByTitle("Canvas theme", { exact: true });
   await theme.selectOption({ label: "Light" });
   const selected = JSON.parse(await theme.inputValue()).value;
@@ -135,7 +137,7 @@ async function render(page) {
 }
 
 try {
-  const profile = await context(stage === "editor" ? { width: 2000, height: 1120 } : { width, height });
+  const profile = await context(stage === "editor" ? { width: 2160, height: 1120 } : { width, height });
   const page = observe(await profile.newPage());
   const checks = { ordinary, editor, render };
   await checks[stage](page);
