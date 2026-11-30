@@ -1,0 +1,408 @@
+[
+  {
+    "attempt": "attempt-18uW6Z",
+    "devStarts": 3,
+    "devStopped": 3,
+    "portsChecked": 7,
+    "allClosed": true,
+    "checked": [
+      {
+        "port": 41361,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 45919,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 42151,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 33249,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 40113,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 36823,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 44393,
+        "state": "ECONNREFUSED"
+      }
+    ]
+  },
+  {
+    "attempt": "attempt-CTHjJn",
+    "devStarts": 16,
+    "devStopped": 16,
+    "portsChecked": 24,
+    "allClosed": true,
+    "checked": [
+      {
+        "port": 36405,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 36649,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 37397,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 43287,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 40587,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 36523,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 43697,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 41235,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 41903,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 40411,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 45951,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 42893,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 46131,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 42255,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 37853,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 36823,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 44485,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 33411,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 46817,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 41451,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 34473,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 41673,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 34213,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 45893,
+        "state": "ECONNREFUSED"
+      }
+    ]
+  },
+  {
+    "attempt": "attempt-CeaoVw",
+    "devStarts": 2,
+    "devStopped": 2,
+    "portsChecked": 3,
+    "allClosed": true,
+    "checked": [
+      {
+        "port": 44919,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 42927,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 36527,
+        "state": "ECONNREFUSED"
+      }
+    ]
+  },
+  {
+    "attempt": "attempt-GzG4mm",
+    "devStarts": 3,
+    "devStopped": 3,
+    "portsChecked": 2,
+    "allClosed": true,
+    "checked": [
+      {
+        "port": 41609,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 43425,
+        "state": "ECONNREFUSED"
+      }
+    ]
+  },
+  {
+    "attempt": "attempt-NNLKv9",
+    "devStarts": 2,
+    "devStopped": 2,
+    "portsChecked": 2,
+    "allClosed": true,
+    "checked": [
+      {
+        "port": 42837,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 38709,
+        "state": "ECONNREFUSED"
+      }
+    ]
+  },
+  {
+    "attempt": "attempt-WhXCiI",
+    "devStarts": 16,
+    "devStopped": 16,
+    "portsChecked": 19,
+    "allClosed": true,
+    "checked": [
+      {
+        "port": 36925,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 35591,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 40649,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 41863,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 35893,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 35587,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 46483,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 37043,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 37719,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 35767,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 33889,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 39847,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 44773,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 34867,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 39287,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 46811,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 45851,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 43077,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 35827,
+        "state": "ECONNREFUSED"
+      }
+    ]
+  },
+  {
+    "attempt": "attempt-chKs5Y",
+    "devStarts": 3,
+    "devStopped": 3,
+    "portsChecked": 6,
+    "allClosed": true,
+    "checked": [
+      {
+        "port": 35719,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 41569,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 46149,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 46397,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 38631,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 35491,
+        "state": "ECONNREFUSED"
+      }
+    ]
+  },
+  {
+    "attempt": "attempt-czHSpF",
+    "devStarts": 4,
+    "devStopped": 4,
+    "portsChecked": 6,
+    "allClosed": true,
+    "checked": [
+      {
+        "port": 36093,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 46101,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 39161,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 34495,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 33909,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 39409,
+        "state": "ECONNREFUSED"
+      }
+    ]
+  },
+  {
+    "attempt": "attempt-jj05TP",
+    "devStarts": 2,
+    "devStopped": 2,
+    "portsChecked": 5,
+    "allClosed": true,
+    "checked": [
+      {
+        "port": 44477,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 41431,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 33533,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 45857,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 39347,
+        "state": "ECONNREFUSED"
+      }
+    ]
+  },
+  {
+    "attempt": "attempt-y7X0Wz",
+    "devStarts": 3,
+    "devStopped": 3,
+    "portsChecked": 5,
+    "allClosed": true,
+    "checked": [
+      {
+        "port": 34173,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 44319,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 39897,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 41309,
+        "state": "ECONNREFUSED"
+      },
+      {
+        "port": 36999,
+        "state": "ECONNREFUSED"
+      }
+    ]
+  }
+]

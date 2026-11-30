@@ -1,0 +1,295 @@
+{
+  "metadata": {
+    "commit": "e1b5789c6d1cf194283563dddfe08e7c919f684e",
+    "tree": "2d0b68a0e17a9aa4efbeea25e33f3217cbc7e6a2",
+    "trackedStatusBefore": "",
+    "scope": "Deterministic HTTP companions, original journal is actual standalone SQLite. No browser, source worker or normal visual workflow claimed."
+  },
+  "trackedStatusAfter": "",
+  "result": {
+    "explicit-occurrence-context-rebind": {
+      "status": "pass",
+      "editId": "367e81de-211f-4e37-89ef-ce43f3dc3c02",
+      "independentId": "5f7d048c-1f42-45b8-a3ca-83e8da50f802",
+      "basis": {
+        "revision": 2,
+        "route": "/?~8c5853b394dc27731c075a0054801e4c6b180eb3a53afd19dd5af53c0e50346a",
+        "scopedPreviewTargets": true,
+        "landmarkPreviewTargets": true,
+        "sectionPreviewTargets": true,
+        "templatePreviews": true,
+        "templateSourcePreviews": true,
+        "templatePaddingPreviews": true,
+        "projectWideRevert": true,
+        "previewVisibility": true,
+        "rebindOccurrence": true,
+        "textStyleDefinitions": [],
+        "edits": [
+          {
+            "id": "367e81de-211f-4e37-89ef-ce43f3dc3c02",
+            "route": "/?~8c5853b394dc27731c075a0054801e4c6b180eb3a53afd19dd5af53c0e50346a",
+            "property": "padding-top",
+            "requested": "27px",
+            "observed": "27px",
+            "before": "0px",
+            "restore": "unique",
+            "target": {
+              "tag": "div",
+              "id": "stable-scroll-panel",
+              "slot": null,
+              "key": null,
+              "textFingerprint": "817317d41d05207a0d41aa9c6d67d12da33a37fe40f4ad37a71237ebd498d86f",
+              "regionFingerprint": "f9200c2d49ab751f6b6dfe954e58592fc1c427a70ea933ad0aff52189f3e1ef3",
+              "classFingerprint": "f3bf3fab40ff0681d00585b8747231b5b4f49f9cefb97051462233c5a306d1dc",
+              "contextFingerprint": "21185219d1ab9640dd17de6310a41ad7c09aa3445fc938971ffbac4bd826aa4e"
+            },
+            "frameState": "ac152fc32dbe926f212c9a7c6aad4f90d1e0109fdd4a8f01764c7a5cc7e9e20e",
+            "intent": "feature-template"
+          },
+          {
+            "id": "5f7d048c-1f42-45b8-a3ca-83e8da50f802",
+            "route": "/?~8c5853b394dc27731c075a0054801e4c6b180eb3a53afd19dd5af53c0e50346a",
+            "property": "padding-top",
+            "requested": "27px",
+            "observed": "27px",
+            "before": "0px",
+            "restore": "unique",
+            "target": {
+              "tag": "div",
+              "id": "another-scroll-panel",
+              "slot": null,
+              "key": null,
+              "textFingerprint": "817317d41d05207a0d41aa9c6d67d12da33a37fe40f4ad37a71237ebd498d86f",
+              "regionFingerprint": "f9200c2d49ab751f6b6dfe954e58592fc1c427a70ea933ad0aff52189f3e1ef3",
+              "classFingerprint": "f3bf3fab40ff0681d00585b8747231b5b4f49f9cefb97051462233c5a306d1dc",
+              "contextFingerprint": "21185219d1ab9640dd17de6310a41ad7c09aa3445fc938971ffbac4bd826aa4e"
+            },
+            "frameState": "ac152fc32dbe926f212c9a7c6aad4f90d1e0109fdd4a8f01764c7a5cc7e9e20e",
+            "intent": "feature-template"
+          }
+        ],
+        "pending": [
+          {
+            "id": "367e81de-211f-4e37-89ef-ce43f3dc3c02",
+            "route": "/?~8c5853b394dc27731c075a0054801e4c6b180eb3a53afd19dd5af53c0e50346a",
+            "frameState": "ac152fc32dbe926f212c9a7c6aad4f90d1e0109fdd4a8f01764c7a5cc7e9e20e",
+            "sessionOnly": false,
+            "target": {
+              "id": "stable-scroll-panel",
+              "tag": "div",
+              "slot": null
+            },
+            "property": "padding-top",
+            "before": "0px",
+            "requested": "27px"
+          },
+          {
+            "id": "5f7d048c-1f42-45b8-a3ca-83e8da50f802",
+            "route": "/?~8c5853b394dc27731c075a0054801e4c6b180eb3a53afd19dd5af53c0e50346a",
+            "frameState": "ac152fc32dbe926f212c9a7c6aad4f90d1e0109fdd4a8f01764c7a5cc7e9e20e",
+            "sessionOnly": false,
+            "target": {
+              "id": "another-scroll-panel",
+              "tag": "div",
+              "slot": null
+            },
+            "property": "padding-top",
+            "before": "0px",
+            "requested": "27px"
+          }
+        ]
+      },
+      "refusals": [
+        {
+          "status": 409,
+          "body": {
+            "ok": false,
+            "error": "Saved previews changed in another tab. Reload the page and try again.",
+            "code": "STALE_JOURNAL"
+          }
+        },
+        {
+          "status": 409,
+          "body": {
+            "ok": false,
+            "error": "The saved edit’s route, app state, property or baseline no longer matches this occurrence.",
+            "code": "WRITE_REJECTED"
+          }
+        },
+        {
+          "status": 409,
+          "body": {
+            "ok": false,
+            "error": "The saved edit’s route, app state, property or baseline no longer matches this occurrence.",
+            "code": "WRITE_REJECTED"
+          }
+        },
+        {
+          "status": 409,
+          "body": {
+            "ok": false,
+            "error": "Select the exact saved element. Only its surrounding layout may change.",
+            "code": "WRITE_REJECTED"
+          }
+        },
+        {
+          "status": 409,
+          "body": {
+            "ok": false,
+            "error": "Select the exact saved element. Only its surrounding layout may change.",
+            "code": "WRITE_REJECTED"
+          }
+        }
+      ],
+      "rebound": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "value": {
+            "revision": 3,
+            "pending": [
+              {
+                "id": "367e81de-211f-4e37-89ef-ce43f3dc3c02",
+                "route": "/?~8c5853b394dc27731c075a0054801e4c6b180eb3a53afd19dd5af53c0e50346a",
+                "frameState": "ac152fc32dbe926f212c9a7c6aad4f90d1e0109fdd4a8f01764c7a5cc7e9e20e",
+                "sessionOnly": false,
+                "target": {
+                  "id": "stable-scroll-panel",
+                  "tag": "div",
+                  "slot": null
+                },
+                "property": "padding-top",
+                "before": "0px",
+                "requested": "27px"
+              },
+              {
+                "id": "5f7d048c-1f42-45b8-a3ca-83e8da50f802",
+                "route": "/?~8c5853b394dc27731c075a0054801e4c6b180eb3a53afd19dd5af53c0e50346a",
+                "frameState": "ac152fc32dbe926f212c9a7c6aad4f90d1e0109fdd4a8f01764c7a5cc7e9e20e",
+                "sessionOnly": false,
+                "target": {
+                  "id": "another-scroll-panel",
+                  "tag": "div",
+                  "slot": null
+                },
+                "property": "padding-top",
+                "before": "0px",
+                "requested": "27px"
+              }
+            ]
+          }
+        }
+      },
+      "coldReadback": {
+        "revision": 3,
+        "route": "/?~8c5853b394dc27731c075a0054801e4c6b180eb3a53afd19dd5af53c0e50346a",
+        "scopedPreviewTargets": true,
+        "landmarkPreviewTargets": true,
+        "sectionPreviewTargets": true,
+        "templatePreviews": true,
+        "templateSourcePreviews": true,
+        "templatePaddingPreviews": true,
+        "projectWideRevert": true,
+        "previewVisibility": true,
+        "rebindOccurrence": true,
+        "textStyleDefinitions": [],
+        "edits": [
+          {
+            "id": "367e81de-211f-4e37-89ef-ce43f3dc3c02",
+            "route": "/?~8c5853b394dc27731c075a0054801e4c6b180eb3a53afd19dd5af53c0e50346a",
+            "property": "padding-top",
+            "requested": "27px",
+            "observed": "27px",
+            "before": "0px",
+            "restore": "unique",
+            "target": {
+              "tag": "div",
+              "id": "stable-scroll-panel",
+              "slot": null,
+              "key": null,
+              "textFingerprint": "817317d41d05207a0d41aa9c6d67d12da33a37fe40f4ad37a71237ebd498d86f",
+              "regionFingerprint": "f9200c2d49ab751f6b6dfe954e58592fc1c427a70ea933ad0aff52189f3e1ef3",
+              "classFingerprint": "f3bf3fab40ff0681d00585b8747231b5b4f49f9cefb97051462233c5a306d1dc",
+              "contextFingerprint": "2d4f05d7004c4d6618ca92b623dfa212d1bea4341002775998c79113e07e2b91"
+            },
+            "frameState": "ac152fc32dbe926f212c9a7c6aad4f90d1e0109fdd4a8f01764c7a5cc7e9e20e",
+            "intent": "feature-template"
+          },
+          {
+            "id": "5f7d048c-1f42-45b8-a3ca-83e8da50f802",
+            "route": "/?~8c5853b394dc27731c075a0054801e4c6b180eb3a53afd19dd5af53c0e50346a",
+            "property": "padding-top",
+            "requested": "27px",
+            "observed": "27px",
+            "before": "0px",
+            "restore": "unique",
+            "target": {
+              "tag": "div",
+              "id": "another-scroll-panel",
+              "slot": null,
+              "key": null,
+              "textFingerprint": "817317d41d05207a0d41aa9c6d67d12da33a37fe40f4ad37a71237ebd498d86f",
+              "regionFingerprint": "f9200c2d49ab751f6b6dfe954e58592fc1c427a70ea933ad0aff52189f3e1ef3",
+              "classFingerprint": "f3bf3fab40ff0681d00585b8747231b5b4f49f9cefb97051462233c5a306d1dc",
+              "contextFingerprint": "21185219d1ab9640dd17de6310a41ad7c09aa3445fc938971ffbac4bd826aa4e"
+            },
+            "frameState": "ac152fc32dbe926f212c9a7c6aad4f90d1e0109fdd4a8f01764c7a5cc7e9e20e",
+            "intent": "feature-template"
+          }
+        ],
+        "pending": [
+          {
+            "id": "367e81de-211f-4e37-89ef-ce43f3dc3c02",
+            "route": "/?~8c5853b394dc27731c075a0054801e4c6b180eb3a53afd19dd5af53c0e50346a",
+            "frameState": "ac152fc32dbe926f212c9a7c6aad4f90d1e0109fdd4a8f01764c7a5cc7e9e20e",
+            "sessionOnly": false,
+            "target": {
+              "id": "stable-scroll-panel",
+              "tag": "div",
+              "slot": null
+            },
+            "property": "padding-top",
+            "before": "0px",
+            "requested": "27px"
+          },
+          {
+            "id": "5f7d048c-1f42-45b8-a3ca-83e8da50f802",
+            "route": "/?~8c5853b394dc27731c075a0054801e4c6b180eb3a53afd19dd5af53c0e50346a",
+            "frameState": "ac152fc32dbe926f212c9a7c6aad4f90d1e0109fdd4a8f01764c7a5cc7e9e20e",
+            "sessionOnly": false,
+            "target": {
+              "id": "another-scroll-panel",
+              "tag": "div",
+              "slot": null
+            },
+            "property": "padding-top",
+            "before": "0px",
+            "requested": "27px"
+          }
+        ]
+      },
+      "undo": {
+        "ok": true,
+        "value": {
+          "revision": 4,
+          "pending": [
+            {
+              "id": "5f7d048c-1f42-45b8-a3ca-83e8da50f802",
+              "route": "/?~8c5853b394dc27731c075a0054801e4c6b180eb3a53afd19dd5af53c0e50346a",
+              "frameState": "ac152fc32dbe926f212c9a7c6aad4f90d1e0109fdd4a8f01764c7a5cc7e9e20e",
+              "sessionOnly": false,
+              "target": {
+                "id": "another-scroll-panel",
+                "tag": "div",
+                "slot": null
+              },
+              "property": "padding-top",
+              "before": "0px",
+              "requested": "27px"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

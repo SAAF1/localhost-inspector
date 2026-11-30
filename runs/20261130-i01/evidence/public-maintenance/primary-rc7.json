@@ -1,0 +1,87 @@
+[
+  {
+    "at": "2026-11-30T16:40:41.623Z",
+    "step": "compatible controlling change reached the ordinary live app before revalidation",
+    "commit": "e685d7d5003ad8a55da41f70f1a41e30073f31ad",
+    "updated": [
+      {
+        "title": "Blog database schema",
+        "radius": "8px",
+        "thumbnail": "6px",
+        "owner": "a248e5ba7e2036ef1742"
+      },
+      {
+        "title": "Human resources schema",
+        "radius": "8px",
+        "thumbnail": "6px",
+        "owner": "a248e5ba7e2036ef1742"
+      },
+      {
+        "title": "E-commerce schema",
+        "radius": "8px",
+        "thumbnail": "6px",
+        "owner": "a248e5ba7e2036ef1742"
+      },
+      {
+        "title": "Library schema",
+        "radius": "8px",
+        "thumbnail": "6px",
+        "owner": "a248e5ba7e2036ef1742"
+      },
+      {
+        "title": "Bank schema",
+        "radius": "8px",
+        "thumbnail": "6px",
+        "owner": "a248e5ba7e2036ef1742"
+      },
+      {
+        "title": "University schema",
+        "radius": "8px",
+        "thumbnail": "6px",
+        "owner": "a248e5ba7e2036ef1742"
+      }
+    ]
+  },
+  {
+    "at": "2026-11-30T16:40:41.863Z",
+    "step": "selected the updated live owner through Parent",
+    "selection": {
+      "child": "AppearanceCorner radiusSelect Parent to reach the element that owns the shared corners.",
+      "scope": "AppearanceCorner radiusA saved shared radius conflicts with the current app. Its edit is still saved.",
+      "parents": 3,
+      "selected": {
+        "x": 328,
+        "y": 263,
+        "width": 412,
+        "height": 318
+      }
+    },
+    "commit": "e685d7d5003ad8a55da41f70f1a41e30073f31ad"
+  },
+  {
+    "at": "2026-11-30T16:41:02.105Z",
+    "step": "public observer stopped",
+    "stage": "actual incoming Git updates and explicit normal revalidation",
+    "error": "locator.waitFor: Timeout 20000ms exceeded.\nCall log:\n  - waiting for getByRole('dialog', { name: 'Review shared source edits' }).getByRole('status').filter({ hasText: 'now uses the updated source baseline' }) to be visible\n\n    at revalidateIncoming (/home/runner/work/localhost-inspector/localhost-inspector/driver/tests/pilots/studio-integration/maintenance.mjs:49:76)\n    at async observe (/home/runner/work/localhost-inspector/localhost-inspector/driver/tests/pilots/studio-integration/public-shared.mjs:302:20)\n    at async file:///home/runner/work/localhost-inspector/localhost-inspector/driver/tests/pilots/studio-integration/public-shared.mjs:322:3",
+    "pageErrors": [
+      {
+        "stage": "navigate away and return through saved edit",
+        "error": "Network Error"
+      }
+    ]
+  },
+  {
+    "at": "2026-11-30T16:41:02.387Z",
+    "step": "cleanup",
+    "cleanup": [
+      {
+        "status": "fulfilled"
+      },
+      {
+        "status": "fulfilled"
+      }
+    ],
+    "remainingBrowser": [],
+    "previewPorts": []
+  }
+]

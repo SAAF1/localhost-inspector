@@ -1,0 +1,109 @@
+{
+  "metadata": {
+    "commit": "1c894d2a92b069f6fa2daba463998e3357cf5330",
+    "tree": "87ad1790d78bd8798e24804646773bfe2c036360",
+    "trackedStatusBefore": "",
+    "scope": "Deterministic HTTP companions, original journal is actual standalone SQLite. No browser, source worker or normal visual workflow claimed."
+  },
+  "trackedStatusAfter": "",
+  "result": {
+    "tracked-directory-alias": {
+      "status": "pass",
+      "setId": "v-11f9693d30b04f8bafa2c339ded4d070",
+      "originalAssetViaAlias": "export const badge = 'canonical-consumed-v1'\n",
+      "aliasManifest": "120000 f6e6393d07ec08c48b958d240bca05b1f3fb74e2 0\tsrc/assets\n120000 f6e6393d07ec08c48b958d240bca05b1f3fb74e2 0\tsrc/secondary-assets\n100644 bd6acaea4e851ea18accb58a6b34bb998e40a7fc 0\tsrc/widgets/badge.js",
+      "original": {
+        "version": 1,
+        "id": "fce15bc4-e623-468d-96e3-f3fda59265ca",
+        "basis": {
+          "version": 1,
+          "stage": "original",
+          "projectId": "original",
+          "source": {
+            "version": 1,
+            "root": "/workspace/scratch/af3861e9c039/w1-evidence/rc4-companions/attempt-jj05TP/tracked-directory-alias/original",
+            "directoryId": "65040:435949",
+            "digest": "e993ebdc798b43414b50b4f1375365c9f455e82e7f59667280dfbab53516bf47",
+            "artifacts": [],
+            "exclude": null,
+            "originalRoot": null
+          },
+          "journal": {
+            "projectId": "original",
+            "revision": 1,
+            "digest": "b8d61085047383006c367c6fc43b92d7920e2d0f634f123b709a323cabcfd3f9"
+          },
+          "operationIds": [],
+          "proposal": {
+            "directory": "/workspace/scratch/af3861e9c039/w1-evidence/rc4-companions/attempt-jj05TP/tracked-directory-alias/proposal",
+            "appRoot": "/workspace/scratch/af3861e9c039/w1-evidence/rc4-companions/attempt-jj05TP/tracked-directory-alias/proposal/app",
+            "sourceRoot": "/workspace/scratch/af3861e9c039/w1-evidence/rc4-companions/attempt-jj05TP/tracked-directory-alias/original",
+            "basis": "9e7417efab274835861a4dcbf936e23ebfdf851f",
+            "candidateJournal": null,
+            "application": "e3a152166f07c1fa5b3bc275dcbe0d8bf74f0b43"
+          },
+          "selection": {
+            "setId": "v-11f9693d30b04f8bafa2c339ded4d070",
+            "revision": 4,
+            "choiceId": "b",
+            "requestId": "45a78f90-9c42-4716-84f7-b49ff60e01da"
+          }
+        },
+        "endpoint": "http://127.0.0.1:39347/",
+        "buildId": "78e3adb85cf7ab7d2bebe094c6ea5f1010b7f38a8aa86e167c4eb618d848ba3b",
+        "evidence": [
+          "Observed the exact requested design fragment in the ordinary compiled app",
+          "The independently compiled heading and separate peer bytes stayed present."
+        ]
+      },
+      "stale": {
+        "status": 409,
+        "body": {
+          "error": "The selected alternatives must have a current cleaned candidate before verification."
+        }
+      },
+      "accepted": {
+        "enabled": false,
+        "mutable": false,
+        "reviewAvailable": true,
+        "revision": 4,
+        "phase": "accepted",
+        "originalRecovery": false,
+        "setId": "v-11f9693d30b04f8bafa2c339ded4d070",
+        "route": "/",
+        "frame": "frame-1",
+        "owner": "src/Owner.jsx",
+        "choices": [
+          {
+            "id": "original",
+            "name": "Original"
+          },
+          {
+            "id": "a",
+            "name": "Restrained"
+          },
+          {
+            "id": "b",
+            "name": "Enlarged"
+          }
+        ],
+        "chosen": {
+          "id": "b",
+          "name": "Enlarged"
+        },
+        "target": {
+          "tag": "div",
+          "id": "fixture"
+        },
+        "sourceDigest": "1e3ebc857e4b61dc10d1a5c935088d445000a22e52eb72fa8da7a171f3571c87",
+        "stale": false,
+        "requestStale": true
+      },
+      "index": "fabefffdee933f2149b53d7b8806177f1d0e689392230a4ba47c7e3a46784e81",
+      "q": {
+        "q": "098486a9-1b85-4722-9189-e893bdff3be2",
+        "revision": 1
+      }
+    }
+  }
+}

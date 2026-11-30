@@ -11,13 +11,13 @@
   "deadline": "2026-12-01T03:43:00Z",
   "feature_cutoff": "2026-12-01T01:43:00Z",
   "status": "running",
-  "latest_checkpoint": "2026-11-30T16:38:05.325016+00:00",
+  "latest_checkpoint": "2026-11-30T16:49:31.272174+00:00",
   "caps_minutes": {
     "aggregate": 1440,
     "elapsed": 720,
     "qa": 360
   },
-  "charged_estimate_minutes": 310,
+  "charged_estimate_minutes": 380,
   "reservations": {
     "W0": 0,
     "W1": 40,
@@ -29,13 +29,12 @@
     "flex": 30
   },
   "active_jobs": [
-    "W5 original pending/source workflow",
-    "W5 new sealed independent confirmation hosted",
-    "W4 genuine public physical refresh+Keep",
-    "W6 public original T1 primary + Undo + fault",
-    "W1 tracked directory-link source basis",
-    "W2 stable Q / CI timing",
-    "master review integration and evidence"
+    "W5 existing T1 and source-generated T2",
+    "W5 separate untouched confirmation hosted",
+    "W4 source-preference transfer",
+    "W2 reconnect UI",
+    "W6 public T1 revalidation and Undo (staged)",
+    "W6 toolbar interaction and master assembly"
   ],
   "record": "runs/20261130-i01/run.json",
   "slots": 7,
@@ -119,15 +118,17 @@
   },
   "next_gate": "Original Q and V2 after controlling incoming Git update; same semantic set through physical refresh and ordinary R; independent clean confirmation.",
   "control": "df05c9d1334c742110bfb90794e38dcaf1369a0b",
-  "candidate": "02c61945bb1788259bd630a8352eca15fdedabbf",
-  "candidate_tree": "f7b8211100eae3daf5ab1c917b60dcb9f9dc52aa",
+  "candidate": "e5d80525fffa041ecdca2cab4dbe1e42f855741c",
+  "candidate_tree": "87ad1790d78bd8798e24804646773bfe2c036360",
   "candidate_ref": "experiment/inspector-integration/20261130-i01/review",
   "w0_evidence": "6a6f301e58d5c025af60791831f1fd879bb0b074",
   "w3_done": "cb7ba6e9e9792f581f048c2850f8063fb3a228c5",
   "first_product_tree": "ac0c54e0d47a477576df1277cb3f61563719f095",
   "pending_integrations": [
-    "W1 admissible internal directory alias",
-    "W2 native mounted tab context proof"
+    "Named radius actual-theme verification",
+    "Explicit saved occurrence reconnect and narrowly authenticated transient metadata",
+    "Requester-only preferred option across refresh",
+    "Focused toolbar native-pointer repair"
   ],
   "report": "runs/20261130-i01/review.md",
   "second_qa_commitment": {

@@ -1,0 +1,103 @@
+[
+  {
+    "at": "2026-11-30T16:42:05.905Z",
+    "step": "physical write refused before source mutation",
+    "failureReceipt": {
+      "ok": false,
+      "error": "EACCES: permission denied, open '/home/runner/work/_temp/drawdb/src/pages/.Templates.jsx.inspector-adfa3d4c-c43d-42e6-8a0d-fb30ccbd3f6f'",
+      "code": "WRITE_REJECTED"
+    },
+    "ids": [
+      "6df2f80f-8294-4404-982e-62e03ad2c99a",
+      "5e450dd4-f80b-4a80-adc6-142506c43e8e",
+      "81e6472d-004d-4bb4-aae6-f4b8dd7ef6cf"
+    ],
+    "sha": "2978fd1b61b6d346ee30ffeb97fca6540aadeba2ac256c4e5d31cd30ebc37f70"
+  },
+  {
+    "at": "2026-11-30T16:42:17.089Z",
+    "step": "ordinary app and source diff verified",
+    "url": "http://127.0.0.1:39663/templates",
+    "realCards": [
+      {
+        "title": "Blog database schema",
+        "radius": "14px",
+        "thumbnail": "6px",
+        "owner": null
+      },
+      {
+        "title": "Human resources schema",
+        "radius": "14px",
+        "thumbnail": "6px",
+        "owner": null
+      },
+      {
+        "title": "E-commerce schema",
+        "radius": "14px",
+        "thumbnail": "6px",
+        "owner": null
+      },
+      {
+        "title": "Library schema",
+        "radius": "14px",
+        "thumbnail": "6px",
+        "owner": null
+      },
+      {
+        "title": "Bank schema",
+        "radius": "14px",
+        "thumbnail": "6px",
+        "owner": null
+      },
+      {
+        "title": "University schema",
+        "radius": "14px",
+        "thumbnail": "6px",
+        "owner": null
+      }
+    ],
+    "realProtected": {
+      "title": "Blog database schema",
+      "radius": "6px",
+      "thumbnail": "6px",
+      "owner": null
+    },
+    "realFork": {
+      "opened": "/editor/templates/1c1e209a-7c04-4320-ab6f-549d5ca360a4",
+      "final": "/editor/diagrams/52335593-8d77-49a6-8f58-b10c19508876",
+      "savedAsTemplate": true
+    },
+    "sha": "49d08d71a956d22f4398609419505dd6901ec616201934a853d71bae2062cc07"
+  },
+  {
+    "at": "2026-11-30T16:42:19.154Z",
+    "step": "ordinary source confirmation retired V1 and V2, preserving Q",
+    "v1": "6df2f80f-8294-4404-982e-62e03ad2c99a",
+    "v2": "5e450dd4-f80b-4a80-adc6-142506c43e8e",
+    "independent": "81e6472d-004d-4bb4-aae6-f4b8dd7ef6cf",
+    "revision": 7
+  },
+  {
+    "at": "2026-11-30T16:42:27.182Z",
+    "step": "public observer stopped",
+    "stage": "post-confirm Studio reload and protected native record",
+    "error": "AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:\n+ actual - expected\n\n+ [\n+   'Q unavailable after verified source confirmation and Studio reload'\n+ ]\n- []\n\n    at observe (file:///home/runner/work/localhost-inspector/localhost-inspector/driver/tests/pilots/studio-integration/public-shared.mjs:235:12)\n    at async file:///home/runner/work/localhost-inspector/localhost-inspector/driver/tests/pilots/studio-integration/public-shared.mjs:322:3",
+    "pageErrors": []
+  },
+  {
+    "at": "2026-11-30T16:42:27.545Z",
+    "step": "cleanup",
+    "cleanup": [
+      {
+        "status": "fulfilled"
+      },
+      {
+        "status": "fulfilled"
+      }
+    ],
+    "remainingBrowser": [],
+    "previewPorts": [
+      39663
+    ]
+  }
+]
