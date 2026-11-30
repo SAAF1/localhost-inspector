@@ -12,67 +12,52 @@
       "owner_claim_id": "b9a53e7c-1c98-44eb-a5ae-55d9c1097deb",
       "claim_parent_commit": null,
       "claimed_at": "2026-11-30T10:49:14Z",
-      "last_checkpoint_at": "2026-11-30T11:10:24.017Z",
+      "last_checkpoint_at": "2026-11-30T11:14:05.460Z",
       "owner_released_at": null,
       "release_reason": null,
       "campaign_started_at": "2026-11-30T10:46:00Z",
       "elapsed_deadline": "2026-11-30T22:46:00Z",
-      "latest_checkpoint_url": "https://docs.google.com/document/d/1Mfv7opPMjDD6VTnFQ1FFYLn00rdxAUho/edit?usp=drivesdk&ouid=101423320139262818481&rtpof=true&sd=true",
+      "latest_checkpoint_url": "https://drive.google.com/file/d/1RxAOIaaXYJmZauV9k0Bz-1DYQX_qM4P1/view",
       "candidate_manifest_url": null,
-      "aggregate_minutes_spent": 139,
-      "qa_minutes_spent": 21,
+      "aggregate_minutes_spent": 167,
+      "qa_minutes_spent": 22,
       "outstanding_assignment_reservations": [
         {
-          "owner": "QA-reservations",
-          "minutes": 14,
-          "pool": "QA",
-          "stop": "receipt or allocation, whichever comes first",
-          "routing": "gpt-6.2-sol/high",
-          "history": "none",
-          "allocated_minutes": 35
-        },
-        {
-          "owner": "common-regressions",
-          "minutes": 34,
-          "pool": "common",
-          "stop": "receipt or allocation, whichever comes first",
-          "routing": "gpt-6.2-sol/high",
-          "history": "none",
-          "allocated_minutes": 55
-        },
-        {
           "owner": "pilot-observer",
-          "minutes": 26,
+          "minutes": 22,
           "pool": "common",
           "stop": "calibration or 45 minutes",
           "routing": "gpt-6.2-sol/high",
           "history": "none",
-          "allocated_minutes": 45
+          "allocated_minutes": 45,
+          "status": "assigned"
         },
         {
           "owner": "control-preparation",
           "pool": "common; flex covers any common oversubscription",
           "allocated_minutes": 35,
-          "minutes": 27,
+          "minutes": 24,
           "stop": "30 admitted minute checkpoint, 35 max; frozen public preparation or observed setup failure",
           "history": "none",
-          "routing": "gpt-6.2-sol/high"
+          "routing": "gpt-6.2-sol/high",
+          "status": "assigned"
         },
         {
           "owner": "a1_builder",
           "pool": "A1",
           "allocated_minutes": 75,
-          "minutes": 69,
+          "minutes": 66,
           "stop": "read-only source inventory before P2; product edits after lead release, then frozen build or 75m max. 45m held for preparation.",
           "history": "none",
-          "routing": "gpt-6.2-sol/high"
+          "routing": "gpt-6.2-sol/high",
+          "status": "assigned"
         },
         {
           "owner": "a2_builder",
           "allocated_minutes": 75,
-          "minutes": 75,
+          "minutes": 70,
           "pool": "A2",
-          "status": "reserved for next clean slot",
+          "status": "assigned",
           "stop": "first testable frozen candidate or bounded concrete blocker; retains 45m first U1 preparation for standard arms",
           "history": "none",
           "routing": "gpt-6.2-sol/high"
@@ -90,9 +75,9 @@
         {
           "owner": "a4_builder",
           "allocated_minutes": 75,
-          "minutes": 75,
+          "minutes": 71,
           "pool": "A4",
-          "status": "reserved for next clean slot",
+          "status": "assigned",
           "stop": "first testable frozen candidate or bounded concrete blocker; retains 45m first U1 preparation for standard arms",
           "history": "none",
           "routing": "gpt-6.2-sol/high"
@@ -100,9 +85,9 @@
         {
           "owner": "a5_builder",
           "allocated_minutes": 75,
-          "minutes": 75,
+          "minutes": 71,
           "pool": "A5",
-          "status": "reserved for next clean slot",
+          "status": "assigned",
           "stop": "first testable frozen candidate or bounded concrete blocker; retains 45m first U1 preparation for standard arms",
           "history": "none",
           "routing": "gpt-6.2-sol/high"
@@ -119,19 +104,21 @@
         }
       ],
       "live_worker_or_job_ids": [
+        "pilot-observer",
+        "control-preparation",
         "a1_builder",
-        "qa_reserve",
-        "pilot_observer",
-        "common_regressions",
-        "control_prepare"
+        "a2_builder",
+        "a4_builder",
+        "a5_builder"
       ],
-      "process_ledger_url": null,
+      "process_ledger_url": "https://drive.google.com/file/d/1RxAOIaaXYJmZauV9k0Bz-1DYQX_qM4P1/view",
       "closed_reason": null,
       "final_report_url": null,
       "baseline_receipt_url": "https://drive.google.com/file/d/1eqCc3cM8Qha_-hPHf70UE5IBUIHADUHc/view",
       "checkpoints": [
         "https://docs.google.com/document/d/1Mfv7opPMjDD6VTnFQ1FFYLn00rdxAUho/edit?usp=drivesdk&ouid=101423320139262818481&rtpof=true&sd=true",
-        "https://drive.google.com/file/d/1eqCc3cM8Qha_-hPHf70UE5IBUIHADUHc/view"
+        "https://drive.google.com/file/d/1eqCc3cM8Qha_-hPHf70UE5IBUIHADUHc/view",
+        "https://drive.google.com/file/d/1RxAOIaaXYJmZauV9k0Bz-1DYQX_qM4P1/view"
       ],
       "completed_ci": [
         {
@@ -143,27 +130,31 @@
         }
       ],
       "accounting": {
-        "at": "2026-11-30T11:10:24.017Z",
-        "method": "Conservative monotonic wall assignment bounds with tool waits included; no provider bill visibility",
-        "lead_minutes": 25,
+        "at": "2026-11-30T11:14:05.460Z",
+        "method": "Conservative wall-clock assignment bounds charge tool waits once. Provider billing unavailable. Role worker time is within its allocation.",
+        "lead_minutes": 29,
         "closed": {
+          "QA-reservations": 22,
+          "common-regressions": 21,
+          "history-replay": 14,
           "supplementary": 11,
-          "native-readiness": 14,
-          "history-replay": 14
+          "native-readiness": 14
         },
         "active_charged_minutes": {
-          "QA-reservations": 21,
-          "common-regressions": 21,
-          "pilot-observer": 19,
-          "control-preparation": 8,
-          "a1_builder": 6
+          "pilot-observer": 23,
+          "control-preparation": 11,
+          "a1_builder": 9,
+          "a2_builder": 5,
+          "a4_builder": 4,
+          "a5_builder": 4
         },
         "start_bounds_utc": {
-          "QA-reservations": "10:49:45",
-          "common-regressions": "10:49:45",
           "pilot-observer": "10:52:02",
           "control-preparation": "11:03:10",
-          "a1_builder": "11:05:15"
+          "a1_builder": "11:05:15",
+          "a2_builder": "11:09:50",
+          "a4_builder": "11:10:55",
+          "a5_builder": "11:11:02"
         }
       },
       "reserved_QA_first_screen_minutes": 147,
@@ -181,19 +172,24 @@
       "active_candidate_base_under_review": "24cd8ffa3434f2733db1629f1fa6ac0d8ea9770c",
       "completed_assignments": [
         {
-          "owner": "supplementary",
-          "charged_minutes": 11,
-          "unused_released": 39
+          "owner": "QA-reservations",
+          "charged_minutes": 22
         },
         {
-          "owner": "native-readiness",
-          "charged_minutes": 14,
-          "unused_released": 11
+          "owner": "common-regressions",
+          "charged_minutes": 21
         },
         {
           "owner": "history-replay",
-          "charged_minutes": 14,
-          "unused_released": 21
+          "charged_minutes": 14
+        },
+        {
+          "owner": "supplementary",
+          "charged_minutes": 11
+        },
+        {
+          "owner": "native-readiness",
+          "charged_minutes": 14
         }
       ],
       "b1_sha": "24cd8ffa3434f2733db1629f1fa6ac0d8ea9770c",
@@ -232,12 +228,12 @@
         "funded": "Seven 21-minute minimum QA blocks before optional repeats; separate matched endpoint/control or no comparative U2 claim."
       },
       "pending_route_assignments": [
-        "a2_builder",
         "a3_native_ui",
-        "a4_builder",
-        "a5_builder",
         "a6_builder"
-      ]
+      ],
+      "historical-replay_url": "https://drive.google.com/file/d/1sdpcyO55oWuGkTtsOBb-hzSWBqDcRD9t/view",
+      "shared-repair_url": "https://drive.google.com/file/d/1zZvPlGANipc7XckaAwzfQH6GO7IR4XmA/view",
+      "qa-complete-freeze_url": "https://drive.google.com/file/d/11y3kKIvuIbPYk7vcKl4n9MRMaxwh-RcN/view"
     }
   ]
 }
