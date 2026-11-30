@@ -84,3 +84,27 @@ test('projects mounted uses of one JSX owner and refuses a trusted inner hit bef
     await browser.close()
   }
 })
+
+test('a named radius uses the actual theme for every unprojected member', async () => {
+  const browser = await chromium.launch({ executablePath: process.env.INSPECTOR_BROWSER })
+  try {
+    const page = await browser.newPage()
+    await page.setContent(`<style>html { font-size: 20px } main { --radius-lg: calc(.4rem + 1px) }
+      .rounded-lg { border-radius: var(--radius-lg) }</style>
+      <main><div class="rounded-lg"></div><div class="rounded-lg"></div></main>`)
+    await page.evaluate(() => { window.LocalhostInspector = {} })
+    await page.addScriptTag({ path: script })
+    const results = await page.evaluate(() => {
+      const members = [...document.querySelectorAll('.rounded-lg')]
+      const scope = { owner: { utility: 'rounded-lg' }, members }
+      const read = px => window.LocalhostInspector.onlookPreview.themeRadius(scope, px)
+      const matching = read('9px')
+      const wrong = read('8px')
+      members[1].style.setProperty('--radius-lg', '2px')
+      const mixed = read('9px')
+      return { matching, wrong, mixed, leftover: document.querySelector('body > span') !== null }
+    })
+    assert.deepEqual(results, { matching: { variable: '--radius-lg', pixels: '9px' },
+      wrong: null, mixed: null, leftover: false })
+  } finally { await browser.close() }
+})

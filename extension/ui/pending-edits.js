@@ -18,7 +18,8 @@
     return names.map(humanize).join(' / ') || 'Home'
   }
 
-  ui.createPendingEdits = ({ host, root, panel, get, locate, openEdit, removeEdit, setPreviewVisibility, refresh, highlight, showDesign }) => {
+  ui.createPendingEdits = ({ host, root, panel, get, locate, openEdit, removeEdit, setPreviewVisibility,
+    refresh, highlight, showDesign, canReconnect, reconnectEdit }) => {
     const design = get('design-tab')
     const edits = get('edits-tab')
     const launcher = get('pending-launcher')
@@ -149,6 +150,15 @@
           eye.disabled = disabled || !canToggleVisibility
           if (!canToggleVisibility) ui.setTooltip(eye, 'Update the local helper to toggle this preview')
           row.append(open, eye, remove)
+          if (canReconnect(edit)) {
+            row.setAttribute('data-can-reconnect', '')
+            const reconnect = ui.action('Reconnect saved edit', 'link')
+            reconnect.dataset.editId = edit.id
+            reconnect.classList.add('li-pending-reconnect')
+            reconnect.disabled = disabled
+            reconnect.onclick = event => { if (event.isTrusted) reconnectEdit(edit.id) }
+            row.append(reconnect)
+          }
           section.append(row)
         }
         list.append(section)

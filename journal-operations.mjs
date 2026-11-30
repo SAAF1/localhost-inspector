@@ -1,13 +1,13 @@
 import { constants } from 'node:fs'
 import { access } from 'node:fs/promises'
 import { declaresVariable, validRoute } from './journal-values.mjs'
-import { pendingEdits, removePendingEdit, setPreviewVisibility } from './journal-edits.mjs'
+import { pendingEdits, rebindOccurrence, removePendingEdit, setPreviewVisibility } from './journal-edits.mjs'
 
 export function journalSnapshot(message, journal, journalRoute, buttonSize) {
   if (!validRoute(message.route)) throw Error('Expected a route')
   const route = journalRoute(message.route)
   return { revision: journal.revision, route, scopedPreviewTargets: true, landmarkPreviewTargets: true, sectionPreviewTargets: true, templatePreviews: true,
-    templateSourcePreviews: true, templatePaddingPreviews: true, projectWideRevert: true, previewVisibility: true,
+    templateSourcePreviews: true, templatePaddingPreviews: true, projectWideRevert: true, previewVisibility: true, rebindOccurrence: true,
     textStyleDefinitions: journal.textStyleDefinitions ?? [],
     ...(message.forComponentReset === true ? { componentEdits: journal.edits.filter(edit => edit.target.mount) } : {}),
     edits: journal.edits.filter(edit => edit.route === route || edit.template), pending: pendingEdits(journal.edits), buttonSizeKey: buttonSize?.key }
@@ -70,6 +70,9 @@ export async function applyJournalOperation(message, journal, { validators, jour
     const edits = setPreviewVisibility(journal.edits, message.id, message.hidden)
     if (edits === journal.edits) return { value: { revision: journal.revision, pending: pendingEdits(edits) } }
     journal.edits = edits
+  } else if (message.type === 'rebindOccurrence') {
+    if (!validRoute(message.route)) throw Error('Expected the original app route.')
+    journal.edits = rebindOccurrence(journal.edits, { ...message, route: journalRoute(message.route) })
   } else if (message.type === 'removeEdit') {
     const result = removePendingEdit(journal.edits, message.id)
     journal.edits = result.edits

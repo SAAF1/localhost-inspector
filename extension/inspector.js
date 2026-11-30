@@ -142,6 +142,7 @@
     }).catch(() => {})
   }
   const revertDialog = ui.createRevertDialog(root)
+  const reconnectDialog = ui.createReconnectDialog(root)
   const { apply, remove, temporary, discardTemporary } = ui.createStylePreview(() => ({
     colorCatalog, spacingCatalog, textStyleCatalog,
   }))
@@ -180,6 +181,7 @@
   let templateSourcePreviews = false
   let templatePaddingPreviews = false
   let previewVisibility = false
+  let reconnectSupported = false
   let projectWideRevert = false
   let refreshing = false
   let editNavigation = 0
@@ -193,11 +195,50 @@
     refresh: refreshJournal,
     showDesign: () => renderFields({ keepPopup: true }),
     highlight: id => selection.previewRelated(id ? () => recovery.previewNode(id) : null),
+    canReconnect: edit => reconnectSupported && !comparing && edit.route === savedRoute && selection.selectedByGesture &&
+      recovery.canReconnectOccurrence(edit.id, selection.current),
+    reconnectEdit: id => run(() => reconnectOccurrence(id)),
   })
 
   function syncPending() {
     editsUI.update(pendingRows, savedRoute, previewVisibility)
     if (host.hasAttribute('data-workspace-toolbar')) host.dispatchEvent(new Event('variables-data-changed', { bubbles: true }))
+  }
+
+  function missingEditTarget(id, fallback) {
+    return reconnectSupported && recovery.canReconnectOccurrence(id)
+      ? 'Command-click the original element, then choose Reconnect saved edit.' : fallback
+  }
+
+  async function reconnectOccurrence(id) {
+    const node = selection.current
+    const path = currentRoute
+    const version = activeRouteVersion
+    const picked = selectionVersion
+    const revision = journalRevision
+    const isCurrent = () => reconnectSupported && !comparing && selection.selectedByGesture &&
+      selection.current === node && picked === selectionVersion && revision === journalRevision && isCurrentRoute(path, version)
+    const candidate = await recovery.occurrenceForReconnect(id, node, isCurrent)
+    if (!candidate) throw Error('The selected element or its original value differs from the saved edit.')
+    const { text } = ui.describePreviewTarget(node)
+    const property = candidate.property.replaceAll('-', ' ')
+    const description = `Apply the saved ${property} change from ${candidate.before} to ${candidate.requested} on ${text} (#${node.id})? Confirm that it belongs to the same app record.`
+    if (!await reconnectDialog.confirm(description)) return
+    const current = await recovery.occurrenceForReconnect(id, node, isCurrent)
+    if (!isCurrent() || JSON.stringify(candidate) !== JSON.stringify(current)) throw Error('Selection changed. Reopen the saved edit.')
+    const { target, before, frameState } = current
+    await write({ type: 'rebindOccurrence', id, route: path, target, property: current.property, before, frameState }, path, version)
+    if (!isCurrentRoute(path, version)) return
+    window.phaseAInspectorReady = loadRoute()
+    const restoreVersion = activeRouteVersion
+    await window.phaseAInspectorReady
+    if (!isCurrentRoute(path, restoreVersion)) return
+    if (recovery.previewNode(id) === node) {
+      editsUI.markSelected(id)
+      status('Saved edit reconnected.')
+    } else {
+      status('Saved edit reconnected. Its preview is currently unavailable.', true)
+    }
   }
 
   async function goToEdit(edit) {
@@ -232,7 +273,7 @@
         if (rememberEditDestination(edit)) return pickDestination(navigation)
       }
       status(wrongState ? 'Open the original Canvas view to locate this saved edit.' :
-        'Couldn’t locate the element for this edit.', true)
+        missingEditTarget(edit.id, 'Couldn’t locate the element for this edit.'), true)
       return false
     }
     const address = await ui.editRouteAddress(edit.route,
@@ -343,7 +384,7 @@
         status('Waiting for the original page to show the saved element.')
         await new Promise(resolve => setTimeout(resolve, 50))
       }
-      if (isCurrent()) status('Opened the page. Couldn’t locate the element for this edit.', true)
+      if (isCurrent()) status(missingEditTarget(destination.id, 'Opened the page. Couldn’t locate the element for this edit.'), true)
       return false
     } finally {
       if (isCurrent()) sessionStorage.removeItem(editDestinationKey)
@@ -815,6 +856,7 @@
     ui.dismissTooltip()
     ui.closeMenu()
     revertDialog.dismiss()
+    reconnectDialog.dismiss()
   })
   window.addEventListener('pageshow', event => {
     if (!event.persisted) return
@@ -1370,6 +1412,7 @@
     templateSourcePreviews = snapshot.templateSourcePreviews === true
     templatePaddingPreviews = snapshot.templatePaddingPreviews === true
     previewVisibility = snapshot.previewVisibility === true
+    reconnectSupported = snapshot.rebindOccurrence === true
     projectWideRevert = snapshot.projectWideRevert === true
     if (Array.isArray(snapshot.pending)) pendingRows = snapshot.pending
   }
@@ -1413,7 +1456,8 @@
         animation.playState === 'running' && /^border-.*radius$/.test(animation.transitionProperty ?? ''),
       ))) return null
     return { generation: current.generation, route: current.route, frameState, journalRevision: current.journalRevision,
-      authoredOwner: scope.owner, pendingIds: edits.map(edit => edit.id), baseline, memberCount: scope.members.length }
+      authoredOwner: scope.owner, pendingIds: edits.map(edit => edit.id), baseline, memberCount: scope.members.length,
+      themeRadius: ui.onlookPreview.themeRadius(scope, baseline) }
   }
   window.localhostInspectorRefresh = async (minimumRevision = 0) => {
     if (!Number.isSafeInteger(minimumRevision) || minimumRevision < 0) return null
@@ -1447,6 +1491,7 @@
     templateSourcePreviews = false
     templatePaddingPreviews = false
     previewVisibility = false
+    reconnectSupported = false
     projectWideRevert = false
     colorCatalog = null
     spacingCatalog = null
@@ -1509,6 +1554,7 @@
     buttonSizeRequiresReload ||= pendingButtonSize || recovery.hasAttachedButtonSize
     currentRoute = route()
     revertDialog.dismiss()
+    reconnectDialog.dismiss()
     comparing = false
     recoveryRequested = false
     editsUI.markSelected()

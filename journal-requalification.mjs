@@ -3,7 +3,10 @@ import { authoredOwnerFrom, authoredOwnerKey, sourceOperationWinners } from './j
 import { requireRevision } from './journal-operations.mjs'
 import { activeSourceOperations } from './source-handoff.mjs'
 
-function checkBaseline(utility, observed) {
+function checkBaseline(utility, observed, themeRadius) {
+  const suffix = /^rounded-(2xs|xs|sm|md|lg|xl|[2-9]xl)$/.exec(utility)?.[1]
+  if (suffix && typeof observed === 'string' && /^\d{1,3}(?:\.\d{1,3})?px$/.test(observed) &&
+    themeRadius?.variable === '--radius-' + suffix && themeRadius.pixels === observed) return
   const literal = utility.match(/^rounded-\[(0|\d+(?:\.\d+)?px)\]$/)?.[1]
   const sourceValue = literal === '0' || utility === 'rounded-none' ? 0 : Number.parseFloat(literal)
   if (typeof observed !== 'string' || !/^\d+(?:\.\d+)?px$/.test(observed) || !Number.isFinite(sourceValue) ||
@@ -20,7 +23,7 @@ export function requalificationObservation(observed, expectedRevision) {
     throw Error('Select the current unprojected shared radius and reopen the saved operation.')
   }
   const authoredOwner = authoredOwnerFrom(observed.authoredOwner)
-  checkBaseline(authoredOwner.utility, observed.baseline)
+  checkBaseline(authoredOwner.utility, observed.baseline, observed.themeRadius)
   return { ...observed, authoredOwner }
 }
 

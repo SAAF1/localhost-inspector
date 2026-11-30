@@ -87,6 +87,17 @@ body:not([data-expanded]) .desktop-glyph, body[data-expanded] .flow-glyph { disp
 [aria-checked="true"] > .frame-view-check { visibility: visible; }
 .frame-view-divider { height: 1px; margin: 6px 0; background: #454545; }
 #viewport { position: relative; height: 100dvh; grid-template-rows: minmax(0, 1fr); overflow: clip; display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+/* The focused app and persistent Studio controls occupy separate rows. The
+   canvas camera keeps its full viewport when expanded. */
+body:not([data-expanded]) #viewport {
+  grid-template-rows: minmax(calc(var(--workspace-toolbar-height) + 2 * var(--action-inset) + 2px), auto) minmax(0, 1fr);
+}
+body:not([data-expanded]) #app-preview { grid-column: 1; grid-row: 2; }
+body:not([data-expanded]) #viewport:not(:has(#localhost-inspector-dock:is([data-inspector-open], [data-variant-inspection]))) #workspace-toolbar {
+  position: relative; inset: auto; grid-column: 1 / -1; grid-row: 1; justify-self: end;
+  margin: var(--action-inset); max-width: calc(100% - 2 * var(--action-inset)); box-sizing: border-box; flex-wrap: wrap;
+}
+body:not([data-expanded]) :is(#localhost-inspector-dock, #variant-properties) { grid-row: 1 / -1; }
 body[data-expanded] #viewport { background-color: var(--canvas-page-background, transparent); }
 body[data-expanded] #viewport[data-canvas-background-hidden] {
   background-image: conic-gradient(#f5f5f5 25%, #fff 0 50%, #f5f5f5 0 75%, #fff 0);

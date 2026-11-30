@@ -104,5 +104,29 @@
     return outcomes
   }
 
-  ui.onlookPreview = { qualify, resolve, project, sameOwner, supportsValue }
+  // Tailwind v4 named radii use theme variables. Resolve these in the
+  // rendered project's CSS context, including rem, em, calc and overrides.
+  function themeRadius(scope, baseline) {
+    const suffix = /^rounded-(2xs|xs|sm|md|lg|xl|[2-9]xl)$/.exec(scope.owner.utility)?.[1]
+    if (!suffix) return null
+    const variable = '--radius-' + suffix
+    const doc = scope.members[0].ownerDocument
+    const probe = doc.createElement('span')
+    probe.setAttribute('aria-hidden', 'true')
+    probe.style.cssText = 'all:initial!important;position:fixed!important;visibility:hidden!important;pointer-events:none!important'
+    doc.body.append(probe)
+    try {
+      for (const member of scope.members) {
+        const style = doc.defaultView.getComputedStyle(member)
+        const definition = style.getPropertyValue(variable).trim()
+        if (!definition || !CSS.supports(propertyName, definition)) return null
+        probe.style.setProperty('font-size', style.fontSize, 'important')
+        probe.style.setProperty(propertyName, definition, 'important')
+        if (doc.defaultView.getComputedStyle(probe).getPropertyValue(propertyName) !== baseline) return null
+      }
+      return { variable, pixels: baseline }
+    } finally { probe.remove() }
+  }
+
+  ui.onlookPreview = { qualify, resolve, project, sameOwner, supportsValue, themeRadius }
 })()

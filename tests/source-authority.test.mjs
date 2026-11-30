@@ -10,6 +10,7 @@ import { variantJournal } from '../scripts/flow/variant-journal.mjs'
 import { acceptProposal, applyProposal, createProposal, proposalVerificationBasis, readProposal, readProposalSnapshot, recoverProposalCandidate,
   recoverUnacceptedProposal, refreshProposal, updateProposalAlternatives } from '../scripts/proposal.mjs'
 import { inspectSourceWrite, revalidateSharedSource, sourceVerificationBasis, writeQualifiedSource } from '../source-verification.mjs'
+import { requalificationObservation } from '../journal-requalification.mjs'
 import { observeFixture } from './support/source-authority-observer.mjs'
 
 const execute = promisify(execFile)
@@ -300,6 +301,12 @@ test('verified incoming source requalifies the same radius gestures, preserves Q
     return incoming
   } }
   await assert.rejects(revalidateSharedSource({ ...args, observed: { ...observed, baseline: '7px' } }), /does not match/)
+  const themeObserved = { ...observed, authoredOwner: { ...observed.authoredOwner, utility: 'rounded-lg',
+    className: observed.authoredOwner.className.replace(observed.authoredOwner.utility, 'rounded-lg') } }
+  assert.throws(() => requalificationObservation(themeObserved, revision), /does not match/)
+  assert.throws(() => requalificationObservation({ ...themeObserved, themeRadius: { variable: '--radius-md', pixels: '8px' } }, revision), /does not match/)
+  assert.throws(() => requalificationObservation({ ...themeObserved, themeRadius: { variable: '--radius-lg', pixels: '9px' } }, revision), /does not match/)
+  assert.equal(requalificationObservation({ ...themeObserved, themeRadius: { variable: '--radius-lg', pixels: '8px' } }, revision).baseline, '8px')
   await assert.rejects(revalidateSharedSource({ ...args, observed: { ...observed, route: '/another' } }), /current app page/)
   await assert.rejects(revalidateSharedSource({ ...args, observed: { ...observed, pendingIds: [latest] } }), /original pending lineage/)
   writeFileSync(project.file, view(8) + '// unrelated declaration')

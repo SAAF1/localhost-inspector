@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { requestedGuiChoice } from '../scripts/flow/gui-alternatives.mjs'
 import { createGuiVariationRelay } from '../scripts/flow/gui-variation-relay.mjs'
+import { consumeRefreshedChoice, refreshedWorkspaceUrl } from '../scripts/flow/proposal-refresh-panel.mjs'
 
 const state = { phase: 'ready', enabled: true, revision: 2, sourceDigest: 'prepared-digest', setId: 'v-test',
   frame: 'records', route: '/records/3', choices: [
@@ -34,10 +36,10 @@ function documentSurface({ storage = new Map(), delay = 10 } = {}) {
   return { document, storage }
 }
 
-function panel(surface) {
+function panel(surface, initialChoice) {
   let preview = { frame: state.frame, route: state.route, generation: '1', document: surface.document }
   let shown
-  const relay = createGuiVariationRelay(() => preview, value => { shown = value })
+  const relay = createGuiVariationRelay(() => preview, value => { shown = value }, initialChoice)
   return { relay, shown: () => shown, replace: (overrides, record = state) => { preview = { ...preview, ...overrides }; relay.connect(record) } }
 }
 
@@ -76,3 +78,66 @@ test('a new document and source generation cannot inherit render acknowledgement
   replace({}, { ...state, stale: true })
   assert.equal(relay.check(), null)
 })
+
+test('refresh carries the saved choice despite stale acknowledgement and checks a fresh successor render', async () => {
+  const original = documentSurface()
+  const { relay, replace } = panel(original)
+  relay.connect(state)
+  await relay.activate('muted')
+  replace({ generation: 'stale' }, { ...state, stale: true })
+  assert.equal(relay.check(), null)
+  const stored = requestedGuiChoice(original.document.defaultView, { ...state, stale: true })
+  assert.deepEqual(stored, { setId: state.setId, choiceId: 'muted' })
+  assert.equal(requestedGuiChoice(original.document.defaultView, { ...state, setId: 'other-set' }), null)
+  assert.equal(requestedGuiChoice(original.document.defaultView, { ...state, choices: state.choices.slice(0, 2) }), null)
+
+  const successor = documentSurface()
+  const next = panel(successor, stored)
+  const afterRefresh = { ...state, sourceDigest: 'successor-digest' }
+  next.replace({ generation: 'successor' }, afterRefresh)
+  assert.equal(next.relay.check(), null)
+  await waitForChoice(next.relay, 'muted')
+  assert.equal(next.relay.check().sourceDigest, 'successor-digest')
+  assert.equal(next.relay.check().generation, 'successor')
+
+  const reopened = panel(documentSurface({ storage: successor.storage }), { ...stored, choiceId: 'bordered' })
+  reopened.replace({ generation: 'fresh-document' }, afterRefresh)
+  await waitForChoice(reopened.relay, 'muted')
+  assert.equal(reopened.relay.check().generation, 'fresh-document')
+
+  const freshBrowser = panel(documentSurface())
+  freshBrowser.relay.connect(afterRefresh)
+  await waitForChoice(freshBrowser.relay, 'original')
+  const wrongSet = panel(documentSurface(), { ...stored, setId: 'other-set' })
+  wrongSet.relay.connect(afterRefresh)
+  await waitForChoice(wrongSet.relay, 'original')
+})
+
+test('refresh places the choice only on the requesting navigation and consumes it without disturbing the native route', () => {
+  const pathname = '/__inspector-flow/'
+  const base = 'http://127.0.0.1:4010' + pathname + '?size=large#' + new URLSearchParams({
+    context: '1', frame: 'records', page: '/records/3?filter=red#details', view: 'canvas',
+  })
+  const choice = { setId: state.setId, choiceId: 'muted' }
+  const transferred = refreshedWorkspaceUrl(base, pathname, choice)
+  assert.equal(transferred.search, '?size=large')
+  const window = {
+    location: new URL(transferred),
+    history: { state: { marker: 1 }, replaceState(state, _title, href) { this.state = state; window.location = new URL(href) } },
+  }
+  assert.deepEqual(consumeRefreshedChoice(window), choice)
+  assert.equal(window.location.href, base)
+  assert.deepEqual(window.history.state, { marker: 1 })
+  assert.equal(consumeRefreshedChoice(window), null)
+  window.location = new URL(transferred.href + '&refresh-choice=bordered')
+  assert.equal(consumeRefreshedChoice(window), null)
+  assert.equal(window.location.href, base)
+  assert.throws(() => refreshedWorkspaceUrl('https://other.test:4010' + pathname, pathname, choice), /unavailable/)
+})
+
+async function waitForChoice(relay, id) {
+  for (let i = 0; i < 30 && relay.check()?.choiceId !== id; i++) {
+    await new Promise(resolve => setTimeout(resolve, 20))
+  }
+  assert.equal(relay.check()?.choiceId, id)
+}

@@ -1,4 +1,4 @@
-import { ORIGINAL } from './gui-variation-protocol.mjs'
+import { ORIGINAL, VARIATION_ID, storedVariation } from './gui-variation-protocol.mjs'
 import { createGuiVariationRelay } from './gui-variation-relay.mjs'
 
 const active = new Set(['generating', 'ready', 'keeping', 'awaiting-candidate-verification',
@@ -16,6 +16,14 @@ const labels = {
   recovered: 'The unaccepted original application was recovered. The candidate and choice are available to review again.',
   discarded: 'The alternatives were discarded.',
   accepted: 'The chosen design was verified in the original application and accepted.',
+}
+
+export function requestedGuiChoice(window, state) {
+  if (state?.phase !== 'ready' || typeof state.setId !== 'string' || !VARIATION_ID.test(state.setId)) return null
+  try {
+    const choiceId = storedVariation(window, state.setId)
+    return state.choices?.some(choice => choice.id === choiceId) ? { setId: state.setId, choiceId } : null
+  } catch { return null }
 }
 
 export function mountGuiAlternatives(toolbar, { getPreview, endpoint = './gui-alternatives', originalUrl, initialChoice, onState, onVariation } = {}) {
@@ -287,10 +295,7 @@ export function mountGuiAlternatives(toolbar, { getPreview, endpoint = './gui-al
 
   void refresh()
   return {
-    preference() {
-      const ack = relay.check()
-      return ack && { setId: state.setId, choiceId: ack.choiceId }
-    },
+    preference: () => requestedGuiChoice(window, state),
     connect() { relay.connect(); render() },
     refresh,
   }

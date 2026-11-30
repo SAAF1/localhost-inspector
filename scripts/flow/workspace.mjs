@@ -1684,14 +1684,16 @@ openProposal.onclick = () => {
 }
 toolbar.prepend(openProposal)
 if (data.sourceAlternatives) {
-  const { mountGuiAlternatives } = await import('./gui-alternatives.mjs')
-  alternativesPanel = mountGuiAlternatives(toolbar, { getPreview: sourcePreview, originalUrl: comparison.otherOrigin, initialChoice: data.sourceRefresh?.choice })
+  const [{ mountGuiAlternatives }, { consumeRefreshedChoice, mountProposalRefresh }] = await Promise.all([
+    import('./gui-alternatives.mjs'), import('./proposal-refresh-panel.mjs'),
+  ])
+  alternativesPanel = mountGuiAlternatives(toolbar, { getPreview: sourcePreview, originalUrl: comparison.otherOrigin,
+    initialChoice: consumeRefreshedChoice(window) })
   if (data.sourceRefresh) {
-    const { mountProposalRefresh } = await import('./proposal-refresh-panel.mjs')
     mountProposalRefresh(toolbar, () => {
       const context = comparisonContext()
-      return { frame: context.frame?.id, page: context.route, expanded, choice: alternativesPanel.preference() }
-    })
+      return { frame: context.frame?.id, page: context.route, expanded }
+    }, alternativesPanel.preference)
   }
 }
 function centerLinkedPair(id) {
