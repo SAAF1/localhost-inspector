@@ -40,3 +40,11 @@ Each image retains its original pixels. The public examples and unfamiliar-subje
 ![An emphasized month title in Inspector’s live alternatives view](gui-alternatives.png)
 
 ![Fresh extension-free Tasker source build after keeping the emphasized title](gui-source.png)
+
+### Puck on the independently selected second app
+
+This JSON Crack scene uses the app's real reusable graph and tree. Compare the edges in the editor against the same project graph in the built renderer. The public run saved the Light graph setting as revision 1 and reopened it after a process restart. The diagram's surrounding region still used its declared dark scenario. Both files below are original browser captures. [Public preparation and launch script](https://github.com/SAAF1/localhost-inspector/tree/4d92ea1f232469e11ace3b10174dcb7ff81ba6e3/experiments/a4-jsoncrack-preparation) · [Public browser replay, saved data and exact production adoption patch](https://github.com/SAAF1/localhost-inspector/actions/runs/46422542094)
+
+![JSON Crack graph and real tree inside Puck's native editor](jsoncrack-puck-editor.png)
+
+![Built JSON Crack renderer with the saved Light graph after a process restart](jsoncrack-puck-render.png)
