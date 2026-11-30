@@ -12,21 +12,21 @@
       "owner_claim_id": "b9a53e7c-1c98-44eb-a5ae-55d9c1097deb",
       "claim_parent_commit": null,
       "claimed_at": "2026-11-30T10:49:14Z",
-      "last_checkpoint_at": "2026-11-30T12:36:19.060Z",
+      "last_checkpoint_at": "2026-11-30T12:38:32.437Z",
       "owner_released_at": null,
       "release_reason": null,
       "campaign_started_at": "2026-11-30T10:46:00Z",
       "elapsed_deadline": "2026-11-30T22:46:00Z",
       "latest_checkpoint_url": "https://drive.google.com/file/d/1mUBji31k_ThlHcIYyWOabA-P54mvnr3s/view",
       "candidate_manifest_url": "https://drive.google.com/file/d/1NF5tRoPvwDS2aJHOnq9rmGswAYankY-W/view",
-      "aggregate_minutes_spent": 710,
-      "qa_minutes_spent": 231,
+      "aggregate_minutes_spent": 734,
+      "qa_minutes_spent": 248,
       "outstanding_assignment_reservations": [
         {
           "owner": "qa_a5_secondary",
           "pool": "QA",
           "allocated_minutes": 22,
-          "minutes": 10,
+          "minutes": 6,
           "stop": "one focused existing hosted observer, retain earliest failures, no engine modification",
           "routing": "gpt-6.2-sol/high",
           "status": "assigned"
@@ -35,7 +35,7 @@
           "owner": "p4_native_prep",
           "pool": "P4 flexible preparation",
           "allocated_minutes": 45,
-          "minutes": 35,
+          "minutes": 32,
           "status": "assigned",
           "routing": "gpt-6.2-sol/high",
           "stop": "30-minute checkpoint and 45-minute cap"
@@ -44,7 +44,7 @@
           "owner": "p4_b1_control",
           "pool": "QA",
           "allocated_minutes": 40,
-          "minutes": 31,
+          "minutes": 28,
           "status": "assigned",
           "routing": "gpt-6.2-sol/high",
           "stop": "first accountable witness then bounded verification; 15-min first maintenance outcome"
@@ -53,7 +53,7 @@
           "owner": "p4_native_qa",
           "pool": "QA",
           "allocated_minutes": 50,
-          "minutes": 45,
+          "minutes": 41,
           "status": "assigned",
           "routing": "gpt-6.2-sol/high",
           "stop": "first accountable witness then bounded verification; 15-min first maintenance outcome"
@@ -62,19 +62,10 @@
           "owner": "p4_native_maintenance",
           "pool": "QA",
           "allocated_minutes": 50,
-          "minutes": 47,
+          "minutes": 43,
           "status": "assigned",
           "routing": "gpt-6.2-sol/high",
           "stop": "first accountable witness then bounded verification; 15-min first maintenance outcome"
-        },
-        {
-          "owner": "p4_b1_d02_source",
-          "pool": "QA-source",
-          "allocated_minutes": 5,
-          "minutes": 5,
-          "status": "assigned",
-          "stop": "five minutes; one normal source turn, no evaluator targets",
-          "routing": "gpt-6.2-sol/high"
         }
       ],
       "live_worker_or_job_ids": [
@@ -83,8 +74,7 @@
         "p4_native_prep",
         "p4_b1_control",
         "p4_native_qa",
-        "p4_native_maintenance",
-        "p4_b1_d02_source"
+        "p4_native_maintenance"
       ],
       "process_ledger_url": "https://drive.google.com/file/d/1phgzqpGWRp9eF2SsAzr2HmcSo4pOiN55/view",
       "closed_reason": null,
@@ -142,9 +132,9 @@
         "https://github.com/SAAF1/localhost-inspector/actions/runs/46406978080"
       ],
       "accounting": {
-        "at": "2026-11-30T12:34:42.581Z",
+        "at": "2026-11-30T12:38:32.437Z",
         "method": "Conservative wall-clock assignment bounds charge tool waits once. Provider billing unavailable. Role worker time is within its allocation. The closeout retains the higher previous charge when a worker's narrower reported wall interval excludes initial reservation. Lead began independent B1 witnessed scoring after frozen separate preparation.",
-        "lead_minutes": 109,
+        "lead_minutes": 113,
         "closed": {
           "QA-reservations": 22,
           "common-regressions": 21,
@@ -177,15 +167,15 @@
           "a4_layout_diagnostic": 11,
           "css_d08_followup": 6,
           "evidence_appendix": 8,
-          "qa_a5": 33
+          "qa_a5": 33,
+          "p4_b1_d02_source": 2
         },
         "active_charged_minutes": {
-          "qa_a5_secondary": 12,
-          "p4_native_prep": 10,
-          "p4_b1_control": 9,
-          "p4_native_qa": 5,
-          "p4_native_maintenance": 3,
-          "p4_b1_d02_source": 0
+          "qa_a5_secondary": 16,
+          "p4_native_prep": 13,
+          "p4_b1_control": 12,
+          "p4_native_qa": 9,
+          "p4_native_maintenance": 7
         },
         "start_bounds_utc": {
           "pilot-observer": "10:52:02",
@@ -371,6 +361,10 @@
         {
           "owner": "qa_a5",
           "charged_minutes": 33
+        },
+        {
+          "owner": "p4_b1_d02_source",
+          "charged_minutes": 2
         }
       ],
       "b1_sha": "24cd8ffa3434f2733db1629f1fa6ac0d8ea9770c",
@@ -517,7 +511,12 @@
         "engine": "c97b04a6bf1e918f4a0353081eb98311d436188e",
         "public_layout_separate": "https://drive.google.com/file/d/14gIJ_jmLrFCar82dODl8M2wpvHCpOBjF/view",
         "u1_integrity_run": 46417809361,
-        "prep_candidate_first": "80e5df4e6efccaec772d030865cce66053c8db2d (public smoke pending)"
+        "prep_candidate_first": "Initial 80e5df4e6efccaec772d030865cce66053c8db2d ordinary Next build okay; public native Vite build failed on upstream WASM, no browser scored; bounded public registration-only recovery.",
+        "control_source": {
+          "receipt_sha256": "fc4ee5ad7b911be1637778724bb0b5510c9f2924878f5d5111b7f47486063392",
+          "patch_sha256": "e095c348292b3d862455038264e859f4f6e04ee1d0c7fa163f27c2a5f446475f",
+          "status": "One turn original source worker, hosted source verification pending"
+        }
       },
       "A4_public_layout_url": "https://drive.google.com/file/d/14gIJ_jmLrFCar82dODl8M2wpvHCpOBjF/view",
       "A4_independent_recovery_url": "https://drive.google.com/file/d/1JKvg-6-eZLA_DAPJ6oVq6qh-kExERGqb/view",
