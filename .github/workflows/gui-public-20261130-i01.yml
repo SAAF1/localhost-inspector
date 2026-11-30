@@ -1,0 +1,117 @@
+name: Public installed Studio Gui T2 (20261130-i01)
+
+on:
+  push:
+    branches: [experiment/inspector-integration/20261130-i01/w4-public]
+    paths:
+      - '.github/workflows/gui-public-20261130-i01.yml'
+      - 'tests/pilots/public-gui-i01/**'
+
+permissions:
+  contents: read
+
+jobs:
+  public-gui:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 42
+    env:
+      PUBLIC_GUI_RESPONSE_REF: refs/heads/experiment/inspector-integration/20261130-i01/w4-public-results
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: designs/shadcn-admin/package.json
+      - name: Prepare frozen product and public source
+        shell: bash
+        run: |
+          set -euo pipefail
+          t2="$RUNNER_TEMP/inspector-public-gui"
+          echo "PUBLIC_GUI_ROOT=$t2" >> "$GITHUB_ENV"
+          mkdir -p "$t2/evidence" "$t2/source" "$t2/runtime"
+          exec > >(tee "$t2/evidence/setup.log") 2>&1
+          candidate=2807e47aea422aa83697a3aeda6c2f3042a3fe36
+          test "$(git rev-parse "$candidate^{tree}")" = ac0c54e0d47a477576df1277cb3f61563719f095
+          git diff --exit-code "$candidate" -- . ':!.github/workflows/gui-public-20261130-i01.yml' ':!tests/pilots/public-gui-i01'
+          subject=a70bc12a7d8469f527f38a9dcf1628fc74f54c41
+          test "$(git rev-parse "$candidate:designs/shadcn-admin")" = "$subject"
+          git archive "$subject" | tar -x -C "$t2/source"
+          git -C "$t2/source" init -q
+          git -C "$t2/source" add .
+          test "$(git -C "$t2/source" write-tree)" = "$subject"
+          git -C "$t2/source" -c user.name='Public Gui fixture' -c user.email='fixture@example.com' commit -qm 'Pinned public source'
+          if ! command -v lsof; then sudo apt-get update && sudo apt-get install -y lsof; fi
+          if ! test -x /usr/sbin/lsof; then sudo ln -s "$(command -v lsof)" /usr/sbin/lsof; fi
+          unshare --user --map-root-user true
+          npm ci
+          npx playwright install --with-deps chromium
+          npm run build
+          pnpm --dir "$t2/source" install --frozen-lockfile
+      - name: Start installed Studio and wait for the exact generation handoff
+        shell: bash
+        run: |
+          set -euo pipefail
+          node tests/pilots/public-gui-i01/run.mjs "$PUBLIC_GUI_ROOT/source" "$PUBLIC_GUI_ROOT/runtime" "$PUBLIC_GUI_ROOT/evidence" > "$PUBLIC_GUI_ROOT/evidence/run.log" 2>&1 &
+          echo "$!" > "$PUBLIC_GUI_ROOT/driver.pid"
+          for attempt in $(seq 1 60); do
+            if test -r "$PUBLIC_GUI_ROOT/evidence/generate.ready"; then exit 0; fi
+            if test -r "$PUBLIC_GUI_ROOT/evidence/ended"; then cat "$PUBLIC_GUI_ROOT/evidence/run.log"; exit 1; fi
+            sleep 2
+          done
+          cat "$PUBLIC_GUI_ROOT/evidence/run.log"
+          exit 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: w4-public-generate-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ env.PUBLIC_GUI_ROOT }}/evidence/generate-*
+          if-no-files-found: error
+          retention-days: 7
+      - name: Wait for the exact Keep handoff
+        shell: bash
+        run: |
+          for attempt in $(seq 1 300); do
+            if test -r "$PUBLIC_GUI_ROOT/evidence/keep.ready"; then exit 0; fi
+            if test -r "$PUBLIC_GUI_ROOT/evidence/ended"; then cat "$PUBLIC_GUI_ROOT/evidence/run.log"; exit 1; fi
+            sleep 3
+          done
+          cat "$PUBLIC_GUI_ROOT/evidence/run.log"
+          exit 1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: w4-public-keep-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ env.PUBLIC_GUI_ROOT }}/evidence/keep-*
+          if-no-files-found: error
+          retention-days: 7
+      - name: Wait for ordinary candidate and original reviews
+        shell: bash
+        run: |
+          for attempt in $(seq 1 360); do
+            if test -r "$PUBLIC_GUI_ROOT/evidence/ended"; then
+              cat "$PUBLIC_GUI_ROOT/evidence/run.log"
+              exit "$(cat "$PUBLIC_GUI_ROOT/evidence/ended")"
+            fi
+            sleep 3
+          done
+          cat "$PUBLIC_GUI_ROOT/evidence/run.log"
+          exit 1
+      - name: Stop only this job's driver if still running
+        if: always()
+        shell: bash
+        run: |
+          if test -r "$PUBLIC_GUI_ROOT/driver.pid"; then
+            read -r driver < "$PUBLIC_GUI_ROOT/driver.pid"
+            if kill -0 "$driver" 2>/dev/null; then kill -TERM "$driver"; fi
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: w4-public-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ env.PUBLIC_GUI_ROOT }}/evidence
+          if-no-files-found: warn
+          retention-days: 7
