@@ -2,7 +2,19 @@ import assert from 'node:assert/strict'
 import { readFile, realpath, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { hash, horizonMs, until } from './pilot-installed-runtime.mjs'
+import { hash, horizonMs, run, until } from './pilot-installed-runtime.mjs'
+
+async function processIdentity(pid) {
+  if (process.platform === 'linux') {
+    const root = `/proc/${pid}`
+    return { command: (await readFile(join(root, 'cmdline'), 'utf8')).split('\0').filter(Boolean),
+      executable: await realpath(join(root, 'exe')) }
+  }
+  // ps exposes the real command on macOS. Arguments beginning with a flag delimit it.
+  const { stdout } = await run('ps', ['-ww', '-p', String(pid), '-o', 'command='])
+  const command = stdout.trim().split(/ (?=--)/)
+  return { command, executable: await realpath(command[0]) }
+}
 
 export async function startInstalledBrowser(repo, trial, record, { restart = false } = {}) {
   const { chromium } = await import(pathToFileURL(join(repo, 'node_modules', 'playwright', 'index.mjs')))
@@ -21,28 +33,30 @@ export async function startInstalledBrowser(repo, trial, record, { restart = fal
   const browser = await context.browser().newBrowserCDPSession()
   try {
     const version = await browser.send('Browser.getVersion')
-    const { arguments: command } = await browser.send('Browser.getBrowserCommandLine')
+    const { processInfo } = await browser.send('SystemInfo.getProcessInfo')
+    const browserPid = processInfo.find(item => item.type === 'browser')?.id
+    assert.ok(browserPid, 'Installed browser PID unavailable')
+    const { command, executable } = await processIdentity(browserPid)
     const profilePath = await realpath(command.find(arg => arg.startsWith('--user-data-dir=')).slice('--user-data-dir='.length))
     assert.equal(profilePath, await realpath(trial.profile))
     const { dev, ino } = await stat(profilePath)
     assert.ok(command.includes(`--load-extension=${extension}`))
     assert.ok(!command.includes('--no-sandbox'))
-    const { processInfo } = await browser.send('SystemInfo.getProcessInfo')
-    const browserPid = processInfo.find(item => item.type === 'browser')?.id
-    assert.ok(browserPid, 'Installed browser PID unavailable')
     record('installed_browser_identity', { restart, version, profileRequested: trial.profile, profilePath,
-      profileIdentity: [dev, ino], browserPid, command, extension, extensionId: id, workerUrl: worker.url(), manifest })
+      profileIdentity: [dev, ino], browserPid, command, executable, extension, extensionId: id, workerUrl: worker.url(), manifest })
   } finally { await browser.detach() }
 
   if (!restart) {
     const settings = await context.newPage()
+    const pairingKey = await trial.key()
     try {
       await settings.goto(`chrome-extension://${id}/settings.html`)
       await settings.locator('#port').fill(String(trial.helperPort))
-      await settings.locator('#key').fill(await trial.key())
+      await settings.locator('#key').fill(pairingKey)
       await settings.locator('#connect').click()
       await settings.locator('#result').filter({ hasText: 'Connected' }).waitFor({ timeout: horizonMs })
-    } finally { await settings.close() }
+    } catch (error) { throw Error((error.stack ?? error.message).replaceAll(pairingKey, '[redacted]')) }
+    finally { await settings.close() }
     record('paired_via_extension_settings', { extensionId: id, helperPort: trial.helperPort })
   }
 
