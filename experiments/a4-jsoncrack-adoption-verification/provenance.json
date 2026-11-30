@@ -8,6 +8,9 @@
   "publicSaveStoreId": "c6f19361-eb1f-4e57-ad22-1a190eb53bcb",
   "sourceSaveVariant": "original",
   "sourceSaveRevision": 1,
-  "patchMode": "generate with exact frozen adoption.sh using native UI save because the public cold renderer stopped before the patch step",
-  "patchSha256": null
+  "patchMode": "direct replay of the final public artifact, byte-identical to the first independent production run",
+  "patchSha256": "226a5fc315e626deb0a906e9256459138593f683b3d78ac24797104aa6b80b46",
+  "finalPublicRunId": 46422542094,
+  "finalPublicArtifactId": 15379587877,
+  "finalPublicArtifactSha256": "1187fc3e85ce76fe718fb195eae5b91582335aa7c4d6abe56b4c6427d34733d8"
 }

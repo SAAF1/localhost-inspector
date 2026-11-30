@@ -94,7 +94,7 @@ async function native(page, name) {
   const region = page.getByRole("main", { name: "JSON Crack design region" });
   const graph = region.locator('[aria-label="Reusable JSON Crack graph"] .jsoncrack-space');
   await graph.getByText(example.fruits[0].name, { exact: false }).first().waitFor({ timeout: 20000 });
-  const treeLabel = region.getByText("fruits:", { exact: true });
+  const treeLabel = region.locator("label").getByText("fruits:", { exact: true });
   await treeLabel.waitFor({ timeout: 10000 });
   const tree = await treeLabel.locator("xpath=ancestor::ul[1]").textContent();
   const metrics = await measure(graph);
@@ -113,8 +113,32 @@ async function native(page, name) {
   return { metrics, tree, authoringSurface: "absent", requests };
 }
 
+async function preferenceFlow(page, destination) {
+  await open(page, "/editor");
+  await page.getByRole("button", { name: "Stay in JSON Crack" }).click({ timeout: 12000 });
+  const stockGraph = page.locator(".jsoncrack-space").first();
+  await stockGraph.getByText(example.fruits[0].name, { exact: false }).first().waitFor({ timeout: 20000 });
+  await page.getByTitle("Light Mode", { exact: true }).click();
+  await page.locator('html[data-mantine-color-scheme="light"]').waitFor({ state: "attached" });
+  const before = { darkMode: await persistedTheme(page), graph: (await measure(stockGraph)).appearance.background };
+  assert.deepEqual(before, { darkMode: false, graph: "rgb(247, 247, 247)" });
+  if (destination === "/native-graph") {
+    await native(page, "preference-repeat-native-1280");
+  } else {
+    await open(page, destination);
+  }
+  const afterVisit = { path: destination, darkMode: await persistedTheme(page), documentTheme: await page.locator("html").getAttribute("data-mantine-color-scheme") };
+  await open(page, "/editor");
+  await stockGraph.getByText(example.fruits[0].name, { exact: false }).first().waitFor({ timeout: 20000 });
+  const metrics = await measure(stockGraph);
+  const returnToEditor = { darkMode: await persistedTheme(page), graph: metrics.appearance.background, documentTheme: metrics.rootTheme };
+  await capture(page, destination === "/docs" ? "preference-control-editor-1280" : "preference-repeat-editor-1280");
+  return { before, afterVisit, returnToEditor };
+}
+
 try {
-  const profile = await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1, locale: "en-US", timezoneId: "UTC" });
+  const options = { viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1, locale: "en-US", timezoneId: "UTC" };
+  const profile = await browser.newContext(options);
   const adopted = await profile.newPage();
   await check("adopted", adopted, () => native(adopted, "adopted-native-1280"));
   const ordinary = await profile.newPage();
@@ -160,6 +184,10 @@ try {
     await graph.getByText(ordinaryMarker, { exact: false }).first().waitFor({ timeout: 12000 });
     return { metrics: await measure(graph), persistedDarkMode: await persistedTheme(ordinary) };
   });
+  const control = await (await browser.newContext(options)).newPage();
+  await check("preference_control_docs", control, () => preferenceFlow(control, "/docs"));
+  const repeat = await (await browser.newContext(options)).newPage();
+  await check("preference_repeat_adopted", repeat, () => preferenceFlow(repeat, "/native-graph"));
 } finally {
   await browser.close();
 }
