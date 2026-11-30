@@ -325,7 +325,7 @@
               c.styles = c.styles.filter(p => p !== field)
               continue
             }
-              if (!part || (c.cssReady?.[field] && !part.depth && !retune.supports({ prepared: { ...c, part } }))) continue
+            if (!part || (c.cssReady?.[field] && !part.depth && !retune.supports({ prepared: { ...c, part } }))) continue
             c.parts[field] = part
             if (!c.styles.includes(field)) c.styles.push(field)
           }

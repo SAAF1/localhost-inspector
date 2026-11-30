@@ -93,10 +93,12 @@ async function enter(session, pixels) {
 }
 
 async function scopeReceipt(session, selector) {
-  return session.worker.evaluate(async ({ pageOrigin, selector }) => {
+  const documentId = await session.page.locator('#app-preview').getAttribute('data-inspector-document')
+  assert.ok(documentId, 'The installed extension must publish its attached app document')
+  return session.worker.evaluate(async ({ pageOrigin, documentId, selector }) => {
     const [tab] = await chrome.tabs.query({ url: pageOrigin + '/__inspector-flow/*' })
-    const results = await chrome.scripting.executeScript({
-      target: { tabId: tab.id, allFrames: true },
+    const [{ result }] = await chrome.scripting.executeScript({
+      target: { tabId: tab.id, documentIds: [documentId] },
       func: selector => {
         const target = document.querySelector(selector)
         const ui = window.LocalhostInspector
@@ -112,8 +114,8 @@ async function scopeReceipt(session, selector) {
       },
       args: [selector],
     })
-    return results.find(row => row.result !== undefined)?.result
-  }, { pageOrigin: new URL(session.page.url()).origin, selector })
+    return result
+  }, { pageOrigin: new URL(session.page.url()).origin, documentId, selector })
 }
 const styles = (view, selector) => view.locator(selector).evaluateAll(nodes => nodes.map(node => getComputedStyle(node).fontSize))
 const calendar = '.calendar-monthbar__title'
@@ -274,6 +276,65 @@ async function monthTitle(session, candidate, studioDir) {
   assert.equal(tree(app), sourceBefore)
   assert.equal(git(app, 'status', '--porcelain'), '')
   record('09 source handoff offer, serving source retained', { operation: final.id, sourceBefore, sourceAfter: tree(app), status: final.status })
+  await acceptMonthTitle(candidate, studioDir, final)
+}
+
+async function acceptMonthTitle(candidate, studioDir, final) {
+  const app = join(candidate, 'app')
+  const sourcePath = 'src/styles/components.css'
+  const file = join(app, sourcePath)
+  const previous = await readFile(file, 'utf8')
+  const declaration = /(\.calendar-monthbar__title\s*\{[^}]*\bfont-size:\s*)28px(?=;)/g
+  assert.equal([...previous.matchAll(declaration)].length, 1)
+  const updated = previous.replace(declaration, (_, prefix) => prefix + '26px')
+  assert.notEqual(updated, previous)
+  const { project, revision } = candidateHandoff(candidate)
+  // A public development self-check can use the known historical source owner.
+  // Independent cases prepare a separate product request and oracle.
+  await writeFile(file, updated)
+  const diff = git(app, 'diff', '--', sourcePath)
+  await writeFile(join(evidence, '09-accepted-source.patch'), diff + '\n')
+  const command = (mode, ...args) => JSON.parse(execFileSync(process.execPath,
+    [join(repo, 'local-helper.mjs'), join(studioDir, 'helper'), mode, String(designPort), ...args],
+    { env: { ...process.env, INSPECTOR_HELPER_PORT: String(helperPort) }, encoding: 'utf8' }))
+  const studio = JSON.parse(await readFile(join(studioDir, 'studio.json'), 'utf8'))
+  const helperPort = studio.helperPort
+  const designPort = studio.versions.find(item => item.id === 'a').port
+  const build = start('Tasker ordinary accepted build', 'npm', ['run', 'build'], app)
+  const result = await Promise.race([build.exit, delay(60_000, null, { ref: false })])
+  assert.equal(result?.code, 0, build.output)
+  services.delete(build)
+  record('process exited', { label: build.label, ...result })
+  const port = await availablePort()
+  const server = start('Tasker ordinary accepted app', 'npm', ['run', 'preview', '--', '--host', '127.0.0.1', '--port', String(port), '--strictPort'], app)
+  try {
+    await waitFor(() => listening(port), 'Accepted ordinary Tasker did not listen')
+    const basis = command('verification-basis', 'dist')
+    await launchOrdinary(origin(port), async view => {
+      await nav(view, 'Calendar')
+      await title(view).waitFor()
+      assert.deepEqual(await styles(view, calendar), ['26px'])
+      assert.deepEqual(await styles(view, calendarPeers), ['30px', '12px'])
+      await calendarControls(view)
+      assert.equal(await view.locator('[data-li-contract], [data-li-revision], #localhost-inspector').count(), 0)
+      assert.equal(await view.locator('html').evaluate(() => document.adoptedStyleSheets.length), 0)
+    })
+    assert.deepEqual(command('verification-basis', 'dist'), basis)
+    assert.match(diff, /- {2}font-size: 28px;\n\+ {2}font-size: 26px;/)
+    record('09 ordinary accepted source verified before completing', { operation: final.id, changed: sourcePath, basis,
+      sourceBefore: sha(previous), sourceAfter: sha(updated), observed: ['26px', '30px', '12px'], port })
+    const report = join(evidence, '09-completion-report.json')
+    await writeFile(report, JSON.stringify({ projectId: project.id, revision, sourceBasis: basis,
+      verified: [{ id: final.id, summary: 'Ordinary Tasker showed the existing Calendar month title class at 26px with its peers and month controls preserved.' }] }, null, 2) + '\n')
+    const receipt = command('complete', report)
+    assert.ok(receipt.completed.some(item => item.id === final.id && item.sourceDigest === basis.digest))
+    assert.equal(candidateHandoff(candidate).operations.some(item => item.id === final.id), false)
+    record('09 ordinary completion retired the original final operation', { operation: final.id, receipt })
+  } finally {
+    await stop(server)
+    assert.equal(await listening(port), false)
+    record('ordinary accepted Tasker port closed', { port })
+  }
 }
 
 async function ruleRecovery(session, candidate) {
@@ -305,10 +366,11 @@ async function ruleRecovery(session, candidate) {
   record('retune scoped class cohort', { requested: '13px', scope, owner: a.scope, operation: a.id, cohort: baseline.length,
     before: baseline, after: await styles(frame, counts), peers, rules: aRules, fallbackUsed: false })
 
-  const frameInjection = task => session.worker.evaluate(async ({ pageOrigin, task }) => {
+  const documentId = await session.page.locator('#app-preview').getAttribute('data-inspector-document')
+  const frameInjection = task => session.worker.evaluate(async ({ pageOrigin, documentId, task }) => {
     const [tab] = await chrome.tabs.query({ url: pageOrigin + '/__inspector-flow/*' })
-    const results = await chrome.scripting.executeScript({
-      target: { tabId: tab.id, allFrames: true },
+    const [{ result }] = await chrome.scripting.executeScript({
+      target: { tabId: tab.id, documentIds: [documentId] },
       func: task => {
         const count = document.querySelector('.calendar-day__count')
         if (!count) return
@@ -334,8 +396,8 @@ async function ruleRecovery(session, candidate) {
       },
       args: [task],
     })
-    return results.find(row => row.result !== undefined)?.result
-  }, { pageOrigin: new URL(session.page.url()).origin, task })
+    return result
+  }, { pageOrigin: new URL(session.page.url()).origin, documentId, task })
   assert.deepEqual(await frameInjection('watch'), { watching: true })
   await enter(session, 15)
   const notice = await waitFor(async () => {

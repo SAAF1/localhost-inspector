@@ -38,7 +38,7 @@ function observation(h) {
 }
 
 test('prepared class preview follows native controls and restores the previous Retune rule after insertRule throws', async t => {
-  const h = await createHarness({ authoredUse: true, preparedPreviews: true, pendingEdits: true,
+  const h = await createHarness({ authoredUse: true, preparedPreviews: true, pendingEdits: true, failSave: 3,
     flowPages: { '/': { body } } })
   try {
     await h.open()
@@ -84,6 +84,11 @@ test('prepared class preview follows native controls and restores the previous R
     await h.settled()
     await check('20px', '20px')
     assert.deepEqual((await h.journal()).map(edit => edit.requested), ['16px', '20px'])
+    await h.enter('Font size', 22)
+    await h.settled()
+    assert.match(await h.host.locator('#status').textContent(), /Simulated save failure/)
+    await check('20px', '20px')
+    assert.deepEqual((await h.journal()).map(edit => edit.requested), ['16px', '20px'])
 
     await h.app.locator('#primary').evaluate(node => node.replaceWith(node.cloneNode(true)))
     await h.select('#primary')
@@ -91,6 +96,13 @@ test('prepared class preview follows native controls and restores the previous R
     await h.previewAction('Show original')
     await check('12px')
     await h.previewAction('Show previews')
+    await check('20px', '20px')
+    await h.page.setViewportSize({ width: 280, height: 900 })
+    await h.page.waitForFunction(input => !document.adoptedStyleSheets.some(sheet =>
+      Array.from(sheet.cssRules).some(rule => rule.cssText.includes(input))), input)
+    assert.deepEqual((await observation(h)).sizes, ['9px', '9px', '12px', '15px'])
+    await h.page.setViewportSize({ width: 1100, height: 1400 })
+    await h.page.waitForFunction(() => getComputedStyle(document.querySelector('#primary')).fontSize === '20px')
     await check('20px', '20px')
     await h.app.locator('#primary').evaluate(node => { node.className = 'lookalike' })
     await h.showEdits()
