@@ -1,0 +1,50 @@
+name: Public A5 DrawDB preparation
+
+on:
+  push:
+    branches: [experiment/preview-frameworks-20261130-r01/a5-preparation]
+    paths:
+      - '.github/workflows/public-a5-drawdb-preparation.yml'
+      - 'tests/pilots/gui-drawdb/**'
+
+permissions:
+  contents: read
+
+jobs:
+  preparation:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.22.3
+      - name: Build the frozen extension and unmodified DrawDB
+        run: |
+          mkdir -p "$RUNNER_TEMP/a5-public-evidence"
+          {
+            node --version
+            npm --version
+            command -v lsof || (sudo apt-get update && sudo apt-get install -y lsof)
+            npm ci --no-audit --no-fund
+            npm run build
+            npx playwright install --with-deps chromium
+            git clone --quiet --filter=blob:none https://github.com/drawdb-io/drawdb.git "$RUNNER_TEMP/a5-drawdb"
+            git -C "$RUNNER_TEMP/a5-drawdb" checkout --quiet --detach 0d963ec24f550eb86d0947f8d4a6f1443267b057
+            HUSKY=0 npm --prefix "$RUNNER_TEMP/a5-drawdb" ci --no-audit --no-fund
+            npm --prefix "$RUNNER_TEMP/a5-drawdb" run build
+          } 2>&1 | tee "$RUNNER_TEMP/a5-public-evidence/setup.log"
+      - name: Verify ordinary state and the installed Alternatives request path
+        run: |
+          node tests/pilots/gui-drawdb/public-preparation.mjs "$RUNNER_TEMP/a5-drawdb" "$RUNNER_TEMP/a5-public-evidence" \
+            2>&1 | tee "$RUNNER_TEMP/a5-public-evidence/console.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: a5-drawdb-public-preparation
+          path: ${{ runner.temp }}/a5-public-evidence/
+          if-no-files-found: error
+          retention-days: 7
