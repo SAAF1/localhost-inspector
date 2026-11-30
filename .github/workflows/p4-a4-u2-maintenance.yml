@@ -1,4 +1,4 @@
-name: Independent native maintenance observer follow-up
+name: Independent native maintenance exact controls
 on:
   push:
     branches: [experiment/preview-frameworks-20261130-r01/p4-a4-u2-maintenance]
