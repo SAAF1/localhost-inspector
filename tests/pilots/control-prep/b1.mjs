@@ -160,6 +160,7 @@ try {
     activePage = page
     await page.goto(origin + drawdb.route)
     if (i < 2) await editorReady(page)
+    else await page.waitForURL('**/editor/diagrams/' + sentinel.state.diagramIds[0])
     const before = await dataReceipt(page, i === 2 ? 1 : 0)
     assert.equal(new URL(before.url).pathname.startsWith(drawdb.route), true)
     assert.equal(before.controlledServiceWorker, false)
@@ -196,7 +197,9 @@ try {
   const helperEnv = { ...process.env, INSPECTOR_HELPER_PORT: String(config.helperPort) }
   async function helper(...args) {
     const { stdout } = await exec(process.execPath, [join(repo, 'local-helper.mjs'), state, ...args], { env: helperEnv })
-    return stdout.trim().split('\n').map(line => JSON.parse(line))
+    return args[0] === 'status'
+      ? stdout.trim().split('\n').map(line => JSON.parse(line))
+      : [JSON.parse(stdout)]
   }
   const status = await helper('status')
   const versions = []
