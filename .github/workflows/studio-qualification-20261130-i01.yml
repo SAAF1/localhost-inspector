@@ -1,0 +1,51 @@
+name: Independent installed Studio qualification (20261130-i01)
+on:
+  push:
+    branches: [experiment/inspector-integration/20261130-i01/w5]
+    paths:
+      - .github/workflows/studio-qualification-20261130-i01.yml
+      - tests/pilots/studio-qualification/**
+permissions:
+  contents: read
+jobs:
+  installed-studio:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Provision exact product and untouched ordinary app
+        env:
+          VITE_LOCAL_ONLY: 'true'
+        run: |
+          set -euo pipefail
+          git worktree add --detach "$RUNNER_TEMP/inspector-i01" 2807e47aea422aa83697a3aeda6c2f3042a3fe36
+          git clone --quiet https://github.com/timh-dev/startup-page.git "$RUNNER_TEMP/public-input-i01"
+          git -C "$RUNNER_TEMP/public-input-i01" checkout --quiet --detach 01352d61776c29101463b5501aec1a8f198df6d6
+          if ! command -v lsof; then sudo apt-get update && sudo apt-get install -y lsof; fi
+          if ! test -x /usr/sbin/lsof; then sudo ln -s "$(command -v lsof)" /usr/sbin/lsof; fi
+          npm ci
+          npm --prefix "$RUNNER_TEMP/inspector-i01" ci
+          npm --prefix "$RUNNER_TEMP/inspector-i01" run build
+          npx playwright install --with-deps chromium
+          npm install --global pnpm@11.2.2
+          pnpm --dir "$RUNNER_TEMP/public-input-i01" install --frozen-lockfile
+          pnpm --dir "$RUNNER_TEMP/public-input-i01" run build:local
+      - name: Observe an installed Studio edit and Undo
+        env:
+          VITE_LOCAL_ONLY: 'true'
+        run: |
+          node tests/pilots/studio-qualification/installed.mjs "$RUNNER_TEMP/inspector-i01" "$RUNNER_TEMP/public-input-i01" "$RUNNER_TEMP/qa-runtime" "$RUNNER_TEMP/qa-public-evidence"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: installed-public-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/qa-public-evidence/installed-public-receipt.json
+          if-no-files-found: warn
+          retention-days: 14
