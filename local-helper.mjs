@@ -1,13 +1,14 @@
 import { helperHost, helperPort } from './helper-port.mjs'
-import { constants } from 'node:fs'
+import { constants, renameSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { execFile } from 'node:child_process'
 import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
-import { access, mkdir, readFile, realpath, rename, stat, writeFile } from 'node:fs/promises'
+import { access, mkdir, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { promisify } from 'node:util'
 import { discoverVariablesCatalog } from './variables-catalog.mjs'
 import { completeHandoff } from './complete-handoff.mjs'
+import { completionSourceBasis, requireCompletionSourceBasis } from './completion-source-basis.mjs'
 import { declaresVariable, journalTarget, textStyleProperties, validRoute, variableName } from './journal-values.mjs'
 import { journalValidators } from './journal-records.mjs'
 import { applyJournalOperation, journalSnapshot, requireRevision } from './journal-operations.mjs'
@@ -27,20 +28,27 @@ const catalogKinds = new Map([
   ['register-font-families', 'font-families'],
   ['register-text-styles', 'text-styles'],
 ])
-if (!root || (!['bind', 'status', 'handoff', 'proposal-readiness', 'complete', 'serve', 'register-button-size', 'copy-registrations', 'visual-evidence', 'authorize-authored-use'].includes(mode) && !catalogKinds.has(mode))) {
-  throw Error('Usage: local-helper.mjs <state-dir> bind <port> <repo-dir> | register-colors/register-spacing/register-font-families/register-text-styles <port> <relative.css> <name>... | register-button-size <port> <target-key> <relative-source> | copy-registrations <original-port> <proposal-port> | status | handoff <port> | complete <port> <report.json> | visual-evidence <port> on|off | serve')
+if (!root || (!['bind', 'status', 'handoff', 'proposal-readiness', 'verification-basis', 'complete', 'serve', 'register-button-size', 'copy-registrations', 'visual-evidence', 'authorize-authored-use'].includes(mode) && !catalogKinds.has(mode))) {
+  throw Error('Usage: local-helper.mjs <state-dir> bind <port> <repo-dir> | register-colors/register-spacing/register-font-families/register-text-styles <port> <relative.css> <name>... | register-button-size <port> <target-key> <relative-source> | copy-registrations <original-port> <proposal-port> | status | handoff <port> | verification-basis <port> [relative artifact ...] | complete <port> <report.json> | visual-evidence <port> on|off | serve')
 }
-if (!['handoff', 'proposal-readiness', 'complete'].includes(mode)) await mkdir(root, { recursive: true, mode: 0o700 })
+if (!['handoff', 'proposal-readiness', 'verification-basis', 'complete'].includes(mode)) await mkdir(root, { recursive: true, mode: 0o700 })
 const configPath = join(root, 'bindings.json')
 const keyPath = join(root, 'pairing-key')
 const read = async (file, fallback) => readFile(file, 'utf8').then(JSON.parse).catch(error => {
   if (error.code === 'ENOENT') return fallback
   throw error
 })
-async function atomic(file, value) {
+async function atomic(file, value, beforeReplace) {
   const temp = file + '.' + randomUUID() + '.tmp'
-  await writeFile(temp, JSON.stringify(value, null, 2) + '\n', { flag: 'wx', mode: 0o600, flush: true })
-  await rename(temp, file)
+  try {
+    await writeFile(temp, JSON.stringify(value, null, 2) + '\n', { flag: 'wx', mode: 0o600, flush: true })
+    if (!beforeReplace) return await rename(temp, file)
+    beforeReplace()
+    renameSync(temp, file)
+  } catch (error) {
+    await rm(temp, { force: true }).catch(() => {})
+    throw error
+  }
 }
 function printJson(value) {
   return new Promise((resolve, reject) => {
@@ -301,6 +309,17 @@ if (mode === 'handoff' || mode === 'proposal-readiness') {
   process.exit(0)
 }
 
+if (mode === 'verification-basis') {
+  const [port, ...artifacts] = args
+  const origin = originFor(port)
+  const bindings = await read(configPath, {})
+  const binding = bindings[origin]
+  if (!binding) throw Error('No saved project connection for this origin')
+  await verify(binding)
+  await printJson(completionSourceBasis(binding, root, artifacts))
+  process.exit(0)
+}
+
 if (mode === 'complete') {
   const [port, reportPath] = args
   if (args.length !== 2) throw Error('Expected a port and a completion report path')
@@ -463,8 +482,10 @@ async function handle(message) {
     const { completed, retired } = completeHandoff(binding, journal, message.report, new Date().toISOString())
     const retiredIds = new Set(retired)
     await verifyPublishedDefinitions(binding, originalEdits.filter(edit => retiredIds.has(edit.id)), journal.textStyleDefinitions)
+    const sourceBasis = message.report.sourceBasis
+    for (const entry of completed) entry.sourceDigest = sourceBasis?.digest
     journal.revision++
-    await atomic(file, journal)
+    await atomic(file, journal, () => requireCompletionSourceBasis(binding, root, sourceBasis))
     const imageCleanupFailed = await removeVisualEvidence(root, binding, retired)
     return { revision: journal.revision, completed, imageCleanupFailed, reloadInspector: true }
   }

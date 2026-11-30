@@ -21,6 +21,9 @@ const original = manifest.sites.find((s) => s.id === changes[0].prepared.site).o
 assert.equal(src.split(original).length, 2)
 assert.ok(original.includes('px-[16px]') && original.includes('onNext'))
 await writeFile(path, src.replace(original, original.replace('px-[16px]', 'px-[28px]')))
+process.env.INSPECTOR_HELPER_PORT = String(studio.helperPort)
+const basis = () => helperResult(join(root, 'helper'), 'verification-basis', String(version.port))
+const sourceBasis = basis()
 const b = await chromium.launch()
 try {
   for (const v of [studio.versions[0], version]) {
@@ -57,13 +60,14 @@ try {
       await server.close()
     }
   }
-  process.env.INSPECTOR_HELPER_PORT = String(studio.helperPort)
+  assert.deepEqual(basis(), sourceBasis)
   const receipt = join(await mkdtemp(join(tmpdir(), 'portal-retained-')), 'verification.json')
   await writeFile(
     receipt,
     JSON.stringify({
       projectId: handoff.project.id,
       revision: handoff.revision,
+      sourceBasis,
       verified: [
         {
           id: handoff.operations[0].id,

@@ -229,6 +229,8 @@ async function queueTrial() {
   await server.close()
   await writeFile(file, initial.replace('wide ? 14 : 8', "'var(--space-roomy)'"))
   server = await start(app, map, manifest, n, true)
+  const basis = async () => JSON.parse(await cli('verification-basis', String(n)))
+  const sourceBasis = await basis()
   page = await pageAt(server.origin, 'article')
   assert.equal(await page.locator('[data-li-revision],#localhost-inspector,[data-inspector-instance]').count(), 0)
   assert.equal(await page.evaluate(() => document.adoptedStyleSheets.length), 0)
@@ -239,12 +241,14 @@ async function queueTrial() {
   await click('Scene')
   await expectGap(rows(), 30)
   assert.equal(await actions().locator('svg circle').count(), 1)
+  assert.deepEqual(await basis(), sourceBasis)
   const report = join(root, 'verified.json')
   await writeFile(
     report,
     JSON.stringify({
       projectId: handoff.project.id,
       revision: handoff.revision,
+      sourceBasis,
       verified: [
         {
           id: op.id,

@@ -58,14 +58,18 @@ try {
   assert.equal(plan.operations[0].scope, 'selected-record')
   result.plan = plan.operations
   result.staged = keepStudio(candidate.directory)
+  const basis = () => helperResult(join(directory, 'helper'), 'verification-basis', String(candidate.port))
+  const sourceBasis = basis()
   browser = await chromium.launch({ headless: true })
   result.ordinaryCandidate = await ordinary(candidate.app, after)
+  assert.deepEqual(basis(), sourceBasis)
   const report = join(directory, 'verified-record-radius-report.json')
   await writeFile(
     report,
     JSON.stringify({
       projectId: plan.project.id,
       revision: plan.revision,
+      sourceBasis,
       verified: [
         {
           id: plan.operations[0].id,

@@ -82,6 +82,9 @@ try {
     cssFile,
     css.replace(rule, rule + '\n.book-card:where(.library-book-card) {\n  gap: var(--space-8);\n}'),
   )
+  process.env.INSPECTOR_HELPER_PORT = String(studio.helperPort)
+  const basis = () => helperResult(join(dir, 'helper'), 'verification-basis', String(retained.port))
+  const sourceBasis = basis()
   const ordinary = await clean(retained)
   for (const width of [1440, 800, 600]) {
     const originalState = await observation(baseline, width, true),
@@ -110,13 +113,14 @@ try {
     '37px',
   )
   assert.equal(await p.locator('article.book-card .book-card').evaluate((n) => getComputedStyle(n).gap), '12px')
-  process.env.INSPECTOR_HELPER_PORT = String(studio.helperPort)
+  assert.deepEqual(basis(), sourceBasis)
   const report = join(await mkdtemp(join(tmpdir(), 'bookshelf-verification-')), 'report.json')
   await writeFile(
     report,
     JSON.stringify({
       projectId: handoff.project.id,
       revision: handoff.revision,
+      sourceBasis,
       verified: [
         {
           id: op.id,
