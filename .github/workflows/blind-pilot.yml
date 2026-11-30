@@ -1,134 +1,68 @@
-name: Experimental public subject pilot
+name: QA ordinary subject provisioning
 on:
   push:
-    branches: [experiment/ai-onboarding-cloud-2026-11-29]
-    paths:
-      - tests/pilots/blind/requests/tasker-setup.txt
-      - tests/pilots/blind/requests/sprint-setup.txt
-      - tests/pilots/blind/requests/tasker-evaluate.txt
-      - tests/pilots/blind/requests/sprint-evaluate.txt
+    branches: [experiment/preview-frameworks-20261130-r01/qa-provision]
 
 permissions:
   contents: read
-  actions: read
-
-env:
-  INSPECTOR_FREEZE: 50bdabc519d12b46a4456e9b30f671c5a917fdf0
 
 jobs:
-  select:
-    runs-on: ubuntu-22.04
-    outputs:
-      matrix: ${{ steps.requests.outputs.matrix }}
-      count: ${{ steps.requests.outputs.count }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - id: requests
-        env:
-          BEFORE: ${{ github.event.before }}
-        run: bash tests/pilots/blind/select-requests.sh "$BEFORE" "$GITHUB_SHA" "$INSPECTOR_FREEZE" >> "$GITHUB_OUTPUT"
-
-  pilot:
-    needs: select
-    if: needs.select.outputs.count != '0'
-    strategy:
-      fail-fast: false
-      matrix: ${{ fromJSON(needs.select.outputs.matrix) }}
-    name: ${{ matrix.label }}
-    runs-on: ubuntu-22.04
-    timeout-minutes: 28
+  ordinary-subject:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
     env:
-      PILOT_SUBJECT: ${{ matrix.subject }}
-      PILOT_STAGE: ${{ matrix.stage }}
-      PILOT_ARM: ${{ matrix.arm }}
+      HUSKY: 0
+      SUBJECT_QA_SOURCE: ${{ runner.temp }}/qa-ordinary-subject
+      SUBJECT_QA_EVIDENCE: ${{ runner.temp }}/qa-ordinary-evidence
     steps:
-      - name: Initialize public evidence
-        run: |
-          PILOT_WORK_DIR="$RUNNER_TEMP/subject-work"
-          PILOT_EVIDENCE_DIR="$RUNNER_TEMP/subject-evidence"
-          {
-            printf 'INSPECTOR_CHECKOUT=%s\n' "$GITHUB_WORKSPACE/inspector-frozen"
-            printf 'PILOT_DRIVER_CHECKOUT=%s\n' "$GITHUB_WORKSPACE/pilot-driver"
-            printf 'PILOT_WORK_DIR=%s\n' "$PILOT_WORK_DIR"
-            printf 'PILOT_EVIDENCE_DIR=%s\n' "$PILOT_EVIDENCE_DIR"
-          } >> "$GITHUB_ENV"
-          mkdir -p "$PILOT_WORK_DIR" "$PILOT_EVIDENCE_DIR"
-          jq -n --arg subject "$PILOT_SUBJECT" --arg stage "$PILOT_STAGE" --arg inspector "$INSPECTOR_FREEZE" \
-            --arg driver "$GITHUB_SHA" '{subject:$subject, stage:$stage, inspector:$inspector, driver:$driver}' \
-            > "$PILOT_EVIDENCE_DIR/run.json"
       - uses: actions/checkout@v4
         with:
-          path: pilot-driver
-          persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
-          ref: 50bdabc519d12b46a4456e9b30f671c5a917fdf0
-          path: inspector-frozen
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: inspector-frozen/package-lock.json
-      - name: Prepare single-job input recipient
-        if: matrix.stage == 'evaluate'
-        run: bash "$PILOT_DRIVER_CHECKOUT/tests/pilots/blind/receive-assessment.sh" prepare
-      - name: Share single-job public certificate
-        if: matrix.stage == 'evaluate'
-        uses: actions/upload-artifact@v4
-        with:
-          name: recipient-${{ matrix.label }}
-          path: ${{ runner.temp }}/subject-work/assessment-delivery/recipient.pem
-          retention-days: 1
-      - name: Build frozen Inspector and install matching Chromium
-        working-directory: inspector-frozen
+          node-version: 24.22.3
+      - name: Provision exact source and browser
         run: |
-          test "$(git rev-parse HEAD)" = "$INSPECTOR_FREEZE"
-          if ! test -x /usr/bin/lsof; then
-            sudo apt-get update
-            sudo apt-get install -y lsof
-          fi
-          npm ci
-          npx playwright install --with-deps chromium
-          npm run build
-      - name: Recover the pinned ordinary capture
-        if: matrix.stage == 'evaluate'
-        uses: actions/download-artifact@v4
-        with:
-          github-token: ${{ github.token }}
-          run-id: ${{ matrix.subject == 'sprint' && '46273231054' || '46273580800' }}
-          name: ${{ matrix.subject }}-setup
-          path: ${{ runner.temp }}/frozen-setup
-      - name: Locate the original map
-        if: matrix.stage == 'evaluate'
+          set -Eeuo pipefail
+          mkdir -p "$SUBJECT_QA_SOURCE" "$SUBJECT_QA_EVIDENCE"
+          {
+            uname -a
+            node --version
+            npm --version
+            npm ci --no-audit --no-fund
+            npx playwright install --with-deps chromium
+            "$(node -p 'require("playwright").chromium.executablePath()')" --version
+            sha256sum "$(node -p 'require("playwright").chromium.executablePath()')"
+            git -C "$SUBJECT_QA_SOURCE" init -q
+            git -C "$SUBJECT_QA_SOURCE" fetch -q --depth 1 https://github.com/drawdb-io/drawdb.git 0d963ec24f550eb86d0947f8d4a6f1443267b057
+            git -C "$SUBJECT_QA_SOURCE" checkout -q --detach FETCH_HEAD
+            test "$(git -C "$SUBJECT_QA_SOURCE" rev-parse HEAD)" = 0d963ec24f550eb86d0947f8d4a6f1443267b057
+            git -C "$SUBJECT_QA_SOURCE" rev-parse HEAD 'HEAD^{tree}'
+            (cd "$SUBJECT_QA_SOURCE" && printf '%s\n' 'c793e2893337dfb24f5534d8a8cf86ef5c5abf375c2b7bb688e56fa66600b4c1  package-lock.json' | sha256sum -c)
+            npm ci --prefix "$SUBJECT_QA_SOURCE" --no-audit --no-fund
+            npm run --prefix "$SUBJECT_QA_SOURCE" build
+            git -C "$SUBJECT_QA_SOURCE" status --porcelain
+          } 2>&1 | tee "$SUBJECT_QA_EVIDENCE/setup.log"
+      - name: Open production app, create a record, save and reopen
         run: |
-          case "$PILOT_SUBJECT" in
-            sprint) capture="$RUNNER_TEMP/frozen-setup/mapper" ;;
-            tasker) capture="$RUNNER_TEMP/frozen-setup/flow-capture" ;;
-          esac
-          test -s "$capture/map.json"
-          echo "PILOT_CAPTURE_DIR=$capture" >> "$GITHUB_ENV"
-      - name: Receive the private assessment
-        if: matrix.stage == 'evaluate'
-        run: bash "$PILOT_DRIVER_CHECKOUT/tests/pilots/blind/receive-assessment.sh" receive
-      - name: Run requested public driver
-        working-directory: pilot-driver
-        run: bash "tests/pilots/blind/$PILOT_SUBJECT/$PILOT_STAGE.sh"
-      - name: Verify Inspector freeze
+          set -Eeuo pipefail
+          timeout --signal=TERM --kill-after=10s 90s node tests/pilots/blind/ordinary-qa-subject.cjs 2>&1 |
+            tee "$SUBJECT_QA_EVIDENCE/observer.log"
+      - name: Verify cleanup
         if: always()
         run: |
-          if test -d "$INSPECTOR_CHECKOUT/.git"; then
-            test "$(git -C "$INSPECTOR_CHECKOUT" rev-parse HEAD)" = "$INSPECTOR_FREEZE"
-            test -z "$(git -C "$INSPECTOR_CHECKOUT" status --porcelain)"
-          fi
-      - name: Retain public evidence
+          set -Eeuo pipefail
+          mkdir -p "$SUBJECT_QA_EVIDENCE"
+          {
+            if lsof -nP -iTCP:4175 -sTCP:LISTEN; then exit 1; fi
+            if ps -eo comm,args | awk -v path="$RUNNER_TEMP/ordinary-u1-profile" '$1 ~ /^chrome/ && index($0,path) {print; found=1} END {exit !found}'; then exit 1; fi
+            echo "No QA browser or preview remains"
+          } | tee "$SUBJECT_QA_EVIDENCE/cleanup.log"
+      - name: Retain ordinary-session evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.label }}
-          path: ${{ runner.temp }}/subject-evidence
+          name: qa-ordinary-browser
+          path: ${{ env.SUBJECT_QA_EVIDENCE }}
           if-no-files-found: error
           retention-days: 7
