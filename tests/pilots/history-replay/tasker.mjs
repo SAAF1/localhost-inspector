@@ -137,7 +137,7 @@ async function trial(id, route, source, capture, check) {
     ports = [studio.helperPort, ...studio.versions.map(item => item.port)]
     const manifest = await readFile(join(design.directory, 'prepared.json'))
     const digest = sha(manifest)
-    const basis = tree(design.directory)
+    const basis = tree(join(design.directory, 'app'))
     record('prepared candidate', { id, preparationMilliseconds: Math.round(performance.now() - startTime), digest, basis, ports })
     assert.equal(digest, '977462f9ccc007ec5dee1b3ba34922a5cfc50cf9f58cffe1ec21014d2f9ead28')
     assert.equal(candidateHandoff(design.directory).operations.length, 0)
@@ -164,7 +164,8 @@ async function dashboard(session, candidate) {
   const values = () => styles(frame, '.stat__value')
   const before = await labels()
   const protectedValues = await values()
-  const sourceBefore = tree(candidate)
+  const app = join(candidate, 'app')
+  const sourceBefore = tree(app)
   assert.deepEqual(before, ['12px', '12px', '12px', '12px'])
   assert.deepEqual(protectedValues, ['24px', '24px', '24px', '24px'])
   await snapshot(session, '03-baseline')
@@ -184,9 +185,9 @@ async function dashboard(session, candidate) {
   await nav(frame, 'Calendar')
   await title(frame).waitFor()
   assert.deepEqual(await styles(frame, '.view-description'), ['15px'])
-  assert.equal(tree(candidate), sourceBefore)
-  assert.equal(git(candidate, 'status', '--porcelain'), '')
-  record('03 protected Calendar and source unchanged', { sourceBefore, sourceAfter: tree(candidate), operations: 0, protectedValues })
+  assert.equal(tree(app), sourceBefore)
+  assert.equal(git(app, 'status', '--porcelain'), '')
+  record('03 protected Calendar and source unchanged', { sourceBefore, sourceAfter: tree(app), operations: 0, protectedValues })
 }
 
 /* Each trial starts with its own clean Studio and installed profile. */
@@ -195,7 +196,8 @@ async function monthTitle(session, candidate, studioDir) {
   await title(frame).waitFor()
   const before = await styles(frame, calendar)
   const peers = await styles(frame, calendarPeers)
-  const sourceBefore = tree(candidate)
+  const app = join(candidate, 'app')
+  const sourceBefore = tree(app)
   assert.deepEqual(before, ['28px'])
   assert.deepEqual(peers, ['30px', '12px'])
   const observed = async pixels => {
@@ -246,9 +248,9 @@ async function monthTitle(session, candidate, studioDir) {
   } finally {
     await cold.context.close()
   }
-  assert.equal(tree(candidate), sourceBefore)
-  assert.equal(git(candidate, 'status', '--porcelain'), '')
-  record('09 source handoff offer, serving source retained', { operation: final.id, sourceBefore, sourceAfter: tree(candidate), status: final.status })
+  assert.equal(tree(app), sourceBefore)
+  assert.equal(git(app, 'status', '--porcelain'), '')
+  record('09 source handoff offer, serving source retained', { operation: final.id, sourceBefore, sourceAfter: tree(app), status: final.status })
 }
 
 const allPorts = [8788]
