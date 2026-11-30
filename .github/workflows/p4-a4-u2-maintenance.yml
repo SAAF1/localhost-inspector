@@ -1,4 +1,4 @@
-name: Independent native maintenance
+name: Independent native maintenance observer follow-up
 on:
   push:
     branches: [experiment/preview-frameworks-20261130-r01/p4-a4-u2-maintenance]
@@ -35,6 +35,7 @@ jobs:
         run: |
           set -Eeuo pipefail
           git diff --exit-code c97b04a6bf1e918f4a0353081eb98311d436188e HEAD -- experiments/a4-puck-native
+          git diff --exit-code 4d92ea1f232469e11ace3b10174dcb7ff81ba6e3 HEAD -- experiments/a4-jsoncrack-preparation
           mkdir -p "$RUNNER_TEMP/qa-bin" "$RUNNER_TEMP/ordinary" "$RUNNER_TEMP/subject"
           corepack enable --install-directory "$RUNNER_TEMP/qa-bin"
           echo "$RUNNER_TEMP/qa-bin" >> "$GITHUB_PATH"
