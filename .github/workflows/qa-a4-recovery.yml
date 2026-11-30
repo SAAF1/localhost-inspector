@@ -1,4 +1,5 @@
 name: Isolated A4 basis recovery evaluation
+# Repeat with the visible Outline tab and an explicit isolated-store identity check.
 on:
   push:
     branches: [experiment/preview-frameworks-20261130-r01/qa-a4-recovery]
