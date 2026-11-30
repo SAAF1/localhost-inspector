@@ -128,10 +128,14 @@ try {
   record('ordinary baseline', { data: ordinarySeed, visual: ordinaryVisual })
   await closeBrowser()
   const bankPage = await openBrowser('bank', false)
-  const bank = await bankSmoke(context, bankPage, ordinaryURL)
-  assert.equal(bank.blank.digest, ordinarySeed.digest)
-  record('Bank template fork, native table creation, save and reopen', bank)
-  await closeBrowser()
+  try {
+    const bank = await bankSmoke(context, bankPage, ordinaryURL)
+    assert.equal(bank.blank.digest, ordinarySeed.digest)
+    record('Bank template fork, native table creation, save and reopen', bank)
+  } catch (error) {
+    record('ordinary Bank onboarding observer failed', { error: error.stack })
+    process.exitCode = 1
+  } finally { await closeBrowser() }
   const fresh = await openBrowser('ordinary-reset', false)
   await fresh.goto(ordinaryURL + '/editor')
   await fresh.getByText('Choose a database', { exact: true }).waitFor()

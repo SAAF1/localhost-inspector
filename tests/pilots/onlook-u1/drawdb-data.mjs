@@ -56,7 +56,7 @@ export async function bankSmoke(context, page, origin) {
   const [diagram] = await Promise.all([context.waitForEvent('page'), fork.click()])
   await diagram.waitForURL('**/editor/templates/*')
   await diagram.locator('#canvas').waitFor()
-  const tableAction = diagram.locator('button').filter({ has: diagram.locator('svg path[d^="M4 2 L20 2 A4 4"]') })
+  const tableAction = diagram.locator('button').filter({ has: diagram.locator('svg path[d="M4 2 L20 2 A4 4 0 0 1 22 4 L22 14 M14 22 L4 22 A4 4 0 0 1 1 18 L1 4 A4 4 0 0 1 5 2 M22 17 L22 25 M18 21 L26 21 M1 8 L22 8"]') })
   await tableAction.click()
   await diagram.keyboard.press('Control+s')
   const saved = await checkpoint(diagram, 1)
