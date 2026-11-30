@@ -49,7 +49,7 @@ async function trial(testCase,perform,narrow=false) {
   let context
   let page
   function record(stage,details={}) {
-    const row={id:'20261130-r01/B1/U1/'+testCase+'/'+(rows.length+1),at:new Date().toISOString(),stage,...details}
+    const row={id:'20261130-r01/B1/U1/'+testCase+'/retry-after-navigation-observer/'+(rows.length+1),at:new Date().toISOString(),stage,...details}
     rows.push(row)
     console.log(JSON.stringify(row))
   }
@@ -88,9 +88,10 @@ async function trial(testCase,perform,narrow=false) {
     await settings.close()
     const catalog=context.pages()[0]
     catalog.setDefaultTimeout(7000)
-    await catalog.goto(version.origin+'/templates')
+    page=catalog
+    await catalog.goto(version.origin+'/templates',{waitUntil:'commit',timeout:15000})
     const template=catalog.getByText('Blog database schema',{exact:true})
-    await template.waitFor()
+    await template.waitFor({timeout:35000})
     async function fork() {
       const [editor]=await Promise.all([context.waitForEvent('page'),template.locator('..').getByRole('button').click()])
       editor.setDefaultTimeout(7000)
@@ -343,7 +344,7 @@ await trial('D08',async ({page,select,read,panel,record,catalog,version,context}
   await page.keyboard.press('Control+s')
   const shell=await context.newPage()
   try {
-    await shell.goto(version.origin+'/__inspector-flow/?page=%2Feditor&editor=extension')
+    await shell.goto(version.origin+'/__inspector-flow/?page=%2Feditor&editor=extension',{waitUntil:'domcontentloaded',timeout:10000})
     const picker=shell.getByRole('combobox',{name:'Design version'})
     await picker.waitFor({timeout:7000})
     record('actual design route alternatives affordance',{field,ordinary,ordinaryFileEscape:disappeared,unmodifiedFork:page.url(),
