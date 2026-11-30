@@ -2,8 +2,8 @@ import { applyCheckedSourcePatch, checkedSourcePatch, journalVerificationIdentit
   requireJournalIdentity, requireSourceBasis } from '../source-verification.mjs'
 import { candidateSourceBasis, candidateSourceTree, readProposal, withProposalAuthority } from './proposal-authority.mjs'
 import { proposalJournalState } from './proposal-journal.mjs'
-import { checkpointTree, keepProposalCheckpoint, saveProposal } from './proposal-record.mjs'
-import { applySourcePatch, git, snapshotFilePatch, sourcePatch } from './proposal-source.mjs'
+import { checkpointTree, keepProposalCheckpoint, proposalCheckpointFile, saveProposal } from './proposal-record.mjs'
+import { applySourcePatch, snapshotFilePatch, sourcePatch } from './proposal-source.mjs'
 
 function validIdentity(value) {
   return typeof value === 'string' && value.length > 0 && value.length <= 300 && !/[\u0000-\u001f]/.test(value)
@@ -18,12 +18,7 @@ function validateAlternatives(next, prior) {
 }
 
 export function readProposalSnapshot(directory, checkpoint, path) {
-  const record = readProposal(directory)
-  checkpointTree(record, checkpoint)
-  if (typeof path !== 'string' || !path || path.split('/').some(part => !part || ['.', '..', '.git'].includes(part)) || /[\\\u0000]/.test(path)) {
-    throw Error('Expected a relative proposal snapshot file path.')
-  }
-  return git(record.appRoot, ['show', checkpoint + ':' + path])
+  return proposalCheckpointFile(readProposal(directory), checkpoint, path)
 }
 
 function candidateRecord(record, alternatives) {

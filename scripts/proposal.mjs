@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { applyMergedChanges, candidateFiles, commitTree, directoryId, files, git, inside, snapshot, validatePath } from './proposal-source.mjs'
+import { refreshOwnerCheckpoint, requireAlternativesOwner } from './proposal-owner.mjs'
 import { checkRefresh } from './proposal-journal.mjs'
 import { readProposalRecord, saveProposal } from './proposal-record.mjs'
 import { currentSourceBasis, withSourceLock } from '../source-verification.mjs'
@@ -109,6 +110,8 @@ export async function refreshProposal(proposalDir, destination) {
     const prior = readProposal(proposalDir)
     if (prior.status !== 'draft' || prior.candidateWrite) throw Error('Only a draft can be refreshed.')
     const context = await checkRefresh(proposalDir) ?? prior.context
+    const ownerCheckpoint = refreshOwnerCheckpoint(prior.alternatives?.phase)
+    if (ownerCheckpoint) requireAlternativesOwner(prior, ownerCheckpoint)
     const fresh = initializeProposal(prior.sourceRoot, destination, false)
     try {
       git(fresh.appRoot, ['fetch', '--no-tags', '--no-write-fetch-head', prior.appRoot, 'refs/inspector/basis',
@@ -127,15 +130,22 @@ export async function refreshProposal(proposalDir, destination) {
       git(fresh.appRoot, ['read-tree', merged])
       fresh.refreshedFrom = { proposalDir, basis: prior.basis }
       fresh.authorityVersion = 1
-      if (prior.alternatives) fresh.alternatives = { ...prior.alternatives,
-        sourceDigest: currentSourceBasis(fresh.appRoot, { originalRoot: fresh.sourceRoot }).digest }
       if (context !== undefined) fresh.context = context
       await checkRefresh(proposalDir)
+      const checkRetainedOwner = ownerCheckpoint ? () => {
+        requireAlternativesOwner(prior, ownerCheckpoint)
+        requireAlternativesOwner(fresh, ownerCheckpoint)
+      } : undefined
+      if (prior.alternatives) {
+        fresh.alternatives = { ...prior.alternatives }
+        checkRetainedOwner?.()
+        fresh.alternatives.sourceDigest = currentSourceBasis(fresh.appRoot, { originalRoot: fresh.sourceRoot }).digest
+      }
       saveProposal(destination, fresh)
       // The fresh record is inactive until this atomic replacement links it.
       // A cold reader cannot advance a partially published successor.
       saveProposal(proposalDir, { ...prior, authorityVersion: 1, status: 'superseded',
-        successor: { proposalDir: destination, basis: fresh.basis } })
+        successor: { proposalDir: destination, basis: fresh.basis } }, checkRetainedOwner)
       return fresh
     } catch (error) {
       rmSync(destination, { recursive: true, force: true })

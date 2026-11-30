@@ -2,6 +2,7 @@ import { realpathSync } from 'node:fs'
 import { isDeepStrictEqual } from 'node:util'
 import { currentSourceBasis, journalVerificationIdentity, requireJournalIdentity, requireSourceBasis, requireSourceReceipt,
   sourceVerificationBasis, withSourceLock } from '../source-verification.mjs'
+import { requireAlternativesOwner } from './proposal-owner.mjs'
 import { proposalJournalState } from './proposal-journal.mjs'
 import { checkpointTree, keepProposalCheckpoint, readProposalRecord, saveProposal } from './proposal-record.mjs'
 import { applySourcePatch, candidateFiles, files, git, mergedSourceTree, snapshot, sourcePatch, treeFiles } from './proposal-source.mjs'
@@ -102,6 +103,7 @@ async function currentVerification(directory, record, { stage, journal, operatio
     alternatives.sourceDigest !== candidateSourceBasis(record).digest)) {
     throw Error('The selected alternatives must have a current cleaned candidate before verification.')
   }
+  if (stage === 'candidate' && alternatives) requireAlternativesOwner(record, 'cleaned')
   if (stage === 'original') {
     requireJournalIdentity(original, application.originalJournal)
     requireSourceBasis(application.candidateVerification.basis.source)
@@ -110,6 +112,7 @@ async function currentVerification(directory, record, { stage, journal, operatio
       (application.originalDigest && currentSourceBasis(sourceRoot).digest !== application.originalDigest)) {
       throw Object.assign(Error('The applied original source changed. Recover or reconcile the application before re-verifying.'), { code: 'STALE_SOURCE' })
     }
+    if (alternatives) requireAlternativesOwner(record, 'cleaned', { root: sourceRoot })
   }
   return sourceVerificationBasis({ stage, projectId: original?.projectId ?? candidate?.projectId ?? sourceRoot,
     source, journal: original, operationIds, selection: selectedAlternative(alternatives), proposal: { directory, appRoot, sourceRoot, basis,
@@ -144,6 +147,7 @@ export async function applyProposal(directory, { receipt, journal, checkJournal,
     const original = originalTree(record)
     const originalBasis = currentSourceBasis(sourceRoot)
     const merged = mergedSourceTree(appRoot, basis, original, candidate)
+    if (record.alternatives) requireAlternativesOwner(record, 'cleaned', { tree: merged })
     if (merged === original) throw Error('The proposal has no unapplied source changes.')
     const patch = sourcePatch(appRoot, original, merged)
     const applying = { ...record, authorityVersion: 1, status: 'applying', application: {

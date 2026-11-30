@@ -50,3 +50,11 @@ export function checkpointTree(record, checkpoint) {
   }
   return git(record.appRoot, ['rev-parse', checkpoint + '^{tree}']).toString().trim()
 }
+
+export function proposalCheckpointFile(record, checkpoint, path) {
+  if (typeof path !== 'string' || !path || path.split('/').some(part => !part || ['.', '..', '.git'].includes(part)) || /[\\\u0000]/.test(path)) {
+    throw Error('Expected a relative proposal snapshot file path.')
+  }
+  const tree = checkpointTree(record, checkpoint)
+  return git(record.appRoot, ['show', tree + ':' + path])
+}

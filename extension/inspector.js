@@ -210,6 +210,7 @@
     }
     try { sessionStorage.removeItem(editDestinationKey) } catch { /* Standalone storage may be unavailable. */ }
     const isCurrent = () => isCurrentRoute(from, fromVersion) && navigation === editNavigation
+    editsUI.markSelected()
     status('')
     if (edit.route === savedRoute || (edit.template && !edit.authoredOwner)) {
       if (await selectEditTarget(edit.id, navigation)) {
@@ -223,7 +224,7 @@
     if (edit.route === savedRoute) {
       const wrongState = edit.frameState && edit.frameState !== readFrameState()
       if (wrongState && isCanvasExpanded && rememberEditDestination(edit)) {
-        if (!openEditRoute(route(), edit.frameState, edit.id)) return true
+        if (!openEditRoute(route(), edit.frameState, edit.id)) return false
         sessionStorage.removeItem(editDestinationKey)
       }
       if (isCanvasExpanded?.()) openEditRoute(route())
@@ -253,7 +254,8 @@
       }
       location.assign(address)
     }
-    return true
+    // pickDestination confirms the row only after locating the live preview.
+    return false
   }
 
   function rememberEditDestination({ id, route, frameState }) {
@@ -1509,6 +1511,7 @@
     revertDialog.dismiss()
     comparing = false
     recoveryRequested = false
+    editsUI.markSelected()
     window.phaseAInspectorReady = loadRoute()
     selection.select(null)
   }

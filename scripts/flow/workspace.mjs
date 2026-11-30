@@ -159,7 +159,10 @@ function mappedRoute(route) {
   const address = new URL(route, location.origin)
   address.search = ''
   address.hash = address.hash.split('?')[0]
-  return flowRoute(address)
+  const base = flowRoute(address)
+  if (framesByRoute.has(base)) return base
+  const match = resolveProposalFrame(data.frames, null, route, location.origin)
+  return match ? routeKey(match.route) : base
 }
 const framesByRoute = Map.groupBy(data.frames, frame => routeKey(frame.route))
 const frameStates = new Map(await Promise.all(data.frames.filter(frame => scenarioRoutes.has(routeKey(frame.route))).map(async frame => {

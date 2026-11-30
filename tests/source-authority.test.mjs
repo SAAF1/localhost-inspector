@@ -14,7 +14,7 @@ import { observeFixture } from './support/source-authority-observer.mjs'
 
 const execute = promisify(execFile)
 const relativeView = 'src/card.jsx'
-const view = radius => `<div className="card rounded-[${radius}px]" />\n`
+const view = radius => `<div className="card rounded-[${radius}px]" />\n// spacer between declarations\nexport const foregroundOverride = null\n`
 const summary = 'Observed the shared authored radius and the protected heading at the ordinary endpoint.'
 
 function fixture(t) {
@@ -71,7 +71,7 @@ async function cleanupAlternative(directory, journal, choice = 'b', radius = 18)
   return updateProposalAlternatives(directory, { expectedRevision: null, journal, update({ writeCandidate }) {
     const checkpoints = writeCandidate({ path: relativeView, before: view(6), after: view(radius) })
     return { version: 1, setId: 'same-set', revision: 0, phase: 'awaiting-candidate-verification', choiceId: choice,
-      requestId: 'same-keep-request', originalOperationIds: [], checkpoints: { before: checkpoints.before, cleaned: checkpoints.after } }
+      requestId: 'same-keep-request', owner: { path: relativeView }, originalOperationIds: [], checkpoints: { before: checkpoints.before, cleaned: checkpoints.after } }
   } })
 }
 
@@ -159,6 +159,13 @@ test('Gui cleaned source is choice-bound; ordinary R needs its own uninstrumente
   writeFileSync(join(project.root, 'heading.txt'), changedHeading)
   project.git('add', 'heading.txt')
   const index = readFileSync(join(project.root, '.git/index'))
+  const originalOwnerOverride = view(6).replace('foregroundOverride = null', 'foregroundOverride = 17')
+  writeFileSync(project.file, originalOwnerOverride)
+  await assert.rejects(applyProposal(project.proposal, { receipt: candidate, journal }), /alternatives owner differs from its retained cleaned source/)
+  assert.equal(readFileSync(project.file, 'utf8'), originalOwnerOverride)
+  assert.equal(readProposal(project.proposal).status, 'draft')
+  assert.ok(readFileSync(join(project.root, '.git/index')).equals(index))
+  writeFileSync(project.file, view(6))
   const applied = await applyProposal(project.proposal, { receipt: candidate, journal })
   assert.equal(applied.status, 'awaiting-original-verification')
   assert.equal(applied.alternatives.phase, 'awaiting-original-verification')
@@ -216,20 +223,32 @@ test('interrupted candidate publication retains its checkpoints; normal refresh 
   createProposal(project.root, project.proposal)
   await assert.rejects(updateProposalAlternatives(project.proposal, { expectedRevision: null, journal,
     afterWrite() { throw Error('Interrupted candidate publication') }, update({ writeCandidate }) {
-      const { before, after } = writeCandidate({ path: relativeView, before: view(6), after: view(16) })
+      const { before, after } = writeCandidate({ path: relativeView, before: view(6), after: view(18) })
       return { version: 1, setId: 'same-set', revision: 0, phase: 'awaiting-candidate-verification', choiceId: 'b',
-        requestId: 'same-request', originalOperationIds: ['original-id'], checkpoints: { before, cleaned: after } }
+        requestId: 'same-request', owner: { path: relativeView }, originalOperationIds: ['original-id'], checkpoints: { before, cleaned: after } }
     } }), /Interrupted candidate publication/)
   const cold = readProposal(project.proposal)
   assert.equal(cold.status, 'candidate-recovery')
   assert.equal(readProposalSnapshot(project.proposal, cold.candidateWrite.before, relativeView).toString(), view(6))
-  assert.equal(readProposalSnapshot(project.proposal, cold.candidateWrite.after, relativeView).toString(), view(16))
+  assert.equal(readProposalSnapshot(project.proposal, cold.candidateWrite.after, relativeView).toString(), view(18))
   await assert.rejects(recoverProposalCandidate(project.proposal, { journal, complete: true, expectedCheckpoint: 'obsolete' }), /changed/)
   const recovered = await recoverProposalCandidate(project.proposal, { journal, complete: true, expectedCheckpoint: cold.candidateWrite.after })
   assert.equal(recovered.alternatives.phase, 'awaiting-candidate-verification')
-  const oldReceipt = await proposalProof(t, project.proposal, 'candidate', journal, 16)
+  const oldReceipt = await proposalProof(t, project.proposal, 'candidate', journal, 18)
   writeFileSync(join(project.root, 'heading.txt'), 'Incoming original update\n')
   const nextDir = project.proposal + '-successor'
+  const stagePath = join(project.root, '.git/index')
+  project.git('add', 'heading.txt')
+  const staged = readFileSync(stagePath)
+  const ownerPath = join(cold.appRoot, relativeView)
+  writeFileSync(ownerPath, view(17))
+  await assert.rejects(refreshProposal(project.proposal, nextDir), /alternatives owner differs from its retained cleaned source/)
+  assert.equal(existsSync(nextDir), false)
+  assert.equal(readFileSync(ownerPath, 'utf8'), view(17))
+  assert.equal(readProposal(project.proposal).alternatives.setId, recovered.alternatives.setId)
+  assert.equal(readProposalSnapshot(project.proposal, recovered.alternatives.checkpoints.cleaned, relativeView).toString(), view(18))
+  assert.ok(readFileSync(stagePath).equals(staged))
+  writeFileSync(ownerPath, view(18))
   const next = await refreshProposal(project.proposal, nextDir)
   assert.equal(readProposal(project.proposal).successor.proposalDir, nextDir)
   assert.equal(readProposal(project.proposal).status, 'superseded')
@@ -238,7 +257,12 @@ test('interrupted candidate publication retains its checkpoints; normal refresh 
   assert.equal(readFileSync(join(next.appRoot, 'heading.txt'), 'utf8'), 'Incoming original update\n')
   await assert.rejects(applyProposal(nextDir, { receipt: oldReceipt, journal }), /different proposal/)
   await assert.rejects(refreshProposal(project.proposal, project.proposal + '-another'), /Only a draft/)
-  await proposalProof(t, nextDir, 'candidate', journal, 16, 'Incoming original update\n')
+  const fresh = await proposalProof(t, nextDir, 'candidate', journal, 18, 'Incoming original update\n')
+  await applyProposal(nextDir, { receipt: fresh, journal })
+  const result = await proposalProof(t, nextDir, 'original', journal, 18, 'Incoming original update\n')
+  assert.equal((await acceptProposal(nextDir, { receipt: result, journal })).alternatives.setId, recovered.alternatives.setId)
+  assert.equal(readFileSync(project.file, 'utf8'), view(18))
+  assert.ok(readFileSync(stagePath).equals(staged))
 })
 
 test('missing preview-session state and legacy accepted flags provide no verification bypass', async t => {

@@ -35,6 +35,6 @@ node scripts/proposal.mjs recover "$proposal"
 
 Recovery uses the checked reverse patch from the actual original before and applied result. Later compatible work is preserved. An overlap leaves the current files and checkpoints available for review. The feature covers an unaccepted source application. Preview gesture Undo remains a separate action, and accepted source reversal is outside this release.
 
-Refreshing a draft creates a successor that keeps its semantic set, choice, requests and private checkpoints. Restart the candidate preview with the successor and a new available port, then use that port for subsequent reopens. The predecessor remains available for inspection, and its old proof cannot authorize the successor.
+Refreshing a draft creates a successor that keeps its semantic set, choice, requests and private checkpoints. Restart the candidate preview with the successor and a new available port, then use that port for subsequent reopens. The predecessor remains available for inspection, and its old proof cannot authorize the successor. Active alternatives require the same exact authored owner file as the retained prepared or cleaned checkpoint. An edit inside that file needs reconciliation before Refresh or Apply can continue. Compatible edits in other files can carry forward.
 
 Inspector writers sharing the same working copy serialize through a local lock. Other editors can write independently. The source checks reject stale proof at the tested publication boundary, and a detected interrupted or conflicting write retains recovery state.
