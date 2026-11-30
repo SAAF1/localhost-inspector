@@ -98,7 +98,7 @@ async function traceTransport() {
       }
       try {
         const response = await send(target, method, params)
-        if (['DOM.getDocument','DOM.describeNode','CSS.getMatchedStylesForNode','CSS.getComputedStyleForNode','CSS.setStyleTexts'].includes(method)) {
+        if (['Page.getFrameTree','DOM.getDocument','DOM.describeNode','CSS.getMatchedStylesForNode','CSS.getComputedStyleForNode','CSS.setStyleTexts'].includes(method)) {
           const related = style => style?.cssProperties?.filter(item => /^(?:all|font(?:-size)?|gap|(?:grid-)?(?:row-|column-)?gap)$/.test(item.name))
           const rules = method === 'CSS.getMatchedStylesForNode' && response.matchedCSSRules?.flatMap(({ rule }) => {
             const declarations = related(rule.style)
@@ -108,6 +108,9 @@ async function traceTransport() {
           })
           console.info('A1_TRACE ' + JSON.stringify({ method, tabId: target.tabId, nodeId: params?.nodeId,
             ...(rules ? { rules, inline: related(response.inlineStyle), attributes: related(response.attributesStyle), keyframes: response.cssKeyframesRules?.length } : {}),
+            ...(method === 'Page.getFrameTree' ? { frame: response.frameTree?.frame.id,
+              children: response.frameTree?.childFrames?.map(child => ({ frame: child.frame.id, url: child.frame.url })) } : {}),
+            ...(method === 'DOM.getDocument' ? { root: response.root?.nodeId } : {}),
             ...(method === 'DOM.describeNode' ? { ownerNode: response.node?.nodeName, attributes: response.node?.attributes } : {}),
             ...(method === 'CSS.setStyleTexts' ? { edits: params.edits, after: response.styles?.map(style => style.cssText) } : {}) }))
         }
@@ -118,8 +121,8 @@ async function traceTransport() {
       }
     }
     chrome.debugger.onEvent.addListener((target, method, details) => {
-      if (method === 'DOM.documentUpdated' || method === 'CSS.styleSheetChanged' || method === 'CSS.styleSheetRemoved') {
-        console.info('A1_TRACE ' + JSON.stringify({ method, tabId: target.tabId, sheet: details?.styleSheetId }))
+      if (['DOM.documentUpdated','Page.frameNavigated','CSS.styleSheetChanged','CSS.styleSheetRemoved'].includes(method)) {
+        console.info('A1_TRACE ' + JSON.stringify({ method, tabId: target.tabId, sheet: details?.styleSheetId, frame: details?.frame?.id }))
       }
     })
     chrome.debugger.onDetach.addListener((target, reason) => console.info('A1_TRACE ' + JSON.stringify({ method: 'onDetach', tabId: target.tabId, reason })))
@@ -213,8 +216,9 @@ async function enter(property, pixels) {
   // Tasker's existing window-level shortcuts for individual digits.
   await page.keyboard.insertText(String(pixels))
   assert.equal((await panel(selector))?.value, String(pixels))
+  const started = performance.now()
   await page.keyboard.press('Enter')
-  return performance.now()
+  return started
 }
 
 async function saved(view, selector, property, pixels, count, peers, peersBefore) {
@@ -319,7 +323,7 @@ async function sourceAcceptance(final, independent, peers) {
     await writeFile(reportPath, JSON.stringify({ projectId: snapshot.project.id, revision: snapshot.revision,
       sourceBasis: basisAfter, verified: [{ id: final.id, summary: `${cssOwner.file} ${dashboard} ${requested}. Dashboard and Today consumers, protected values, no preview.` }] }))
     const result = cli('complete', String(appPort), reportPath)
-    assert.ok(result.completed.includes(final.id))
+    assert.ok(result.completed.some(entry => entry.id === final.id))
     assert.deepEqual(handoff().operations.map(item => item.id), [independent.id])
     record('normal source completion self-check with a fresh source-only browser', { final: final.id, independent: independent.id, result, patch, sourceBasis: basisAfter })
   } finally { await writeFile(file, original) }
@@ -338,13 +342,20 @@ async function spacingAndFaults() {
   const brand = values(await styles(page.locator('.sidebar__brand'), 'gap'))
   assert.ok(gapCount > 1)
   await select(page.locator(sharedGap).first(), 'gap', { x: 8, y: 8 })
-  await saved(page, sharedGap, 'gap', 21, gapCount, '.sidebar__brand', brand)
-  await saved(page, sharedGap, 'gap', 22, gapCount, '.sidebar__brand', brand)
+  const v1 = await saved(page, sharedGap, 'gap', 21, gapCount, '.sidebar__brand', brand)
+  const v2 = await saved(page, sharedGap, 'gap', 22, gapCount, '.sidebar__brand', brand)
+  const beforeUndoRevision = handoff().revision
   await panel('#edits-tab', true)
   await panel('#undo', true)
   await expectValues(page, sharedGap, 'gap', '21px', gapCount)
   await expectValues(page, calendar, 'font-size', '26px', 1)
-  const revision = handoff().revision
+  const undone = await waitFor(() => {
+    const snapshot = handoff()
+    return snapshot.revision > beforeUndoRevision && snapshot.operations.some(edit => edit.id === v1.id) &&
+      !snapshot.operations.some(edit => edit.id === v2.id) && snapshot
+  }, 'Panel Undo was not durably acknowledged')
+  const { revision } = undone
+  record('normal Edits Undo restored the prior saved gap and kept the Calendar draft', { revision, restored: v1.id, removed: v2.id })
   await panel('#design-tab', true)
   for (const fault of ['save', 'detach', 'replace sheet']) {
     await worker.evaluate(value => { globalThis.a1Fault = value }, fault)
