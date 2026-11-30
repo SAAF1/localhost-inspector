@@ -1,0 +1,42 @@
+name: A6 known Tasker regression and receipt integrity
+on:
+  push:
+    branches: [experiment/preview-frameworks-20261130-r01/qa-a6-tasker-integrity]
+
+permissions:
+  contents: read
+
+jobs:
+  tasker-installed:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build pinned Inspector candidate
+        run: |
+          if ! test -x /usr/bin/lsof; then
+            sudo apt-get update
+            sudo apt-get install -y lsof
+          fi
+          npm ci
+          npx playwright install --with-deps chromium
+          npm run build
+      - name: Exercise real Tasker and the installed Inspector
+        env:
+          INSPECTOR_CHECKOUT: ${{ github.workspace }}
+          PILOT_WORK_DIR: ${{ runner.temp }}/a6-tasker-work
+          PILOT_EVIDENCE_DIR: ${{ runner.temp }}/a6-tasker-evidence
+        run: bash tests/pilots/a6/tasker.sh
+      - name: Retain first observations
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: a6-tasker-evidence
+          path: ${{ runner.temp }}/a6-tasker-evidence
+          if-no-files-found: warn
+          retention-days: 30

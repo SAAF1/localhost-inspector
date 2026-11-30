@@ -232,6 +232,7 @@ async function monthTitle(session, candidate, studioDir) {
   const scope = await select(session, title(frame))
   assert.match(scope, /font-size/)
   record('09 scope receipt before edit', await scopeReceipt(session, calendar))
+  let earlier
   for (const pixels of [24, 26]) {
     const startTime = await enter(session, pixels)
     await observed(pixels)
@@ -239,6 +240,7 @@ async function monthTitle(session, candidate, studioDir) {
     const operation = await waitFor(() => candidateHandoff(candidate).operations.find(item =>
       item.status === 'pending' && item.changes.some(change => change.property === 'font-size' && change.requested === pixels + 'px')),
       'Calendar edit did not reach durable source handoff: ' + pixels)
+    if(pixels===24) earlier=candidateHandoff(candidate)
     record('09 shared Calendar save', { actor: await scopeReceipt(session, calendar), requested: pixels + 'px', visibleMs, savedMs: Math.round(performance.now() - startTime),
       operation: operation.id, scope: operation.scope, previewScope: operation.previewScope, source: operation.sourceHint ?? null })
   }
@@ -276,10 +278,10 @@ async function monthTitle(session, candidate, studioDir) {
   assert.equal(tree(app), sourceBefore)
   assert.equal(git(app, 'status', '--porcelain'), '')
   record('09 source handoff offer, serving source retained', { operation: final.id, sourceBefore, sourceAfter: tree(app), status: final.status })
-  await acceptMonthTitle(candidate, studioDir, final)
+  await acceptMonthTitle(candidate, studioDir, final, earlier)
 }
 
-async function acceptMonthTitle(candidate, studioDir, final) {
+async function acceptMonthTitle(candidate, studioDir, final, earlier) {
   const app = join(candidate, 'app')
   const sourcePath = 'src/styles/components.css'
   const file = join(app, sourcePath)
@@ -326,6 +328,25 @@ async function acceptMonthTitle(candidate, studioDir, final) {
     const report = join(evidence, '09-completion-report.json')
     await writeFile(report, JSON.stringify({ projectId: project.id, revision, sourceBasis: basis,
       verified: [{ id: final.id, summary: 'Ordinary Tasker showed the existing Calendar month title class at 26px with its peers and month controls preserved.' }] }, null, 2) + '\n')
+    const payload=JSON.parse(await readFile(report,'utf8'))
+    const current=candidateHandoff(candidate)
+    const beforeHead=git(app,'rev-parse','HEAD')
+    await writeFile(file,previous.replace(declaration,(_,prefix)=>prefix+'25px'))
+    try{
+      const dirty=command('verification-basis','dist')
+      assert.notEqual(dirty.digest,basis.digest)
+      assert.equal(git(app,'rev-parse','HEAD'),beforeHead)
+      assert.throws(()=>command('complete',report),/verified source or build output changed/i)
+      assert.deepEqual(candidateHandoff(candidate),current)
+      record('R02 same-HEAD dirty controlling source rejected',{pathReached:true,faultConfirmed:true,beforeHead,stale:basis.digest,current:dirty.digest,restoredOperation:final.id})
+    }finally{await writeFile(file,updated)}
+    assert.deepEqual(command('verification-basis','dist'),basis)
+    assert.ok(earlier.revision < current.revision)
+    await writeFile(report,JSON.stringify({...payload,revision:earlier.revision}))
+    assert.throws(()=>command('complete',report),/handoff is stale/i)
+    assert.deepEqual(candidateHandoff(candidate),current)
+    record('R02 stale journal rejected',{pathReached:true,faultConfirmed:true,earlier:earlier.revision,current:current.revision,restoredOperation:final.id})
+    await writeFile(report,JSON.stringify(payload))
     const receipt = command('complete', report)
     assert.ok(receipt.completed.some(item => item.id === final.id && item.sourceDigest === basis.digest))
     assert.equal(candidateHandoff(candidate).operations.some(item => item.id === final.id), false)
