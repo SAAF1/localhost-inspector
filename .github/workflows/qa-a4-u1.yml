@@ -1,5 +1,5 @@
 name: Isolated A4 evaluation
-# Observer retries preserve the frozen preparation and previous archives.
+# Focused follow-up observes fixed document dimensions and history settlement.
 on:
   push:
     branches: [experiment/preview-frameworks-20261130-r01/qa-a4-u1]
