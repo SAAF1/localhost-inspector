@@ -4,12 +4,13 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { chromium } from 'playwright'
 import { attach, browserIdentity, launch, pair } from '../studio-foundation/browser.mjs'
-import { closeService, exec, listeners, profileProcesses, sha, startService, until } from '../studio-foundation/host.mjs'
+import { bundle, closeService, exec, listeners, profileProcesses, sha, startService, until } from '../studio-foundation/host.mjs'
 import { closedPanel } from './closed-panel.mjs'
 import { customTemplates, databaseIdentity, defaultTemplates, expectCards, nativeFork, selectCard, tabPreview, templateTitle } from './drawdb.mjs'
 import { afterBothSeeds, revalidateIncoming, undoRevalidated, updateFile } from './maintenance.mjs'
 import { settlePublicShared } from './review-source.mjs'
 import { observeSavedRoute } from './route-observation.mjs'
+import { reconnectOccurrence } from './occurrence-reconnect.mjs'
 
 const [engineArg, appArg, evidenceArg] = process.argv.slice(2)
 assert.ok(engineArg && appArg && evidenceArg, 'Usage: public-shared.mjs W6_CHECKOUT DRAWDB_CHECKOUT EVIDENCE_DIRECTORY')
@@ -18,7 +19,10 @@ const app = await realpath(appArg)
 const evidence = resolve(evidenceArg)
 const subjectCommit = '0d963ec24f550eb86d0947f8d4a6f1443267b057'
 const subjectTree = '9ad3c5781a388d87b9fa1f89de10720ec775753b'
-const expected = process.env.INSPECTOR_W6_COMMIT ?? '02c61945bb1788259bd630a8352eca15fdedabbf'
+const expected = process.env.INSPECTOR_W6_COMMIT ?? '8b7ccc9f99e7dcd2959f610ca71c347576bd6638'
+const legacyCommit = '02c61945bb1788259bd630a8352eca15fdedabbf'
+const legacyTree = 'f7b8211100eae3daf5ab1c917b60dcb9f9dc52aa'
+const legacy = process.env.INSPECTOR_W6_LEGACY_ENGINE && await realpath(process.env.INSPECTOR_W6_LEGACY_ENGINE)
 const executable = process.env.INSPECTOR_BROWSER && await realpath(process.env.INSPECTOR_BROWSER)
 const appPort = 5267
 const helperPort = 5188
@@ -31,11 +35,13 @@ const initialSource = await readFile(ownerPath, 'utf8')
 const trial = process.env.INSPECTOR_W6_TRIAL ?? 'primary'
 const barrier = process.env.INSPECTOR_W6_SEED_BARRIER
 const updatesPath = process.env.INSPECTOR_W6_UPDATES
-assert.ok(['primary', 'undo', 'fault'].includes(trial) && (!updatesPath || barrier) && (trial !== 'undo' || updatesPath))
+assert.ok(['primary', 'undo', 'fault', 'legacy'].includes(trial) && (!updatesPath || barrier) && (trial !== 'undo' || updatesPath))
+assert.equal(Boolean(legacy), trial === 'legacy', 'Use an exact old product checkout only for the independent legacy trial')
+let runningEngine = legacy || engine
 const root = await mkdtemp(join(tmpdir(), 'inspector-i01-w6-public-'))
 const capture = join(root, 'capture'), canvas = join(root, 'canvas'), state = join(root, 'helper'), profile = join(root, 'chromium')
-const host = join(engine, 'scripts/flow/serve.mjs')
-const helperPath = join(engine, 'local-helper.mjs')
+const host = () => join(runningEngine, 'scripts/flow/serve.mjs')
+const helperPath = () => join(runningEngine, 'local-helper.mjs')
 process.env.TMPDIR = join(root, 'tmp')
 await mkdir(process.env.TMPDIR)
 await mkdir(evidence, { recursive: true })
@@ -52,7 +58,7 @@ function record(step, facts = {}) {
 const json = (name, facts) => writeFile(join(evidence, name + '.json'), JSON.stringify(facts, null, 2) + '\n')
 const screenshot = (name, target = page) => target.screenshot({ path: join(evidence, name + '.png'), animations: 'disabled', timeout: 15_000 })
 const git = async (root, ...args) => (await exec('git', ['-C', root, ...args])).stdout.trim()
-const cli = (...args) => exec(process.execPath, [helperPath, state, ...args])
+const cli = (...args) => exec(process.execPath, [helperPath(), state, ...args])
 const handoff = async () => JSON.parse((await cli('handoff', String(appPort))).stdout)
 const journal = async () => JSON.parse(await readFile(journalFile, 'utf8'))
 const program = (label, args, cwd, port) => startService(label, args, cwd, port, evidence, active)
@@ -70,16 +76,16 @@ async function settledRoute() {
 }
 
 async function services(boot) {
-  const storage = await program('helper-' + boot, [helperPath, state, 'serve'], engine, helperPort)
-  const original = await program('studio-' + boot, [host, '--source', app, String(appPort), canvas], app, appPort)
-  record('durable services started', { boot, storage, original })
+  const storage = await program('helper-' + boot, [helperPath(), state, 'serve'], runningEngine, helperPort)
+  const original = await program('studio-' + boot, [host(), '--source', app, String(appPort), canvas], app, appPort)
+  record('durable services started', { boot, product: await git(runningEngine, 'rev-parse', 'HEAD'), storage, original })
 }
 
 async function browser(boot) {
   context = executable
     ? await chromium.launchPersistentContext(profile, { executablePath: executable, headless: true,
       args: ['--no-sandbox'], viewport: { width: 1480, height: 1024 }, timeout: 20_000 })
-    : await launch(profile, join(engine, 'dist/extension'))
+    : await launch(profile, join(runningEngine, 'dist/extension'))
   await context.route('**/*', intercepted => {
     const url = new URL(intercepted.request().url())
     return url.hostname === '127.0.0.1' || ['data:', 'blob:', 'chrome-extension:'].includes(url.protocol) ? intercepted.continue() : intercepted.abort()
@@ -152,12 +158,21 @@ async function observePendingQ(name) {
 async function observe() {
   assert.equal(await git(engine, 'rev-parse', 'HEAD'), expected)
   assert.equal(await git(engine, 'status', '--porcelain=v1'), '')
+  if (legacy) {
+    assert.notEqual(expected, legacyCommit)
+    assert.equal(await git(legacy, 'rev-parse', 'HEAD'), legacyCommit)
+    assert.equal(await git(legacy, 'rev-parse', 'HEAD^{tree}'), legacyTree)
+    assert.equal(await git(legacy, 'status', '--porcelain=v1'), '')
+    record('independent legacy migration basis', { commit: legacyCommit, tree: legacyTree, app, profile, state })
+  }
   assert.equal(await git(app, 'rev-parse', 'HEAD'), subjectCommit)
   assert.equal(await git(app, 'rev-parse', 'HEAD^{tree}'), subjectTree)
   assert.equal(await git(app, 'status', '--porcelain=v1'), '')
   assert.deepEqual(await listeners(appPort), [])
   assert.deepEqual(await listeners(helperPort), [])
+  const extensionBuild = executable ? undefined : (await bundle(join(engine, 'dist/extension'))).digest
   record('verified public basis', { candidate: expected, tree: await git(engine, 'rev-parse', 'HEAD^{tree}'),
+    extensionBuild, productLockfile: sha(await readFile(join(engine, 'package-lock.json'))),
     subject: subjectCommit, subjectTree, node: process.version, browser: executable ? (await exec(executable, ['--version'])).stdout.trim() : 'matching Playwright Chromium',
     app, trial, initialSource: sha(initialSource), lockfile: sha(await readFile(join(app, 'package-lock.json'))), root, studio,
     topology: 'helper-backed embedded durable canvas' })
@@ -165,12 +180,12 @@ async function observe() {
   await writeFile(join(capture, 'map.json'), JSON.stringify({ origin, viewport: { width: 1180, height: 860 }, connections: [],
     frames: [{ id: 'frame-1', route, label: 'Templates', heading: 'Templates | drawDB', steps: [], checkpoint: [] },
       { id: 'frame-2', route: '/', label: 'DrawDB Home', heading: 'Draw, Copy, and Paste', steps: [], checkpoint: [] }] }))
-  record('seed ordinary source listener', await program('seed', [host, '--source', app, String(appPort), capture], app, appPort))
+  record('seed ordinary source listener', await program('seed', [host(), '--source', app, String(appPort), capture], app, appPort))
   const binding = JSON.parse((await cli('bind', String(appPort), app)).stdout)
   journalFile = join(state, binding.id + '-changes.json')
   const seed = active.pop()
   await closeService(seed)
-  await exec(process.execPath, [join(engine, 'scripts/flow/canvas.mjs'), 'init', canvas, capture], { cwd: engine })
+  await exec(process.execPath, [join(runningEngine, 'scripts/flow/canvas.mjs'), 'init', canvas, capture], { cwd: runningEngine })
   process.env.INSPECTOR_CANVAS_HELPER_STATE = state
   await services(1)
   await browser(1)
@@ -215,6 +230,37 @@ async function observe() {
   await json('journal-initial-pending', await journal())
   record('independent Q pending', { id: q.id, originalQ, operation: q, actual: await tabPreview(frame) })
   await screenshot('02-pending-14-and-q')
+
+  if (legacy) {
+    stage = 'migrate an actual rc7 operation through normal explicit Reconnect'
+    await closeBrowser()
+    await stopServices()
+    runningEngine = engine
+    await services('repaired')
+    await browser('repaired')
+    await expectCards(frame, 6, '14px')
+    sameOperations(await handoff(), pending)
+    const revision = await reconnectOccurrence({ frame, panel, q: q.id, journal, record, screenshot })
+    await json('journal-reconnected', await journal())
+    sameOperations(await handoff(), pending)
+    stage = 'cold reopen the corrected original legacy operation'
+    await closeBrowser()
+    await stopServices()
+    await services('repaired-cold')
+    await browser('repaired-cold')
+    await expectCards(frame, 6, '14px')
+    await observePendingQ('after cold reopen of the same once-reconnected operation')
+    sameOperations(await handoff(), pending)
+    assert.equal((await journal()).revision, revision)
+    await customTemplates(frame).click()
+    await expectCards(frame, 1, '6px')
+    assert.deepEqual((await databaseIdentity(frame)).templates.find(item => item.id === recordId.id), recordId)
+    await defaultTemplates(frame).click()
+    await screenshot('legacy-reconnected-cold')
+    record('original legacy Q and native fork verified after another normal cold reopen', { q: q.id, revision, recordId })
+    assert.deepEqual(unachieved, [])
+    return
+  }
 
   async function settle(settlementBaseline, dirtyNote) {
     const verifyNativeRecord = async () => {
@@ -261,7 +307,7 @@ async function observe() {
   await expectCards(frame, 6, '14px')
   await observePendingQ('after saved entry return')
   sameOperations(await handoff(), pending)
-  record('original operations usable after returning to Templates', { savedReturn, generation: await frameGeneration(), ids: pending })
+  record('V2 visibly restored and original operations retained after returning to Templates', { savedReturn, generation: await frameGeneration(), ids: pending })
 
   stage = 'compare original and cold restart'
   await panel.click('#edits-tab')
@@ -290,7 +336,7 @@ async function observe() {
   sameOperations(await handoff(), pending)
   const reopened = await frameGeneration()
   assert.notEqual(reopened.generation, initialGeneration.generation)
-  record('same V1 V2 Q and protected app record usable after cold restart', { ids: pending, generation: reopened, recordId })
+  record('V2 visibly restored and original operation IDs and app record retained after cold restart', { ids: pending, generation: reopened, recordId })
   await screenshot('03-cold-return')
 
   let settlementBaseline = initialSource, dirtyNote

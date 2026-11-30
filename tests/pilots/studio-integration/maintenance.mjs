@@ -44,7 +44,13 @@ export async function revalidateIncoming({ updates, app, ownerFile, git, page, f
   const selection = await selectCard(frame, panel, page, { revalidating: true })
   record('selected the updated live owner through Parent', { selection, commit: commits[1] })
   const dialog = await reviewDialog()
+  const revalidating = page.waitForResponse(response => response.url().endsWith('/shared-source') &&
+    response.request().postDataJSON()?.type === 'revalidate')
   await dialog.getByRole('button', { name: 'Revalidate shared edit', exact: true }).click()
+  const response = await revalidating
+  const receipt = await response.json()
+  record('actual source revalidation response', { status: response.status(), request: response.request().postData(), receipt })
+  assert.ok(response.ok() && receipt.ok, 'Normal source revalidation was rejected: ' + receipt.error)
   const status = dialog.getByRole('status')
   await status.filter({ hasText: 'now uses the updated source baseline' }).waitFor()
   await dialog.getByRole('button', { name: 'Close', exact: true }).click()
