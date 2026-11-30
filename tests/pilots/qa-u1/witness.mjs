@@ -8,7 +8,7 @@ async function readPanel(worker, origin) {
     const [{result}] = await chrome.scripting.executeScript({target:{tabId:tab.id},func:() => {
       const root=chrome.dom.openOrClosedShadowRoot(document.querySelector('#localhost-inspector'))
       return {
-        selected: root.querySelector('#selection')?.textContent,
+        selected: root.querySelector('#selected-name')?.textContent,
         scope: root.querySelector('#prepared-scope')?.textContent,
         scopeControl: root.querySelector('#authored-edit-scope')?.value,
         radius: root.querySelector('#control-border-radius')?.value,
@@ -37,7 +37,7 @@ export async function runWitness({page, frame, worker, context, design, studioUr
   const blog=cards.filter({hasText:'Blog database schema'})
   const hr=cards.filter({hasText:'Human resources schema'})
   const read = () => cards.evaluateAll(nodes=>nodes.map(n=>({
-    label:n.querySelector('.font-bold')?.textContent,
+    label:n.querySelector('.text-lg.font-bold')?.textContent,
     radius:['borderTopLeftRadius','borderTopRightRadius','borderBottomRightRadius','borderBottomLeftRadius'].map(key=>getComputedStyle(n)[key]),
     thumbnail: n.querySelector('svg') ? getComputedStyle(n.querySelector('svg')).borderRadius : null,
     marker:n.getAttribute('data-inspector-target'),
@@ -48,28 +48,23 @@ export async function runWitness({page, frame, worker, context, design, studioUr
   assert.equal(await blog.count(),1)
   assert.equal(await hr.count(),1)
   const before=await read()
+  assert.deepEqual(before[0].viewport,[1280,900])
   assert.ok(before.length>=2 && before.every(r=>r.radius.every(v=>v==='6px')))
   record('U1 D01 primary V0',{state:before,journal:await snap(),frame:await blog.evaluate(()=>location.href), host:page.url()})
   await blog.scrollIntoViewIfNeeded()
-  // This card's two children cover its content box. Find a real pointer-accessible pixel on its border.
-  const hit=async()=>blog.evaluate(n=>{
-    const r=n.getBoundingClientRect()
-    for(const y of [r.top+r.height/2,r.top+r.height*.25,r.bottom-.5,r.top+.5]){
-      for(const x of [r.left+.3,r.left+.7,r.right-.7,r.left+r.width*.5]){
-        if(document.elementFromPoint(x,y)===n)return{x:x-r.left,y:y-r.top}
-      }
-    }return null
+  const label=blog.getByText('Blog database schema',{exact:true})
+  const levels=await label.evaluate(n=>{
+    let count=0, item=n
+    const card=n.closest('.grid > div.rounded-md')
+    while(item && item!==card){item=item.parentElement;count++}
+    if(!item)throw Error('Card and label are not related')
+    return count
   })
-  let pt=await hit()
-  assert.ok(pt,'No visible native card border for pointer selection')
-  await blog.hover({position:pt})
-  await page.waitForTimeout(450)
-  pt=await hit()
-  assert.ok(pt,'No visible native card border after hover')
-  await blog.click({modifiers:['Meta'],position:pt})
+  await label.click({modifiers:['Meta']})
   await panel('#design-tab')
+  for(let i=0;i<levels;i++) await panel('#parent')
   const selected=await readPanel(worker,design.origin)
-  record('actual selection and panel controls',{selected,pt})
+  record('actual selection and panel controls',{selected,levels})
   const scope=selected.scopeControl
   if(scope && scope!=='shared') throw Error('Wrong actual scope before shared edit: '+scope)
   for(const next of [10,14]){

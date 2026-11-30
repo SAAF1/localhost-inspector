@@ -31,7 +31,7 @@ let activePage
 const browserOptions = {
   channel: 'chromium', chromiumSandbox: true, headless: true,
   locale: drawdb.locale, timezoneId: drawdb.timezone,
-  colorScheme: 'light', viewport: { width: 1440, height: 900 },
+  colorScheme: 'light', viewport: { width: 1280, height: 900 },
 }
 
 await mkdir(evidence, { recursive: true })
@@ -232,7 +232,7 @@ try {
   const installedProfile = join(root, 'installed')
   const extensionDir = join(repo, 'dist/extension')
   context = await chromium.launchPersistentContext(installedProfile, {
-    ...browserOptions, viewport: { width: 1560, height: 1000 },
+    ...browserOptions, viewport: { width: 1280, height: 900 },
     args: ['--disable-extensions-except=' + extensionDir, '--load-extension=' + extensionDir,
       '--enable-unsafe-extension-debugging'],
   })
