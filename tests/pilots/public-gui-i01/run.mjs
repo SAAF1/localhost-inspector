@@ -237,6 +237,11 @@ try {
   const attachment = await readAttachment(paired.worker, original)
   await record('durable canvas took the installed handoff', { origin, tabId: attachment.tabId, frame: 'canvas' })
   await radiusQ(original).click({ modifiers: ['Meta'], position: { x: 0.5, y: 40 } })
+  const qOwnerSelected = () => radiusQ(original).evaluate(node => window.localhostInspectorSelection?.()?.node === node)
+  for (let level = 0; level < 7 && !(await qOwnerSelected()); level++) {
+    await clickPanel(paired.worker, original, attachment.tabId, 'button[aria-label="Select parent element"]')
+  }
+  assert.ok(await qOwnerSelected(), 'Select parent did not reach the table wrapper')
   await clickPanel(paired.worker, original, attachment.tabId, '#control-border-radius')
   await original.keyboard.press('Control+a')
   await original.keyboard.insertText('19')
