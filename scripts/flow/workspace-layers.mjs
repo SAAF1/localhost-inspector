@@ -6,7 +6,7 @@ import { layerDetails } from './workspace-layer-details.mjs'
 // Inspector surfaces are siblings of the inspected app and never become layers.
 const ignored = 'script,style,template,noscript,#localhost-inspector,#localhost-inspector-outlines,#localhost-inspector-dock,#localhost-inspector-spacing-preview,#localhost-inspector-text-editor'
 
-export function createWorkspaceLayers({ getDocument, selectNode, componentFor, getOutline, onOpenOutline, onFlowPopover, warmNavigation }) {
+export function createWorkspaceLayers({ getDocument, selectNode, componentFor, getOutline, onOpenOutline, onHoverSketch, onFlowPopover, warmNavigation }) {
   const ui = window.LocalhostInspector
   let mount
   let source
@@ -431,13 +431,16 @@ export function createWorkspaceLayers({ getDocument, selectNode, componentFor, g
         if (sketchPath.has(item.key)) outlineDisclosure.delete(item.key)
         const expanded = branch && (outlineDisclosure.get(item.key) ?? true)
         const direct = outline.sketchSelection?.has(item.key)
-        const icon = item.kind === 'text' ? 'textLayer' : item.kind === 'frame' ? 'frame' : branch || item.kind === 'section' ? 'section' : item.kind === 'line' || item.kind === 'arrow' ? 'vectorLayer' : 'selectColorLayer'
+        const icon = { frame: 'frame', section: 'section', stack: 'section' }[item.kind] ?? item.kind + 'Layer'
         const row = addLayerRow(rowContext, { node: item.key, container, level, parent, label: item.label, icon, direct, branch,
           expanded, outlineKind: item.kind,
           onSelect: event => onOpenOutline(item.key, { extend: event?.shiftKey }),
           onRename: item.rename ? () => renameSketch(row) : undefined,
           onToggle() { outlineDisclosure.set(item.key, !expanded); paint() },
         })
+        const line = row.item.firstElementChild
+        line.onpointerenter = () => onHoverSketch?.(item.key.slice(7))
+        line.onpointerleave = () => onHoverSketch?.()
         if (sketchChanged && item.key === selectedSketch) labelToReveal = row.text
         if (expanded) appendSketches(item.children, row.group, level + 1, row)
       }

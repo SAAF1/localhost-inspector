@@ -58,25 +58,39 @@ body:not([data-expanded]) #sketch-toolbar, #sketch-toolbar[hidden], .sketch-tool
 #viewport[data-sketch-tool="text"] { cursor: text; }
 #viewport[data-sketch-tool] :is(#app-preview, .linked-frame, .flow-frame) { pointer-events: none; }
 #viewport[data-sketch-drag] { touch-action: none; }
-#viewport[data-sketch-drag="move"]:not([data-sketch-tool]) { cursor: grabbing; }
-#viewport[data-sketch-drag="copy"], #viewport[data-sketch-drag="copy"] .sketch-object { cursor: copy; }
+#viewport:is([data-sketch-drag="move"], [data-sketch-drag="copy"]):not([data-sketch-tool]),
+#viewport:is([data-sketch-drag="move"], [data-sketch-drag="copy"]):not([data-sketch-tool]) .sketch-object { cursor: grabbing; }
 #viewport:is([data-sketch-drag="n"], [data-sketch-drag="s"]) { cursor: ns-resize; }
 #viewport:is([data-sketch-drag="e"], [data-sketch-drag="w"]) { cursor: ew-resize; }
 #viewport:is([data-sketch-drag="nw"], [data-sketch-drag="se"]) { cursor: nwse-resize; }
 #viewport:is([data-sketch-drag="ne"], [data-sketch-drag="sw"]) { cursor: nesw-resize; }
 #viewport:is([data-sketch-drag="start"], [data-sketch-drag="end"]) { cursor: crosshair; }
-#canvas-sketch { position: absolute; inset: 0; z-index: 0; pointer-events: none; transform-origin: top left; }
+#canvas-sketch { --sketch-adornment-order: calc(2 * var(--sketch-draft-order, 1)); position: absolute; inset: 0; z-index: 0; pointer-events: none; transform-origin: top left; }
 body:not([data-expanded]) #canvas-sketch { display: none; }
-.sketch-object { box-sizing: border-box; position: absolute; pointer-events: auto; cursor: grab; touch-action: none; z-index: 1; }
+.sketch-object { box-sizing: border-box; position: absolute; pointer-events: auto; cursor: default; touch-action: none; z-index: var(--sketch-object-order, 1); }
 .sketch-object:focus-visible:not([data-selected]) { outline: var(--sketch-ui-unit) solid var(--li-active); }
-.sketch-object[data-selected] { z-index: 2; }
-:is(.sketch-frame, .sketch-section)[data-selected] { z-index: 0; }
 .sketch-selection {
-  position: absolute; inset: calc(0px - var(--sketch-stroke, 0px)); z-index: 1;
+  position: absolute; z-index: var(--sketch-adornment-order);
   pointer-events: none; outline: var(--sketch-ui-unit) solid var(--li-active);
 }
 .sketch-selection[data-segment] { outline: 0; }
-.sketch-text[data-empty-text]:not([data-fixed-text]) .sketch-selection { outline: 0; }
+.sketch-dimensions {
+  position: absolute; inset: calc(100% + 6 * var(--sketch-ui-unit)) auto auto 50%; translate: -50%;
+  padding: calc(2 * var(--sketch-ui-unit)) calc(5 * var(--sketch-ui-unit));
+  border-radius: calc(3 * var(--sketch-ui-unit));
+  background: var(--li-primary-surface); color: var(--li-primary-text);
+  font: 600 calc(11 * var(--sketch-ui-unit))/1.25 var(--li-font, system-ui);
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.sketch-selection[data-typing] .sketch-dimensions { display: none; }
+.sketch-object[data-sketch-hover]:not([data-selected], .sketch-line, .sketch-arrow, .sketch-ellipse, .sketch-triangle) {
+  outline: var(--sketch-ui-unit) solid var(--li-active);
+}
+.sketch-ellipse:is([data-sketch-hover], [data-selected])::after {
+  content: ''; position: absolute; inset: calc(0px - var(--sketch-stroke)); pointer-events: none;
+  border: var(--sketch-ui-unit) solid var(--li-active); border-radius: inherit;
+}
+.sketch-selection[data-text-caret] { outline: 0; }
 .sketch-selection [data-sketch-handle] {
   position: absolute; top: var(--sketch-handle-y); left: var(--sketch-handle-x);
   width: calc(12 * var(--sketch-ui-unit)); height: calc(12 * var(--sketch-ui-unit));
@@ -111,24 +125,61 @@ body:not([data-expanded]) #canvas-sketch { display: none; }
 }
 .sketch-selection:not([data-segment]) :is([data-sketch-handle="start"], [data-sketch-handle="end"]),
 .sketch-selection[data-segment] [data-sketch-handle]:not([data-sketch-handle="start"], [data-sketch-handle="end"]),
-.sketch-stack > .sketch-selection [data-sketch-handle],
-.sketch-object:is([data-editing], [data-drawing]) [data-sketch-handle],
-#viewport[data-sketch-tool] [data-sketch-handle] { display: none; }
+.sketch-selection[data-no-handles] [data-sketch-handle],
+#viewport[data-sketch-tool] .sketch-selection:not([data-drawing]) [data-sketch-handle] { display: none; }
+.sketch-selection[data-drawing] [data-sketch-handle] { pointer-events: none; }
+#canvas-sketch > .sketch-object[data-draft] { z-index: var(--sketch-draft-order, 1); }
+.sketch-object:is(.sketch-frame, .sketch-section)[data-drawing] { opacity: .65; }
+#canvas-sketch > [data-awaiting-drag] { opacity: 0; }
+.sketch-selection[data-segment] [data-sketch-handle]::after {
+  rotate: var(--sketch-segment-angle);
+}
 .sketch-rectangle, .sketch-ellipse, .sketch-frame { border-style: solid; }
 .sketch-ellipse { border-radius: 50%; }
-.sketch-frame, .sketch-section { z-index: 0; pointer-events: none; }
-.sketch-section { border-style: dashed; }
-.sketch-region-label {
-  position: absolute; bottom: calc(100% + var(--sketch-stroke, 0px)); left: 0; z-index: 2;
-  padding: 6px 0; min-width: 48px;
-  color: var(--li-text); font: 500 22px/1.25 system-ui;
+.sketch-section { border-style: solid; border-radius: calc(4 * var(--sketch-ui-unit)); pointer-events: none; }
+#viewport[data-inspect-command]:not([data-sketch-tool]) .sketch-section { pointer-events: auto; }
+.sketch-section::before {
+  /* A forgiving edge target leaves the open interior available for marquee selection. */
+  --edge: calc(5 * var(--sketch-ui-unit));
+  --far: calc(100% - var(--edge));
+  content: ''; position: absolute; inset: calc(0px - var(--sketch-stroke));
+  clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0,
+    var(--edge) var(--edge), var(--far) var(--edge), var(--far) var(--far),
+    var(--edge) var(--far), var(--edge) var(--edge));
   pointer-events: auto;
 }
-.sketch-line, .sketch-arrow { pointer-events: none; }
-.sketch-segment {
+.sketch-region-label {
+  position: absolute; z-index: 2;
+  bottom: calc(100% + var(--sketch-stroke, 0px) + 5 * var(--sketch-ui-unit)); left: calc(0px - var(--sketch-stroke, 0px));
+  box-sizing: border-box; width: max-content; max-width: max(100%, 64 * var(--sketch-ui-unit));
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--li-muted); font: 550 calc(12 * var(--sketch-ui-unit))/1.35 var(--li-font, system-ui);
+  pointer-events: auto;
+}
+.sketch-section > .sketch-region-label {
+  padding: calc(3 * var(--sketch-ui-unit)) calc(6 * var(--sketch-ui-unit));
+  border: var(--sketch-ui-unit) solid var(--li-border);
+  border-radius: calc(4 * var(--sketch-ui-unit)); background: var(--li-surface); color: var(--li-text);
+}
+.sketch-object:is([data-sketch-hover], [data-selected]) > .sketch-region-label { color: var(--li-active); }
+.sketch-frame[data-nested-frame]:not([data-selected], [data-sketch-hover]) > .sketch-region-label { visibility: hidden; }
+.sketch-line, .sketch-arrow, .sketch-triangle { pointer-events: none; }
+.sketch-segment, .sketch-triangle-geometry {
   position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none;
 }
-.sketch-segment .sketch-segment-hit { pointer-events: stroke; }
+.sketch-segment .sketch-segment-hit {
+  pointer-events: stroke;
+  stroke-width: max(var(--sketch-segment-weight), 10 * var(--sketch-ui-unit));
+}
+.sketch-triangle-geometry polygon { pointer-events: all; }
+.sketch-object:is([data-sketch-hover], [data-selected]) .sketch-segment path:first-child {
+  stroke: var(--li-active);
+  stroke-width: max(var(--sketch-ui-unit), var(--sketch-segment-weight));
+}
+.sketch-object:is([data-sketch-hover], [data-selected]) .sketch-triangle-geometry polygon {
+  stroke: var(--li-active);
+  stroke-width: max(var(--sketch-ui-unit), var(--sketch-triangle-weight));
+}
 #viewport[data-sketch-tool] .sketch-object, #viewport[data-sketch-tool] .sketch-region-label { cursor: inherit; }
 .sketch-text {
   width: max-content; min-width: 2px; font-family: var(--li-font, system-ui);
@@ -151,7 +202,7 @@ body:not([data-expanded]) #canvas-sketch { display: none; }
 #sketch-save button { margin-inline-start: 8px; }
 
 .sketch-name-editor {
-  position: absolute; bottom: calc(100% + var(--sketch-stroke, 0px)); left: 0; z-index: 3;
+  position: absolute; bottom: calc(100% + var(--sketch-stroke, 0px) + 5 * var(--sketch-ui-unit)); left: 0; z-index: 3;
   box-sizing: border-box; width: calc(180 * var(--sketch-ui-unit));
   padding: calc(3 * var(--sketch-ui-unit)) calc(5 * var(--sketch-ui-unit));
   border: var(--sketch-ui-unit) solid var(--li-active); border-radius: calc(3 * var(--sketch-ui-unit));
@@ -167,7 +218,7 @@ body:not([data-expanded]) #canvas-sketch { display: none; }
   outline: var(--sketch-ui-unit) solid var(--li-active);
 }
 .sketch-selection-bounds, .sketch-marquee { position: absolute; pointer-events: none; }
-.sketch-selection-bounds { z-index: 3; }
+.sketch-selection-bounds { z-index: var(--sketch-adornment-order); }
 .sketch-marquee {
   box-sizing: border-box; border: 1px solid var(--li-active);
   background: color-mix(in srgb, var(--li-active) 10%, transparent);
@@ -176,4 +227,4 @@ body:not([data-expanded]) #canvas-sketch { display: none; }
 #viewport:has(> .sketch-marquee:not([data-extend])) .sketch-object[data-in-multiselect]:not([data-marquee-hit]) { outline: none; }
 #viewport[data-sketch-drag="copy"] .sketch-selection { visibility: hidden; }
 #viewport[data-sketch-drag="copy"] .sketch-object[data-in-multiselect] { outline: none; }
-.sketch-object[data-copy-preview]:not(.sketch-frame, .sketch-section) { z-index: 2; }
+#canvas-sketch > .sketch-object[data-copy-ghost] { z-index: calc(var(--sketch-object-order, 1) + var(--sketch-draft-order, 1)); }

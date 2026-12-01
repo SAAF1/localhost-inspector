@@ -38,3 +38,17 @@ test('overlapping regions assign one parent, and coincident regions never nest i
   assert.equal(regionAt(35, 35), outer)
   assert.equal(regionAt(50, 50), undefined)
 })
+
+test('explicit ownership survives geometry changes and prevents a legacy inference from closing a cycle', () => {
+  const parent = sketch('frame', 3, 4, 5, 6)
+  const child = sketch('section', 0, 0, 30, 40)
+  const independent = sketch('ellipse', 5, 5, 2, 2)
+  Object.assign(parent.record, { id: 'parent' })
+  Object.assign(child.record, { id: 'child', parentId: 'parent' })
+  Object.assign(independent.record, { id: 'independent', parentId: null })
+
+  const { roots, children } = sketchRegions([parent, child, independent])
+  assert.deepEqual(roots, [parent, independent])
+  assert.deepEqual(children.get(parent), [child])
+  assert.equal(children.has(child), false)
+})

@@ -1,15 +1,16 @@
 const settings = {
   frame: ['Frame', 'Draw frame', 'F', '<rect x="4" y="5" width="16" height="14" rx="1"/><path d="M4 9h16"/>'],
-  section: ['Section', 'Draw section', 'Shift+S', '<rect x="3" y="7" width="18" height="14" rx="2" stroke-dasharray="3 2"/><path d="M5 4h8"/>'],
+  section: ['Section', 'Draw section', 'Shift+S', '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h7a2 2 0 0 0 2-2V4"/>'],
   rectangle: ['Rectangle', 'Draw rectangle', 'R', '<rect x="4.5" y="4.5" width="15" height="15" rx="1.5"/>'],
   ellipse: ['Ellipse', 'Draw ellipse', 'O', '<ellipse cx="12" cy="12" rx="8" ry="7"/>'],
   line: ['Line', 'Draw line', 'L', '<path d="m5 19 14-14"/>'],
   arrow: ['Arrow', 'Draw arrow', 'Shift+L', '<path d="m5 19 14-14m-8 0h8v8"/>'],
+  triangle: ['Triangle', 'Draw triangle', '', '<path d="m12 4 8 15H4z"/>'],
   text: ['Text', 'Add text', 'T', '<path d="M5 6h14m-7 0v13m-3 0h6"/>'],
 }
 const groups = [
   ['Region tools', ['frame', 'section']],
-  ['Shape tools', ['rectangle', 'ellipse', 'line', 'arrow']],
+  ['Shape tools', ['rectangle', 'ellipse', 'triangle', 'line', 'arrow']],
   ['', ['text']],
 ]
 const icon = path => '<svg viewBox="0 0 24 24" aria-hidden="true">' + path + '</svg>'
@@ -53,8 +54,9 @@ export function connectSketchToolbar(toolbar, onChoose) {
       const [, action, key, glyph] = settings[kind]
       primary.innerHTML = icon(glyph)
       primary.setAttribute('aria-label', action)
-      primary.setAttribute('aria-keyshortcuts', key)
-      primary.title = action + ' (' + key + ')'
+      if (key) primary.setAttribute('aria-keyshortcuts', key)
+      else primary.removeAttribute('aria-keyshortcuts')
+      primary.title = key ? action + ' (' + key + ')' : action
       primaries.set(primary, kind)
       primary.setAttribute('aria-pressed', String(active === kind))
       for (const row of rows) row.setAttribute('aria-checked', String(row.dataset.tool === kind))
@@ -87,8 +89,8 @@ export function connectSketchToolbar(toolbar, onChoose) {
         row.tabIndex = -1
         row.dataset.tool = kind
         row.setAttribute('role', 'menuitemradio')
-        row.setAttribute('aria-keyshortcuts', key)
-        row.innerHTML = icon(glyph) + '<span>' + name + '</span><kbd aria-hidden="true">' + key.replace('Shift+', '⇧') + '</kbd>'
+        if (key) row.setAttribute('aria-keyshortcuts', key)
+        row.innerHTML = icon(glyph) + '<span>' + name + '</span>' + (key ? '<kbd aria-hidden="true">' + key.replace('Shift+', '⇧') + '</kbd>' : '')
         row.onclick = () => {
           close()
           select(kind)

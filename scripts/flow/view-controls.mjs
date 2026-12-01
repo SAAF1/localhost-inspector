@@ -36,23 +36,25 @@ export function connectViewControls({ apply, read, presets }) {
   function syncInspector() {
     const variantOpen = dock.hasAttribute('data-variant-inspection')
     const open = variantOpen || dock.hasAttribute('data-inspector-open')
+    const floating = dock.hasAttribute('data-inspector-floating')
     const host = dock.firstElementChild
     inspector.hidden = false
     inspector.disabled = !document.body.hasAttribute('data-workspace-ready') || (Boolean(host) && dock.inert && !open)
     const count = Number(host?.dataset.pendingCount) || 0
-    pending.hidden = open || !count || dock.inert
+    pending.hidden = open || floating || !count || dock.inert
     pending.querySelector('span').textContent = count
     pending.setAttribute('aria-label', 'Pending edits, ' + count)
     pending.setAttribute('aria-expanded', String(Boolean(host?.hasAttribute('data-pending-open'))))
     zoom.hidden = !open || (!variantOpen && dock.inert) || !document.body.hasAttribute('data-expanded')
-    inspector.setAttribute('aria-expanded', String(open))
-    inspector.setAttribute('aria-label', open ? 'Collapse Inspector' : host || document.body.hasAttribute('data-canvas-editor') ? 'Open Inspector' : 'Connect Inspector')
+    inspector.setAttribute('aria-expanded', String(open || floating))
+    const closedLabel = host || document.body.hasAttribute('data-canvas-editor') ? 'Open Inspector' : 'Connect Inspector'
+    inspector.setAttribute('aria-label', open ? 'Collapse Inspector' : floating ? 'Dock Inspector' : closedLabel)
     if (open && !variantOpen) document.documentElement.style.setProperty('--li-workspace-panel-width', dock.offsetWidth + 'px')
   }
   const inspectorObserver = new MutationObserver(syncInspector)
   inspectorObserver.observe(dock, {
     subtree: true, childList: true, attributes: true,
-    attributeFilter: ['inert', 'data-inspector-open', 'data-variant-inspection', 'data-pending-count', 'data-pending-open'],
+    attributeFilter: ['inert', 'data-inspector-open', 'data-inspector-floating', 'data-variant-inspection', 'data-pending-count', 'data-pending-open'],
   })
   inspectorObserver.observe(document.body, { attributes: true, attributeFilter: ['data-expanded', 'data-workspace-ready'] })
   syncInspector()

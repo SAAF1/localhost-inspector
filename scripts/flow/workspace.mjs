@@ -623,7 +623,10 @@ async function onOpenOutline(key, expandedRow) {
   }
 }
 
-document.addEventListener('pointerdown', () => { pendingInspectTarget = null }, true)
+document.addEventListener('pointerdown', event => {
+  pendingInspectTarget = null
+  if (!event.metaKey && !event.composedPath().includes(dock)) dismissInspectorPopover()
+}, true)
 
 function setFrameSelected(selected) {
   if (!selected) pendingInspectTarget = null
@@ -721,6 +724,12 @@ function inspectVariant(frame, action, details) {
   position()
 }
 
+function dismissInspectorPopover() {
+  if (!dock.hasAttribute('data-inspector-floating')) return
+  dock.firstElementChild?.dispatchEvent(new Event('hide-workspace-inspector'))
+  dock.removeAttribute('data-inspector-floating')
+}
+
 function clearCanvasSelection(destinationId) {
   sidebar?.leaveVariant()
   if (!expanded) return
@@ -735,6 +744,10 @@ function clearCanvasSelection(destinationId) {
   selectedComparison = false
   setFrameSelected(false)
   return true
+}
+
+function clearCanvasInspection() {
+  if (clearCanvasSelection()) dismissInspectorPopover()
 }
 
 function center(id, width = viewport.clientWidth) {
@@ -1165,6 +1178,7 @@ function toggleView() {
     setReview(false)
     clearFocusedSection()
     keepReloadedPosition = false
+    dismissInspectorPopover()
     sketches?.leave()
     clearHover()
     cancelCandidate()
@@ -1515,6 +1529,7 @@ function inspectAfterHover(card, frame) {
 
 function updateInspectModifier(event) {
   if (!event.isTrusted || event.key !== 'Meta') return
+  viewport.toggleAttribute('data-inspect-command', event.metaKey)
   if (!event.metaKey) {
     setHoverKey(null)
     if (inspectHover) clearHover()
@@ -1557,7 +1572,7 @@ viewport.addEventListener('click', event => {
 
 viewport.addEventListener('click', event => {
   if (event.isTrusted && !event.composedPath().some(node => node.matches?.('.flow-frame, .linked-frame, .variant-section-surface, #workspace-toolbar, #sketch-toolbar, #localhost-inspector-dock, #variant-properties, #canvas-sketch, #sketch-save, #variant-review, .variant-focus-bar'))) {
-    clearCanvasSelection()
+    clearCanvasInspection()
   }
 })
 window.addEventListener('keydown', event => {
@@ -1575,10 +1590,11 @@ window.addEventListener('keydown', event => {
     return
   }
   updateInspectModifier(event)
-  if (event.isTrusted && !event.defaultPrevented && event.key === 'Escape') clearCanvasSelection()
+  if (event.isTrusted && !event.defaultPrevented && event.key === 'Escape') clearCanvasInspection()
 })
 window.addEventListener('keyup', updateInspectModifier)
 window.addEventListener('blur', () => {
+  viewport.removeAttribute('data-inspect-command')
   setHoverKey(null)
   if (inspectHover) clearHover()
 })
@@ -1627,7 +1643,9 @@ function watchLiveFrame(frame) {
     const target = pendingInspectTarget
     if (frame !== preview || !expanded || !target?.isConnected || target.ownerDocument !== frame.contentDocument) return
     pendingInspectTarget = null
-    target.dispatchEvent(new Event('select-inspector-variable-use', { bubbles: true, composed: true, cancelable: true }))
+    target.dispatchEvent(new CustomEvent('select-inspector-variable-use', {
+      bubbles: true, composed: true, cancelable: true, detail: { floating: true },
+    }))
   }
   function connect() {
     const doc = frame.contentDocument
@@ -1673,6 +1691,7 @@ function watchLiveFrame(frame) {
       if (event.target?.id === 'localhost-inspector-text-editor' || event.type === 'dblclick' && frame.dataset.inspectorDocument) return
       if (event.type === 'pointerdown') {
         pendingInspectTarget = null
+        if (!event.metaKey) dismissInspectorPopover()
         disclosureRequest = undefined
         sidebar?.leaveVariant()
         if (candidate) cancelCandidate()
@@ -1702,7 +1721,7 @@ function watchLiveFrame(frame) {
       if (event.type === 'keydown' && candidate && event.key !== 'Meta') cancelCandidate()
       updateInspectModifier(event)
       if (!expanded || event.key === 'Tab' || event.key === 'Meta') return
-      if (event.type === 'keydown' && event.key === 'Escape') clearCanvasSelection()
+      if (event.type === 'keydown' && event.key === 'Escape') clearCanvasInspection()
       event.preventDefault()
       event.stopImmediatePropagation()
     }
@@ -1781,6 +1800,7 @@ sidebar = connectSidebar({
     else if (notice.value === inspectorHelp) message('')
   },
   data, dock, getOutline, onOpenOutline, warmNavigation,
+  onHoverSketch: id => sketches?.hoverOutline(id),
   reviewNavigation: review.navigation,
   isReviewOpen: () => review.visible, onCloseReview: () => setReview(false), getFrame: () => preview, livePage: auditPage,
   selectedRoute: () => expanded && !preview.hasAttribute('data-frame-selected') ? null : routeOf(preview),
@@ -1799,6 +1819,7 @@ sidebar = connectSidebar({
 })
 if (document.body.hasAttribute('data-canvas-editor')) {
   sketches = connectSketch({ viewport, dock, background, getCamera: () => displayedCamera, onOutline: () => sidebar?.refreshOutline(),
+    onHover: key => sidebar?.hoverSketch(key),
     selectCanvas: () => {
       if (!clearCanvasSelection()) return false
       Object.assign(camera, displayedCamera)

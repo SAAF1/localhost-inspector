@@ -10,6 +10,7 @@
     if (dock.firstElementChild === host && host.isConnected) event.preventDefault()
   })
   const isCanvasExpanded = window.localhostInspectorIsCanvasExpanded
+  const usePopover = () => isCanvasExpanded?.() && !dock?.hasAttribute('data-inspector-open')
   const selection = ui.createSelection({
     host, panel, get,
     relatedPadding: () => paddingOutlineMembers,
@@ -27,7 +28,7 @@
       }
     },
     inspect: () => editsUI.showDesign(),
-    openPanel: () => setOpen(true),
+    openPanel: () => setOpen(true, usePopover()),
   })
   let discovered
   let componentRead = 0
@@ -716,16 +717,19 @@
       if (!host.isConnected || !(node instanceof HTMLElement || node instanceof SVGSVGElement) || !node.isConnected || busy) return
       event.preventDefault()
       editsUI.showDesign()
-      setOpen(true)
+      setOpen(true, event.detail?.floating && usePopover())
       selection.select(node)
     })
-    function setWorkspaceOpen(open) {
+    function setWorkspaceOpen(open, floating = false) {
       ui.dismissTooltip()
       ui.closeMenu()
-      setOpen(open)
+      setOpen(open, floating)
       selection.syncOutlines()
     }
-    host.addEventListener('open-workspace-inspector', () => setWorkspaceOpen(true))
+    host.addEventListener('open-workspace-inspector', event => {
+      if (event.detail?.design) editsUI.showDesign()
+      setWorkspaceOpen(true, event.detail?.floating && usePopover())
+    })
     host.addEventListener('hide-workspace-inspector', () => { closeVariablesForm(); setWorkspaceOpen(false) })
     host.addEventListener('clear-workspace-selection', event => {
       if (root.querySelector('dialog[open]')) event.preventDefault()

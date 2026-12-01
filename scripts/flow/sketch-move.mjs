@@ -33,9 +33,12 @@ export function createSketchMove(roots, { regionHierarchy, layout, objects, add 
       const record = structuredClone(item.record)
       record.id = ids.get(record.id)
       if (record.children) record.children = record.children.map(id => ids.get(id))
+      if (ids.has(record.parentId)) record.parentId = ids.get(record.parentId)
       if (item === attached) Object.assign(record, attachedPosition)
       const copy = add(record, true)
       copy.node.inert = true
+      copy.node.setAttribute('data-copy-ghost', '')
+      copy.node.style.setProperty('--sketch-object-order', item.node.style.getPropertyValue('--sketch-object-order'))
       bySource.set(item, copy)
     }
     copies = [...bySource.values()]
@@ -62,7 +65,9 @@ export function createSketchMove(roots, { regionHierarchy, layout, objects, add 
       for (const item of copies ?? []) {
         item.pending = false
         item.node.inert = false
+        item.node.removeAttribute('data-draft')
         item.node.removeAttribute('data-copy-preview')
+        item.node.removeAttribute('data-copy-ghost')
       }
       return copySelection
     },

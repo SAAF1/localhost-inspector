@@ -111,6 +111,18 @@ body[data-expanded] #viewport[data-canvas-background-hidden] {
   grid-column: 2;
   grid-row: 1;
 }
+#localhost-inspector-dock[data-inspector-floating] {
+  z-index: 3;
+  --li-dock-position: absolute;
+  --li-dock-inset: var(--li-workspace-popover-top) var(--action-inset) auto auto;
+  --li-dock-height: auto;
+  --li-dock-max-width: calc(100vw - 2 * var(--action-inset));
+  --li-dock-max-height: calc(100dvh - var(--li-workspace-popover-top) - var(--action-inset));
+  --li-dock-workspace-top: 0px;
+  --li-dock-radius: 12px;
+  --li-dock-border-width: 1px;
+  --li-dock-shadow: 0 4px 16px var(--li-shadow, #0002);
+}
 #localhost-inspector-dock[data-inspector-open]:is([data-opening-frame], [data-attachment-status]) {
   width: var(--li-workspace-panel-width, var(--li-panel-width)); background: var(--li-surface);
 }
@@ -270,6 +282,11 @@ iframe#variant-properties { display:block; height:100%; padding:0; border:0; }
 [data-magnified] :is(#localhost-inspector-dock, #variant-properties) {
   top: var(--visible-top); right: var(--visible-right); height: var(--chrome-height);
   --li-dock-height: var(--chrome-height);
+}
+[data-magnified] #localhost-inspector-dock[data-inspector-floating] {
+  --li-dock-height: auto;
+  --li-dock-max-width: calc(var(--chrome-width) - 2 * var(--action-inset));
+  --li-dock-max-height: calc(var(--chrome-height) - var(--li-workspace-popover-top) - var(--action-inset));
 }
 [data-magnified] :is(#zoom, #notice) {
   position: fixed; bottom: calc(var(--visible-bottom) + 14px * var(--chrome-scale));
