@@ -121,7 +121,8 @@ test('canvas Command-click reserves tab buttons and links even before Inspector 
         await target.click({ modifiers: ['Meta'] })
         assert.equal(await app.locator('body').getAttribute('data-app-handled'), null, 'Inspector attached: ' + attached)
         assert.equal(h.page.context().pages().length, 1)
-        if (attached) await h.page.locator('#localhost-inspector-dock[data-inspector-open]').waitFor()
+        if (attached) await h.page.locator('#localhost-inspector-dock[data-inspector-floating]').locator('#inspector-panel')
+          .waitFor({ timeout: 5000 })
       }
     }
   } finally { await h.close() }

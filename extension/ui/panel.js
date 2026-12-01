@@ -135,16 +135,21 @@
     textHover.id = 'text-hover-outlines'
     outlineRoot.append(related, textHover, hoverOutline, outline)
     root.append(entry, pendingLauncher, panel)
-    function setOpen(open) {
+    function setOpen(open, floating = false) {
       panel.hidden = !open
       entry.setAttribute('aria-expanded', String(open))
       entry.hidden = open
       host.dispatchEvent(new Event('inspector-visibility'))
-      if (dock?.firstElementChild === host) dock.toggleAttribute('data-inspector-open', open)
+      if (dock?.firstElementChild === host) {
+        const popover = open && floating && workspaceToolbar
+        dock.toggleAttribute('data-inspector-floating', popover)
+        dock.toggleAttribute('data-inspector-open', open && !popover)
+      }
     }
     function mountDock() {
       dock.replaceChildren(host)
-      setOpen(dock.hasAttribute('data-inspector-open'))
+      const floating = dock.hasAttribute('data-inspector-floating')
+      setOpen(floating || dock.hasAttribute('data-inspector-open'), floating)
     }
     if (dock) {
       mountDock()

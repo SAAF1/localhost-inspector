@@ -34,7 +34,7 @@ function validate(document) {
     if (Object.hasOwn(object, 'name') &&
         (!['frame', 'section', 'stack'].includes(kind) || typeof object.name !== 'string' ||
         !object.name.trim() || object.name.length > 120 || /[\r\n]/.test(object.name))) return false
-    const keys = Object.keys(object).length - Number(Object.hasOwn(object, 'name'))
+    const keys = Object.keys(object).length - Number(Object.hasOwn(object, 'name')) - Number(Object.hasOwn(object, 'parentId'))
     if (kind === 'text') {
       const wide = Object.hasOwn(object, 'width')
       const tall = Object.hasOwn(object, 'height')
@@ -53,17 +53,30 @@ function validate(document) {
     }
     if (!number(object.width, 1, 8192) || !number(object.height, 1, 8192) || !color(object.stroke)) return false
     if (kind === 'rectangle') return keys === 10 && number(object.radius, 0, 8192)
-    return keys === 9 && (kind === 'ellipse' || kind === 'frame' || kind === 'section')
+    return keys === 9 && (kind === 'ellipse' || kind === 'triangle' || kind === 'frame' || kind === 'section')
   })
   if (!validObjects) return false
   const byId = new Map(objects.map(object => [object.id, object]))
   const grouped = new Set()
-  return objects.every(object => object.kind !== 'stack' || object.children.every(id => {
+  if (!objects.every(object => object.kind !== 'stack' || object.children.every(id => {
     const child = byId.get(id)
     if (!child || grouped.has(id) || ['stack', 'section', 'frame'].includes(child.kind)) return false
     grouped.add(id)
     return true
-  }))
+  }))) return false
+  const checked = new Set()
+  for (const object of objects) {
+    let current = object
+    const path = new Set()
+    while (current.parentId != null && !checked.has(current)) {
+      if (path.has(current) || grouped.has(current.id)) return false
+      path.add(current)
+      current = byId.get(current.parentId)
+      if (!current || (current.kind !== 'frame' && current.kind !== 'section')) return false
+    }
+    for (const member of path) checked.add(member)
+  }
+  return true
 }
 
 export function sketchStore(directory) {

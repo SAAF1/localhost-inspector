@@ -2,7 +2,7 @@ import { positionOnCanvas } from './render-frames.mjs'
 import { showText } from './sketch-text.mjs'
 
 const ink = '#23252D'
-const fill = '#E0E8FF'
+const fill = '#D6DAE2'
 export const maxSize = 8192
 export const isSegment = kind => kind === 'line' || kind === 'arrow'
 export const isRegion = kind => kind === 'frame' || kind === 'section'
@@ -24,7 +24,7 @@ export function objectBounds(record, node) {
 }
 
 export function renderPaint(node, kind, color) {
-  node.style[kind === 'text' || isSegment(kind) ? 'color' : 'backgroundColor'] = color
+  node.style[kind === 'text' || kind === 'triangle' || isSegment(kind) ? 'color' : 'backgroundColor'] = color
 }
 
 function segmentNode() {
@@ -65,8 +65,29 @@ function drawSegment(record, node) {
   }
   const [stroke, hit] = node.firstElementChild.children
   stroke.setAttribute('stroke-width', weight)
-  hit.setAttribute('stroke-width', Math.max(14, weight))
+  node.style.setProperty('--sketch-segment-weight', weight + 'px')
   for (const line of [stroke, hit]) line.setAttribute('d', path)
+}
+
+function triangleNode() {
+  const svg = svgNode('svg')
+  svg.setAttribute('class', 'sketch-triangle-geometry')
+  svg.setAttribute('aria-hidden', 'true')
+  const polygon = svgNode('polygon')
+  polygon.setAttribute('fill', 'currentColor')
+  polygon.setAttribute('stroke-linejoin', 'round')
+  svg.append(polygon)
+  return svg
+}
+
+function drawTriangle(record, node) {
+  const { width, height, weight, stroke } = record
+  const [triangle] = node.firstElementChild.children
+  // The three points sit on the same ellipse as the polygon construction bounds.
+  triangle.setAttribute('points', `${width / 2},0 ${width * (0.5 + Math.sqrt(3) / 4)},${height * 0.75} ${width * (0.5 - Math.sqrt(3) / 4)},${height * 0.75}`)
+  triangle.setAttribute('stroke', stroke)
+  triangle.setAttribute('stroke-width', weight)
+  node.style.setProperty('--sketch-triangle-weight', weight + 'px')
 }
 
 export function draw(record, node) {
@@ -75,8 +96,10 @@ export function draw(record, node) {
   const { color, opacity, visible } = record.paint
   renderPaint(node, record.kind, visible ? 'color-mix(in srgb, ' + color + ' ' + opacity + '%, transparent)' : 'transparent')
   if (namedSketch(record.kind)) {
-    node.firstElementChild.textContent = sketchLabel(record)
-    node.setAttribute('aria-label', sketchLabel(record))
+    const label = sketchLabel(record)
+    node.firstElementChild.textContent = label
+    node.firstElementChild.title = label
+    node.setAttribute('aria-label', label)
   }
   if (record.kind === 'stack') {
     const { padding } = record
@@ -90,6 +113,7 @@ export function draw(record, node) {
     const { width, height } = objectBounds(record, node)
     Object.assign(node.style, { width: width + 'px', height: height + 'px' })
     if (isSegment(record.kind)) drawSegment(record, node)
+    else if (record.kind === 'triangle') drawTriangle(record, node)
     else {
       node.style.borderColor = record.stroke
       node.style.borderWidth = record.weight + 'px'
@@ -100,12 +124,12 @@ export function draw(record, node) {
 }
 
 export function createRecord(kind, x, y) {
-  const record = { id: crypto.randomUUID(), kind, x, y, paint: { color: fill, opacity: 100, visible: true } }
-  if (kind === 'text') return { ...record, text: '', fontSize: 26, fontWeight: 400, paint: { ...record.paint, color: ink } }
-  if (isSegment(kind)) return { ...record, dx: 180, dy: 0, weight: 3, paint: { ...record.paint, color: ink } }
-  if (isRegion(kind)) return { ...record, width: 320, height: 220, weight: 2, stroke: '#667791',
-    paint: { ...record.paint, color: kind === 'frame' ? '#FFFFFF' : '#E2E7FB', opacity: 50 } }
-  return { ...record, width: 180, height: 110, stroke: ink, weight: 0, ...(kind === 'rectangle' ? { radius: 0 } : {}) }
+  const record = { id: crypto.randomUUID(), kind, x, y, parentId: null, paint: { color: fill, opacity: 100, visible: true } }
+  if (kind === 'text') return { ...record, text: '', fontSize: 16, fontWeight: 400, paint: { ...record.paint, color: ink } }
+  if (isSegment(kind)) return { ...record, dx: 180, dy: 0, weight: 1, paint: { ...record.paint, color: ink } }
+  if (isRegion(kind)) return { ...record, width: 320, height: 220, weight: kind === 'section' ? 1 : 0, stroke: '#C8C5BF',
+    paint: { ...record.paint, color: kind === 'frame' ? '#FFFFFF' : '#ECEAE5' } }
+  return { ...record, width: 100, height: 100, stroke: ink, weight: 0, ...(kind === 'rectangle' ? { radius: 0 } : {}) }
 }
 
 export function createSketchNode(record) {
@@ -120,6 +144,7 @@ export function createSketchNode(record) {
     node.append(copy)
   }
   if (isSegment(record.kind)) node.append(segmentNode())
+  if (record.kind === 'triangle') node.append(triangleNode())
   if (namedSketch(record.kind)) {
     const label = document.createElement('span')
     label.className = 'sketch-region-label'

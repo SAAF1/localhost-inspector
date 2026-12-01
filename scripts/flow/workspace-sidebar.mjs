@@ -8,7 +8,7 @@ import './inventory-ui.mjs'
 const ui = window.LocalhostInspector
 
 export function connectSidebar({ data, dock, getFrame, selectedRoute, livePage, navigate, warmNavigation, canvasPanel, reviewPanel, reviewNavigation,
-  onWorkspaceView, onCloseReview, focusResult, showConnectionHelp, getOutline, onOpenOutline }) {
+  onWorkspaceView, onCloseReview, focusResult, showConnectionHelp, getOutline, onOpenOutline, onHoverSketch }) {
   const host = document.querySelector('#workspace-sidebar')
   const root = host.attachShadow({ mode: 'open' })
   const styles = ui.element('style')
@@ -94,6 +94,7 @@ export function connectSidebar({ data, dock, getFrame, selectedRoute, livePage, 
     getOutline,
     warmNavigation,
     onOpenOutline: openLayerOutline,
+    onHoverSketch,
   })
   let selectionDocument
   function syncLayerHover(event) {
@@ -449,6 +450,7 @@ export function connectSidebar({ data, dock, getFrame, selectedRoute, livePage, 
 
   let outlineRefreshQueued = false
   return {
+    hoverSketch: key => layers.setHovered(key ?? null),
     setReviewTab,
     focusCanvasTab() { canvasTab.focus({ preventScroll: true }) },
     inspectVariant: variantPanels.update,

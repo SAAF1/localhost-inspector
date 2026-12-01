@@ -21,7 +21,7 @@ function textForLayout(value) {
   return !value || value.endsWith('\n') ? value + '\u200b' : value
 }
 
-export function editSketchText(node, record, onFinish) {
+export function editSketchText(node, record, onFinish, onType) {
   const copy = node.firstElementChild
   const field = document.createElement('textarea')
   field.setAttribute('aria-label', 'Canvas text content')
@@ -34,6 +34,7 @@ export function editSketchText(node, record, onFinish) {
   field.addEventListener('input', () => {
     copy.textContent = textForLayout(field.value)
     node.toggleAttribute('data-empty-text', !field.value)
+    onType()
   })
   field.addEventListener('keydown', event => {
     if (event.isComposing) return

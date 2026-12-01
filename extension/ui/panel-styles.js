@@ -13,9 +13,10 @@
     .li-panel:focus { outline: none; }
     #close-inspector { position: absolute; top: var(--li-space-small); right: var(--li-inset); }
     :host([data-docked]) .li-panel {
-      position: relative; inset: auto; height: var(--li-dock-height, 100vh); max-height: none;
+      position: var(--li-dock-position, relative); inset: var(--li-dock-inset, auto);
+      height: var(--li-dock-height, 100vh); max-height: var(--li-dock-max-height, none);
       width: min(var(--li-panel-width), var(--li-dock-max-width, 100vw));
-      border-radius: var(--li-dock-radius, 0);
+      border-radius: var(--li-dock-radius, 0); box-shadow: var(--li-dock-shadow, none);
       border: var(--li-dock-border-width, 0) solid var(--li-border); border-left-width: 1px;
     }
     :host([data-workspace-toolbar]) .li-panel { padding-top: var(--li-dock-workspace-top); }

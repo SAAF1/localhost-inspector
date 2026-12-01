@@ -2,16 +2,16 @@ import { canvasCamera } from './render-frames.mjs'
 import { connectSketchToolbar, isSketchShortcutExcluded } from './sketch-toolbar.mjs'
 import { createSelection, drawGeometry, positionSelection, resizeGeometry } from './sketch-resize.mjs'
 import { editSketchText } from './sketch-text.mjs'
-import { regionContents, sketchRegions } from './sketch-regions.mjs'
+import { childUnder, frameSelection, regionContents, sketchRegions } from './sketch-regions.mjs'
 import { createMarquee, showSelectionBounds } from './sketch-marquee.mjs'
 import { createSketchMove } from './sketch-move.mjs'
 import { applyStackLayout, canStack, connectSketchLayout, stackRecord } from './sketch-layout.mjs'
-import { createRecord, createSketchNode, draw, kindLabel, maxSize, namedSketch, objectBounds, renderPaint, sketchLabel } from './sketch-objects.mjs'
+import { createRecord, createSketchNode, draw, isRegion, kindLabel, maxSize, namedSketch, objectBounds, renderPaint, sketchLabel } from './sketch-objects.mjs'
 
 const endpoint = './sketches.json'
 const solid = value => typeof value === 'string' && CSS.supports('color', value)
 
-export function connectSketch({ viewport, dock, background, getCamera, selectCanvas, onOutline }) {
+export function connectSketch({ viewport, dock, background, getCamera, selectCanvas, onOutline, onHover }) {
   const layer = document.createElement('div')
   layer.id = 'canvas-sketch'
   layer.setAttribute('aria-label', 'Canvas sketch')
@@ -53,18 +53,53 @@ export function connectSketch({ viewport, dock, background, getCamera, selectCan
   const objects = new Map()
   const layout = connectSketchLayout(layer, objects, getCamera)
   const selectableObjects = () => [...objects.values()].filter(item => !item.pending && !layout.parent(item))
-  const regionHierarchy = () => sketchRegions(selectableObjects())
+  let hierarchy
+  const regionHierarchy = () => hierarchy ??= sketchRegions(selectableObjects())
   const marquee = createMarquee(viewport, selectableObjects)
   const canGroup = item => canStack(item) && !layout.parent(item)
   let picked = new Set()
   let grouping
   let outlineRows
   function refreshStructure() {
-    outlineRows = undefined
+    hierarchy = outlineRows = undefined
+    const { roots, children } = regionHierarchy()
+    let order = 0
+    const queue = roots.slice().reverse().map(item => ({ item, inFrame: false }))
+    while (queue.length) {
+      const { item, inFrame } = queue.pop()
+      item.node.style.setProperty('--sketch-object-order', ++order)
+      if (!isRegion(item.record.kind)) continue
+      const frame = item.record.kind === 'frame'
+      item.node.toggleAttribute('data-nested-frame', frame && inFrame)
+      const members = children.get(item) ?? []
+      for (let i = members.length - 1; i >= 0; i--) queue.push({ item: members[i], inFrame: inFrame || frame })
+    }
+    layer.style.setProperty('--sketch-draft-order', order + 1)
+    if (selected && picked.size === 1) paintSelection(selected)
     onOutline()
   }
+
+  function placeObjects(items, { capture = false } = {}) {
+    hierarchy = undefined
+    const tree = regionHierarchy()
+    const descendants = regionContents(items, regionHierarchy)
+    const excluded = new Set([...items, ...descendants])
+    for (const item of items) {
+      if (descendants.has(item)) continue
+      item.record.parentId = tree.containerFor(item, excluded)?.record.id ?? null
+    }
+    if (capture) {
+      const placed = sketchRegions(selectableObjects())
+      for (const item of items) {
+        if (!isRegion(item.record.kind)) continue
+        for (const sibling of placed.containedSiblings(item)) {
+          if (!excluded.has(sibling)) sibling.record.parentId = item.record.id
+        }
+      }
+    }
+  }
   document.fonts.addEventListener('loadingdone', () => { if (objects.size) refreshStructure() })
-  let selected, gesture, tool, editing, naming, suppressClick
+  let selected, gesture, tool, editing, naming, suppressClick, hovered, cursor
   let revision, saving, dirty, conflict
   function announce(message, canRetry = false) {
     status.textContent = message
@@ -107,9 +142,15 @@ export function connectSketch({ viewport, dock, background, getCamera, selectCan
   }
   retry.addEventListener('click', save)
 
+  function captureSection(item) {
+    hierarchy = undefined
+    for (const sibling of regionHierarchy().containedSiblings(item)) sibling.record.parentId = item.record.id
+  }
+
   function add(record, pending = false) {
     const node = createSketchNode(record)
     const item = { node, record, pending }
+    node.toggleAttribute('data-draft', pending)
     item.surface = {
       element: node, key: 'sketch:' + record.id, kind: kindLabel(record.kind),
       color: () => record.paint.color,
@@ -151,6 +192,7 @@ export function connectSketch({ viewport, dock, background, getCamera, selectCan
         }
         if (Object.hasOwn(record, 'stroke') && solid(changes.stroke)) record.stroke = changes.stroke
         render(item)
+        if (record.kind === 'section' && (changes.width !== undefined || changes.height !== undefined)) captureSection(item)
         refreshStructure()
         commit()
       },
@@ -166,9 +208,18 @@ export function connectSketch({ viewport, dock, background, getCamera, selectCan
     return item
   }
 
+  function paintSelection(item, record = item.record) {
+    const { node } = item
+    const position = layout.parent(item) ? layout.readCanvasPosition()(item) : record
+    positionSelection(selection, record, objectBounds({ ...record, ...position }, node))
+    selection.toggleAttribute('data-no-handles', record.kind === 'stack' || node.hasAttribute('data-editing'))
+    selection.toggleAttribute('data-typing', node.hasAttribute('data-editing'))
+    selection.toggleAttribute('data-text-caret', node.matches('[data-editing][data-empty-text]:not([data-fixed-text])'))
+  }
+
   function render(item, record = item.record) {
     draw(record, item.node)
-    if (selected === item) positionSelection(selection, record)
+    if (selected === item && picked.size === 1) paintSelection(item, record)
   }
 
   function renderSelection(next, primary) {
@@ -186,8 +237,8 @@ export function connectSketch({ viewport, dock, background, getCamera, selectCan
       candidate.node.toggleAttribute('data-in-multiselect', picked.size > 1)
     }
     if (picked.size === 1) {
-      selected.node.append(selection)
-      positionSelection(selection, selected.record)
+      layer.append(selection)
+      paintSelection(selected)
     }
     if (picked.size > 1) showSelectionBounds(selectionBounds, layer, picked)
   }
@@ -206,8 +257,8 @@ export function connectSketch({ viewport, dock, background, getCamera, selectCan
   }
 
   function select(item, extend = false) {
-    if (selected === item && picked.size === 1) return true
-    if (!extend || !selected || !canGroup(item) || ![...picked].every(canGroup)) {
+    if (!extend && selected === item && picked.size === 1) return true
+    if (!extend || !selected) {
       if (!selectCanvas()) return false
       selectObjects(new Set([item]), item)
       return true
@@ -215,8 +266,17 @@ export function connectSketch({ viewport, dock, background, getCamera, selectCan
     const next = new Set(picked)
     if (next.has(item)) next.delete(item)
     else next.add(item)
+    for (const child of regionContents(next, regionHierarchy)) next.delete(child)
     selectObjects(next, next.has(item) ? item : undefined)
     return true
+  }
+
+  function inspectSketch(item) {
+    if (!select(item)) return
+    const host = dock.firstElementChild
+    if (host) host.dispatchEvent(new CustomEvent('open-workspace-inspector', { detail: { design: true, floating: true } }))
+    else if (!dock.hasAttribute('data-inspector-open')) dock.setAttribute('data-inspector-floating', '')
+    item.node.focus({ preventScroll: true })
   }
 
   function selectMarquee(hits, extend) {
@@ -259,7 +319,11 @@ export function connectSketch({ viewport, dock, background, getCamera, selectCan
     const items = [...picked]
     if (items.length < 2 || !items.every(canGroup)) return
     const stack = add(stackRecord(items, axis))
-    grouping = { item: stack, positions: new Map(items.map(({ record }) => [record.id, { x: record.x, y: record.y }])) }
+    grouping = { item: stack, positions: new Map(items.map(({ record }) =>
+      [record.id, { x: record.x, y: record.y, parentId: record.parentId }])) }
+    const parentId = items[0].record.parentId
+    stack.record.parentId = items.every(item => item.record.parentId === parentId) ? parentId : null
+    for (const item of items) delete item.record.parentId
     layout.mount(stack)
     refreshStructure()
     select(stack)
@@ -270,7 +334,11 @@ export function connectSketch({ viewport, dock, background, getCamera, selectCan
     const children = layout.release(stack, undo ? grouping?.positions : undefined)
     stack.record.children.length = 0
     remove(stack)
-    for (const child of children) render(child)
+    for (const child of children) {
+      if (!undo) child.record.parentId = stack.record.parentId ?? null
+      render(child)
+    }
+    refreshStructure()
     children.forEach((child, index) => select(child, index > 0))
     commit()
   }
@@ -287,12 +355,14 @@ export function connectSketch({ viewport, dock, background, getCamera, selectCan
       const changed = value !== record.text
       record.text = value
       item.pending = false
+      node.removeAttribute('data-draft')
       render(item)
       if (changed || isNew) {
         refreshStructure()
         commit()
       }
-    })
+    }, () => paintSelection(item))
+    paintSelection(item)
   }
 
   function saveName(item, value) {
@@ -369,8 +439,30 @@ export function connectSketch({ viewport, dock, background, getCamera, selectCan
     }
   }, true)
 
+  function markHover(item, fromLayer = false) {
+    if (hovered === item) return
+    hovered?.node.removeAttribute('data-sketch-hover')
+    hovered = item
+    hovered?.node.setAttribute('data-sketch-hover', '')
+    if (!fromLayer) onHover(hovered?.surface.key)
+  }
+
+  function canvasHit(event) {
+    if (event.target.closest('[data-sketch-handle]')) return selected
+    const hit = objects.get(event.target.closest('[data-sketch-id]')?.dataset.sketchId)
+    if (!hit || event.metaKey || event.ctrlKey || event.target.closest('.sketch-region-label')) return hit
+    return frameSelection(hit, selected, regionHierarchy().parents)
+  }
+
+  function updateHover(event) {
+    if (tool || gesture || event.pointerType === 'touch' || !document.body.matches('[data-expanded]:not([data-variant-review])')) return
+    cursor = event
+    markHover(canvasHit(event))
+  }
+
   function setTool(next) {
     tool = next
+    markHover(undefined)
     if (tool) viewport.dataset.sketchTool = tool
     else delete viewport.dataset.sketchTool
     toolbar.setActive(tool)
@@ -378,15 +470,19 @@ export function connectSketch({ viewport, dock, background, getCamera, selectCan
 
   function pointer(event) {
     suppressClick = false
-    if (gesture || event.button !== 0 || event.metaKey || !document.body.matches('[data-expanded]:not([data-variant-review])') ||
+    if (gesture || event.button !== 0 || !document.body.matches('[data-expanded]:not([data-variant-review])') ||
         event.target.closest('#workspace-toolbar, #sketch-toolbar, #localhost-inspector-dock, #variant-properties, #sketch-save, textarea, input')) return
-    const hit = objects.get(event.target.closest('[data-sketch-id]')?.dataset.sketchId)
+    const hit = tool ? undefined : canvasHit(event)
+    if ((event.metaKey || event.ctrlKey) && !hit) return
+    const inspect = !tool && event.metaKey && !event.shiftKey && !event.altKey
     const stack = hit && layout.parent(hit)
-    const item = !tool && !event.shiftKey && picked.size > 1 && picked.has(stack) ? stack : hit
-    if (!tool && !item) {
-      if (!objects.size || event.pointerType === 'touch' || event.ctrlKey || event.altKey ||
-          (event.target !== viewport && event.target.id !== 'map')) return
-      gesture = { id: event.pointerId, isMarquee: true, clientX: event.clientX, clientY: event.clientY, extend: event.shiftKey }
+    const item = !tool && !inspect && !event.shiftKey && picked.size > 1 && picked.has(stack) ? stack : hit
+    const blankFrame = item?.record.kind === 'frame' && event.target.matches('.sketch-frame')
+    if (!tool && (!item || blankFrame)) {
+      if (!objects.size || event.pointerType === 'touch' || event.altKey ||
+          (!blankFrame && event.target !== viewport && event.target.id !== 'map')) return
+      gesture = { id: event.pointerId, isMarquee: true, clientX: event.clientX, clientY: event.clientY,
+        extend: event.shiftKey, frame: blankFrame ? item : undefined, inspect }
       viewport.setPointerCapture(event.pointerId)
       return
     }
@@ -405,18 +501,28 @@ export function connectSketch({ viewport, dock, background, getCamera, selectCan
     const creating = Boolean(tool)
     const target = creating ? add(createRecord(tool, x, y), true) : item
     if (!picked.has(target) && !select(target)) { if (creating) remove(target); return }
-    if (creating) target.node.setAttribute('data-drawing', '')
+    if (creating) {
+      target.node.setAttribute('data-drawing', '')
+      target.node.setAttribute('data-awaiting-drag', '')
+      selection.setAttribute('data-drawing', '')
+      selection.setAttribute('data-awaiting-drag', '')
+    }
     target.node.focus({ preventScroll: true })
+    markHover(undefined)
     gesture = { id: event.pointerId, item: target, creating, scale: view.scale, clientX: event.clientX, clientY: event.clientY,
-      moved: false, handle, duplicateRequested: !creating && !handle && event.altKey,
+      moved: false, handle, inspect, duplicateRequested: !creating && !handle && event.altKey,
       bounds: handle ? objectBounds(target.record, target.node) : null,
     }
-    viewport.dataset.sketchDrag = handle || 'move'
+    if (handle) viewport.dataset.sketchDrag = handle
     if (creating || handle) viewport.setPointerCapture(event.pointerId)
   }
 
   function move(event) {
-    if (gesture?.id !== event.pointerId) return
+    if (gesture?.id !== event.pointerId) {
+      updateHover(event)
+      return
+    }
+    gesture.pointer = event
     const { item, creating, handle, bounds, clientX, clientY, scale, isMarquee, extend } = gesture
     if (!gesture.moved && Math.hypot(event.clientX - clientX, event.clientY - clientY) < 3) return
     if (isMarquee) {
@@ -428,6 +534,8 @@ export function connectSketch({ viewport, dock, background, getCamera, selectCan
     const dy = Math.round((event.clientY - clientY) / scale)
     if (creating || handle) {
       gesture.moved = true
+      item.node.removeAttribute('data-awaiting-drag')
+      selection.removeAttribute('data-awaiting-drag')
       const geometry = creating ? drawGeometry(item.record, dx, dy, event)
         : resizeGeometry(item.record, bounds, handle, dx, dy, event)
       item.preview = { ...item.record, ...geometry }
@@ -440,30 +548,42 @@ export function connectSketch({ viewport, dock, background, getCamera, selectCan
         if (event.type === 'pointermove') viewport.setPointerCapture(event.pointerId)
       }
       gesture.moved = true
-      if (gesture.movement.update(dx, dy, duplicate)) viewport.dataset.sketchDrag = 'copy'
-      if (picked.size > 1) selectionBounds.style.transform = `translate(${dx}px, ${dy}px)`
+      viewport.dataset.sketchDrag = gesture.movement.update(dx, dy, duplicate) ? 'copy' : 'move'
+      const box = picked.size > 1 ? selectionBounds : selection
+      box.style.transform = `translate(${dx}px, ${dy}px)`
     }
   }
   function finish(cancelled) {
     if (!gesture) return
-    const { id, item, creating, moved, isMarquee, extend, movement } = gesture
+    const { id, item, creating, moved, isMarquee, extend, movement, frame, inspect } = gesture
     gesture = null
     delete viewport.dataset.sketchDrag
     if (viewport.hasPointerCapture(id)) viewport.releasePointerCapture(id)
     if (isMarquee) {
       const hits = marquee.finish()
-      suppressClick = moved
+      suppressClick = moved || Boolean(frame)
       if (moved && !cancelled) selectMarquee(hits, extend)
+      else if (frame && !cancelled) {
+        if (inspect) inspectSketch(frame)
+        else if (select(frame, extend)) frame.node.focus({ preventScroll: true })
+      }
       return
     }
     suppressClick = creating || moved
+    if (inspect && !moved && !cancelled) {
+      suppressClick = true
+      inspectSketch(item)
+      return
+    }
     if (movement) {
-      selectionBounds.style.transform = ''
+      selection.style.transform = selectionBounds.style.transform = ''
       if (cancelled) {
         for (const copy of movement.cancel()) forget(copy)
         return
       }
       const copies = movement.commit()
+      placeObjects(copies ?? picked)
+      for (const target of copies ?? picked) if (target.record.kind === 'section') captureSection(target)
       if (copies) {
         selectObjects(copies)
         selected.node.focus({ preventScroll: true })
@@ -474,6 +594,9 @@ export function connectSketch({ viewport, dock, background, getCamera, selectCan
     }
     if (creating) {
       item.node.removeAttribute('data-drawing')
+      item.node.removeAttribute('data-awaiting-drag')
+      selection.removeAttribute('data-drawing')
+      selection.removeAttribute('data-awaiting-drag')
       setTool(null)
     }
     if (cancelled) {
@@ -481,9 +604,16 @@ export function connectSketch({ viewport, dock, background, getCamera, selectCan
       else render(item)
     } else if (creating || moved) {
       if (item.preview) Object.assign(item.record, item.preview)
-      if (creating && item.record.kind === 'text') edit(item, true)
-      else {
+      if (creating && item.record.kind === 'text') {
+        const { x, y, width } = item.record
+        if (width === undefined) item.record.parentId = regionHierarchy().regionAt(x, y)?.record.id ?? null
+        else placeObjects(new Set([item]))
+        edit(item, true)
+      } else {
         item.pending = false
+        item.node.removeAttribute('data-draft')
+        if (creating) placeObjects(new Set([item]), { capture: true })
+        else if (item.record.kind === 'section') captureSection(item)
         refreshStructure()
         commit()
       }
@@ -499,6 +629,10 @@ export function connectSketch({ viewport, dock, background, getCamera, selectCan
   }, true)
   viewport.addEventListener('pointerdown', pointer)
   viewport.addEventListener('pointermove', move)
+  viewport.addEventListener('pointerleave', () => {
+    cursor = undefined
+    markHover(undefined)
+  })
   viewport.addEventListener('pointerup', event => {
     if (event.pointerId !== gesture?.id) return
     move(event)
@@ -511,8 +645,12 @@ export function connectSketch({ viewport, dock, background, getCamera, selectCan
         event.target.closest('input, textarea, #workspace-toolbar, #sketch-toolbar, #localhost-inspector-dock, #variant-properties, #sketch-save')) return
     const item = objects.get(event.target.closest('[data-sketch-id]')?.dataset.sketchId)
     if (item) {
-      if (item.record.kind === 'text') edit(item)
-      else if (event.target.closest('.sketch-region-label')) rename(item)
+      const child = childUnder(item, selected, regionHierarchy().parents)
+      if (event.target.closest('.sketch-region-label')) rename(item)
+      else if (child) {
+        select(child)
+        child.node.focus({ preventScroll: true })
+      } else if (item.record.kind === 'text') edit(item)
       return
     }
     if (event.target.closest('.flow-frame, .linked-frame, .variant-section-surface, iframe, button')) return
@@ -522,6 +660,22 @@ export function connectSketch({ viewport, dock, background, getCamera, selectCan
       (event.clientY - box.top - view.y) / view.scale)
     if (region) rename(region)
   })
+  function updateModifiers(event) {
+    const { key, shiftKey, altKey, metaKey, ctrlKey } = event
+    const pointer = gesture?.pointer
+    if (pointer && (gesture.creating || gesture.handle) && (key === 'Shift' || key === 'Alt')) {
+      const { pointerId, clientX, clientY } = pointer
+      move({ pointerId, clientX, clientY, shiftKey, altKey })
+    } else if (cursor && (key === 'Meta' || key === 'Control')) {
+      updateHover({ target: cursor.target, metaKey, ctrlKey })
+    }
+  }
+  window.addEventListener('keyup', updateModifiers, true)
+  window.addEventListener('blur', () => {
+    cursor = undefined
+    markHover(undefined)
+    finish(true)
+  })
   window.addEventListener('keydown', event => {
     if (!document.body.matches('[data-expanded]:not([data-variant-review])') || isSketchShortcutExcluded(event)) return
     if (event.key === 'Escape' && !toolbar.menuOpen && (gesture || tool)) {
@@ -530,6 +684,7 @@ export function connectSketch({ viewport, dock, background, getCamera, selectCan
       setTool(null)
       return
     }
+    updateModifiers(event)
     if (gesture || toolbar.menuOpen) return
     if (picked.size && !event.metaKey && !event.ctrlKey && !event.altKey && (event.key === 'Delete' || event.key === 'Backspace')) {
       event.preventDefault()
@@ -557,9 +712,18 @@ export function connectSketch({ viewport, dock, background, getCamera, selectCan
     if (event.key === 'F2' && namedSketch(selected.record.kind)) {
       event.preventDefault()
       rename(selected)
-    } else if (event.key === 'Enter' && selected.record.kind === 'text') {
-      event.preventDefault()
-      edit(selected)
+    } else if (event.key === 'Enter') {
+      const { parents, children } = regionHierarchy()
+      const relative = event.shiftKey ? layout.parent(selected) ?? parents.get(selected)
+        : children.get(selected)?.at(-1) ?? objects.get(selected.record.children?.at(-1))
+      if (relative) {
+        event.preventDefault()
+        select(relative)
+        relative.node.focus({ preventScroll: true })
+      } else if (!event.shiftKey && selected.record.kind === 'text') {
+        event.preventDefault()
+        edit(selected)
+      }
     }
   })
 
@@ -569,6 +733,10 @@ export function connectSketch({ viewport, dock, background, getCamera, selectCan
     revision = document.revision
     for (const record of document.objects) add(record)
     for (const item of objects.values()) if (item.record.kind === 'stack') layout.mount(item)
+    const { parents } = regionHierarchy()
+    for (const item of selectableObjects()) {
+      if (item.record.parentId === undefined) item.record.parentId = parents.get(item)?.record.id ?? null
+    }
     toolbar.show()
     refreshStructure()
   }).catch(() => announce('Could not load the canvas sketch. Reload to try again.'))
@@ -577,6 +745,9 @@ export function connectSketch({ viewport, dock, background, getCamera, selectCan
     clearSelection,
     ready,
     openOutline,
+    hoverOutline(id) {
+      if (!tool && !gesture) markHover(objects.get(id), true)
+    },
     renameOutline(id, name) { saveName(objects.get(id), name) },
     outline() {
       if (outlineRows) return outlineRows
@@ -589,7 +760,7 @@ export function connectSketch({ viewport, dock, background, getCamera, selectCan
       }
       return outlineRows = roots.map(row)
     },
-    get primaryKey() { return selected?.surface.key },
+    get primaryKey() { return selected?.pending ? undefined : selected?.surface.key },
     get selectedKeys() { return new Set([...picked].map(item => item.surface.key)) },
     project(view) {
       if (!objects.size) return
@@ -608,7 +779,8 @@ export function connectSketch({ viewport, dock, background, getCamera, selectCan
     },
     bounds: () => [...objects.values()].filter(item => !layout.parent(item)).map(({ node, record }) => {
       const bounds = objectBounds(record, node)
-      const labelHeight = namedSketch(record.kind) ? node.firstElementChild.offsetHeight : 0
+      const labelHeight = namedSketch(record.kind) && !node.hasAttribute('data-nested-frame')
+        ? node.firstElementChild.offsetHeight + 5 / selectionScale : 0
       return { ...bounds, y: bounds.y - labelHeight, labelHeight }
     }),
   }

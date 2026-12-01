@@ -6,6 +6,9 @@ function contains(parent, child) {
     parent.y + parent.height >= child.y + child.height
 }
 
+const boundsOf = item => objectBounds(item.record, item.node)
+const area = bounds => bounds.width * bounds.height
+
 export function regionContents(items, regionHierarchy) {
   const members = new Set()
   if ([...items].some(item => isRegion(item.record.kind))) {
@@ -18,19 +21,39 @@ export function regionContents(items, regionHierarchy) {
 
 export function sketchRegions(items) {
   const children = new Map()
-  if (!items.some(item => isRegion(item.record.kind))) return { roots: items, children, regionAt: () => undefined }
+  const parents = new Map()
+  const byId = new Map(items.filter(item => item.record.id).map(item => [item.record.id, item]))
+  const regions = items.filter(item => isRegion(item.record.kind))
+  let bySize
+  function rankedRegions() {
+    return bySize ??= regions.map(item => ({ item, bounds: boundsOf(item) }))
+      .sort((a, b) => area(a.bounds) - area(b.bounds))
+  }
 
-  const entries = items.map(item => ({ item, bounds: objectBounds(item.record, item.node), region: isRegion(item.record.kind) }))
-  const regions = entries.filter(entry => entry.region)
-  // Stable sort keeps document order when equally sized regions both contain a sketch.
-  regions.sort((a, b) => a.bounds.width * a.bounds.height - b.bounds.width * b.bounds.height)
-  const roots = []
-  for (const { item, bounds, region } of entries) {
-    const parent = regions.find(candidate => {
-      // A region can only belong to a strictly larger region, so the tree cannot cycle.
-      if (region && candidate.bounds.width === bounds.width && candidate.bounds.height === bounds.height) return false
+  function containerFor(item, excluded = new Set()) {
+    if (!regions.length) return undefined
+    const bounds = boundsOf(item)
+    return rankedRegions().find(candidate => {
+      if (candidate.item === item || excluded.has(candidate.item)) return false
+      if (isRegion(item.record.kind) && area(candidate.bounds) <= area(bounds)) return false
       return contains(candidate.bounds, bounds)
     })?.item
+  }
+
+  for (const item of items) {
+    const parent = byId.get(item.record.parentId)
+    if (parent && isRegion(parent.record.kind)) parents.set(item, parent)
+  }
+  for (const item of items) {
+    if (item.record.parentId !== undefined) continue
+    // Explicit parent links take precedence when a document contains legacy records.
+    const parent = containerFor(item)
+    if (parent && !childUnder(parent, item, parents)) parents.set(item, parent)
+  }
+
+  const roots = []
+  for (const item of items) {
+    const parent = parents.get(item)
     if (!parent) {
       roots.push(item)
       continue
@@ -38,8 +61,40 @@ export function sketchRegions(items) {
     if (!children.has(parent)) children.set(parent, [])
     children.get(parent).push(item)
   }
-  function regionAt(x, y) {
-    return regions.find(region => contains(region.bounds, { x, y, width: 0, height: 0 }))?.item
+
+  function containedSiblings(item) {
+    const bounds = boundsOf(item)
+    const parent = parents.get(item)
+    const siblings = parent ? children.get(parent) : roots
+    return siblings.filter(sibling => {
+      if (sibling === item) return false
+      const other = boundsOf(sibling)
+      return (!isRegion(sibling.record.kind) || area(other) < area(bounds)) && contains(bounds, other)
+    })
   }
-  return { roots, children, regionAt }
+
+  function regionAt(x, y) {
+    return rankedRegions().find(region => contains(region.bounds, { x, y, width: 0, height: 0 }))?.item
+  }
+  return { roots, children, parents, containerFor, containedSiblings, regionAt }
+}
+
+
+// Sections organize the canvas without adding a step to normal frame selection.
+export function frameSelection(item, focused, parents) {
+  if (!item || item === focused) return item
+  let scope = parents.get(focused)
+  while (scope && scope.record.kind !== 'frame') scope = parents.get(scope)
+  let target = item
+  for (let parent = parents.get(item); parent && parent !== scope; parent = parents.get(parent)) {
+    if (parent.record.kind === 'frame') target = parent
+  }
+  return target
+}
+
+export function childUnder(item, ancestor, parents) {
+  for (let parent = parents.get(item); parent; parent = parents.get(parent)) {
+    if (parent === ancestor) return item
+    item = parent
+  }
 }

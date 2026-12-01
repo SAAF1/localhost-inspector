@@ -1,3 +1,4 @@
+import { positionOnCanvas } from './render-frames.mjs'
 import { isSegment, maxSize } from './sketch-objects.mjs'
 
 const directions = ['n', 's', 'e', 'w', 'nw', 'ne', 'sw', 'se']
@@ -14,13 +15,24 @@ export function createSelection() {
   const box = document.createElement('div')
   box.className = 'sketch-selection'
   box.setAttribute('aria-hidden', 'true')
-  box.append(...[...directions, 'start', 'end'].map(handle))
+  const dimensions = document.createElement('span')
+  dimensions.className = 'sketch-dimensions'
+  box.append(dimensions, ...[...directions, 'start', 'end'].map(handle))
   return box
 }
 
-export function positionSelection(box, record) {
-  box.toggleAttribute('data-segment', isSegment(record.kind))
-  if (!box.hasAttribute('data-segment')) return
+export function positionSelection(box, record, bounds) {
+  const segment = isSegment(record.kind)
+  const format = value => String(Math.round(value * 100) / 100)
+  const { x, y, width, height } = bounds
+  positionOnCanvas(box, x, y)
+  box.style.width = width + 'px'
+  box.style.height = height + 'px'
+  box.firstElementChild.textContent = segment ? format(Math.hypot(record.dx, record.dy))
+    : format(width) + ' × ' + format(height)
+  box.toggleAttribute('data-segment', segment)
+  if (!segment) return
+  box.style.setProperty('--sketch-segment-angle', Math.atan2(record.dy, record.dx) + 'rad')
   box.style.setProperty('--sketch-start-x', record.dx < 0 ? '100%' : record.dx > 0 ? '0%' : '50%')
   box.style.setProperty('--sketch-start-y', record.dy < 0 ? '100%' : record.dy > 0 ? '0%' : '50%')
 }
@@ -41,7 +53,10 @@ function vector(dx, dy, snap) {
 
 export function drawGeometry(record, dx, dy, { shiftKey, altKey }) {
   const { x, y, kind } = record
-  if (isSegment(kind)) return vector(dx, dy, shiftKey)
+  if (isSegment(kind)) {
+    const delta = vector(dx * (altKey ? 2 : 1), dy * (altKey ? 2 : 1), shiftKey)
+    return altKey ? { ...delta, x: x - delta.dx / 2, y: y - delta.dy / 2 } : delta
+  }
   if (shiftKey && kind !== 'text') {
     const side = Math.max(Math.abs(dx), Math.abs(dy))
     dx = Math.sign(dx || 1) * side
@@ -59,7 +74,9 @@ export function drawGeometry(record, dx, dy, { shiftKey, altKey }) {
 export function resizeGeometry(record, bounds, handle, dx, dy, { shiftKey, altKey }) {
   if (isSegment(record.kind)) {
     const fromStart = handle === 'start'
-    const delta = vector(record.dx + (fromStart ? -dx : dx), record.dy + (fromStart ? -dy : dy), shiftKey)
+    const direction = (fromStart ? -1 : 1) * (altKey ? 2 : 1)
+    const delta = vector(record.dx + direction * dx, record.dy + direction * dy, shiftKey)
+    if (altKey) return { ...delta, x: record.x + (record.dx - delta.dx) / 2, y: record.y + (record.dy - delta.dy) / 2 }
     return {
       ...delta,
       x: fromStart ? record.x + record.dx - delta.dx : record.x,
