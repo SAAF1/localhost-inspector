@@ -1,5 +1,6 @@
 import { allowWarmup, finishWarmup } from './variant-warmup.mjs'
 import { positionOnCanvas } from './render-frames.mjs'
+import { variantFocusButton } from './variant-sections.mjs'
 
 // A proposal runs on its own loopback origin. Its app and Inspector stay in the
 // same origin as each other while review and Undo remain separate from the original.
@@ -102,14 +103,14 @@ export function localPreviewUrl(route, origin) {
       ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)) return url
 }
 
-export function addVariantFrame(map, variant, gap, inspect, relayout) {
+export function addVariantFrame(map, variant, gap, inspect, relayout, focusSection) {
   if (!variant.id || !variant.label) return
   const url = localPreviewUrl(variant.route, variant.origin)
   if (!url && !(variant.deferredOrigin && localPreviewUrl(variant.route, location.origin))) return
-  return previewFrame(map, variant.anchor, variant.label, variant.label, url, gap, variant.id, inspect, variant, null, relayout)
+  return previewFrame(map, variant.anchor, variant.label, variant.label, url, gap, variant.id, inspect, variant, null, relayout, focusSection)
 }
 
-function previewFrame(map, anchor, label, name, url, gap, variant, inspect, definition, selectComparison, relayout) {
+function previewFrame(map, anchor, label, name, url, gap, variant, inspect, definition, selectComparison, relayout, focusSection) {
   const wrapper = document.createElement('section')
   if (variant) wrapper.dataset.variant = variant
   wrapper.className = 'linked-frame'
@@ -330,6 +331,7 @@ function previewFrame(map, anchor, label, name, url, gap, variant, inspect, defi
     select.onclick = () => inspect?.(inspection, 'surface')
     title.setAttribute('aria-label', label)
     title.replaceChildren(select)
+    if (focusSection) title.append(variantFocusButton(label, focusSection))
   }
   function exit(event) {
     if (!url || !app.isConnected || event.origin !== url.origin || event.source !== app.contentWindow) return

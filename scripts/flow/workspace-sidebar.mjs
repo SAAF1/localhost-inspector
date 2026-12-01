@@ -7,8 +7,8 @@ import './inventory-ui.mjs'
 
 const ui = window.LocalhostInspector
 
-export function connectSidebar({ data, dock, getFrame, selectedRoute, livePage, navigate, warmNavigation, canvasPanel, reviewPanel, reviewNavigation,
-  onWorkspaceView, onCloseReview, focusResult, showConnectionHelp, getOutline, onOpenOutline }) {
+export function connectSidebar({ data, dock, getFrame, selectedRoute, livePage, navigate, warmNavigation, reviewNavigation,
+  isReviewOpen, onCloseReview, focusResult, showConnectionHelp, getOutline, onOpenOutline }) {
   const host = document.querySelector('#workspace-sidebar')
   const root = host.attachShadow({ mode: 'open' })
   const styles = ui.element('style')
@@ -28,20 +28,47 @@ export function connectSidebar({ data, dock, getFrame, selectedRoute, livePage, 
   const toolbar = inspectorToggle.parentElement
   const nextControl = inspectorToggle.nextElementSibling
   header.append(name)
-  const { element: viewTabs, buttons: [canvasTab, variantsTab] } = ui.inspectorTabs('workspace-view-tabs', 'Workspace view', [
-    ['workspace-canvas-tab', 'Canvas', canvasPanel], ['workspace-variants-tab', 'Variants', reviewPanel],
-  ])
-  function setReviewTab(reviewing) {
-    pane.toggleAttribute('data-reviewing-variants', reviewing)
-    for (const tab of [canvasTab, variantsTab]) {
-      const active = (tab === variantsTab) === reviewing
-      tab.setAttribute('aria-selected', String(active))
-      tab.tabIndex = active ? 0 : -1
+  const reviewPane = ui.element('div', 'workspace-variants')
+  reviewPane.append(ui.element('h2', '', 'Variants'), reviewNavigation)
+  const split = ui.element('div', 'variant-split')
+  split.tabIndex = 0
+  split.setAttribute('role', 'separator')
+  split.setAttribute('aria-label', 'Resize Variants and Layers')
+  split.setAttribute('aria-orientation', 'horizontal')
+  let reviewHeight = 180
+  try { reviewHeight = Number(sessionStorage.getItem('inspectorVariantsHeight')) || reviewHeight } catch {}
+  function resizeReview(height, save = false) {
+    const minimum = Math.min(80, Math.floor(pane.clientHeight / 3))
+    const maximum = Math.max(minimum, pane.clientHeight - 180)
+    const next = Math.round(Math.max(minimum, Math.min(height, maximum)))
+    reviewPane.style.height = next + 'px'
+    split.setAttribute('aria-valuemin', String(minimum))
+    split.setAttribute('aria-valuemax', String(maximum))
+    split.setAttribute('aria-valuenow', String(next))
+    if (save) {
+      reviewHeight = next
+      try { sessionStorage.setItem('inspectorVariantsHeight', String(next)) } catch {}
     }
   }
-  setReviewTab(false)
-  canvasTab.onclick = () => onWorkspaceView(false)
-  variantsTab.onclick = () => onWorkspaceView(true)
+  let splitDragY = 0
+  let splitStartHeight = 0
+  split.onpointerdown = event => {
+    if (event.button !== 0) return
+    splitDragY = event.clientY
+    splitStartHeight = reviewPane.offsetHeight
+    split.setPointerCapture(event.pointerId)
+    split.focus({ preventScroll: true })
+    event.preventDefault()
+  }
+  split.onpointermove = event => {
+    if (split.hasPointerCapture(event.pointerId)) resizeReview(splitStartHeight + event.clientY - splitDragY, true)
+  }
+  split.onkeydown = event => {
+    if (!['ArrowDown', 'ArrowUp'].includes(event.key)) return
+    event.preventDefault()
+    resizeReview(reviewPane.offsetHeight + (event.key === 'ArrowDown' ? 8 : -8), true)
+  }
+  new ResizeObserver(() => { if (pane.clientHeight) resizeReview(reviewHeight) }).observe(pane)
   let textStyleFormRequest = 0
   const recipeProperties = ['fontFamily', 'fontWeight', 'fontSize', 'lineHeight', 'letterSpacing']
   function openTextStyleForm(entry, anchor, onBack, onCreated, onDismiss) {
@@ -123,7 +150,7 @@ export function connectSidebar({ data, dock, getFrame, selectedRoute, livePage, 
   const panel = ui.createVariablesPanel({
     renderLayers: layers.render,
     onInventoryOpen: () => schedule(true),
-    onOpenProject: entry => show('Variables', entry),
+    onOpenProject: openVariables,
     currentPageId: () => selectedRoute() ?? livePage()?.id,
     onColorPreview: colorPreview,
     onTextTargets(hits, select = false) {
@@ -169,7 +196,7 @@ export function connectSidebar({ data, dock, getFrame, selectedRoute, livePage, 
       finally { activeScope = pageScope(); suppressScope-- }
     },
   })
-  pane.append(header, viewTabs, reviewNavigation, panel.element)
+  pane.append(header, reviewPane, split, panel.element)
   const grip = ui.element('div', 'grip')
   grip.tabIndex = 0
   grip.setAttribute('role', 'separator')
@@ -337,12 +364,12 @@ export function connectSidebar({ data, dock, getFrame, selectedRoute, livePage, 
   }, true)
 
   function show(view, entry) {
-    if (view !== 'File') onCloseReview()
     destination = view
-    viewTabs.hidden = view !== 'File'
+    reviewPane.hidden = split.hidden = view !== 'File'
     panel.element.hidden = !open
     file.setAttribute('aria-pressed', String(view === 'File'))
     variables.setAttribute('aria-pressed', String(view === 'Variables'))
+    if (open && view === 'File') resizeReview(reviewHeight)
     if (open && !captured) {
       captured = fetch('./audit.json').then(response => response.ok ? response.json() : null).then(audit => {
         for (const scan of audit?.scans ?? []) {
@@ -376,8 +403,12 @@ export function connectSidebar({ data, dock, getFrame, selectedRoute, livePage, 
       variantPanels.resumeFlowMenu(flowMenu)
     } else layers.resumeFlowMenu(flowMenu)
   }
+  function openVariables(entry) {
+    onCloseReview()
+    show('Variables', entry)
+  }
   file.onclick = () => { variantPanels.leave(); show('File') }
-  variables.onclick = () => { variantPanels.leave(); show('Variables') }
+  variables.onclick = () => { variantPanels.leave(); openVariables() }
   show('File')
 
   const preferenceKey = data.canvasId ? 'inspectorWorkspaceOpen:' + data.canvasId : 'inspectorWorkspaceOpen'
@@ -388,7 +419,6 @@ export function connectSidebar({ data, dock, getFrame, selectedRoute, livePage, 
     const visible = Boolean(variantPanels.active) || Boolean(dock.firstElementChild) && dock.hasAttribute('data-inspector-open')
     if (open === visible) return
     open = visible
-    if (!open) onCloseReview()
     if (open) header.append(inspectorToggle)
     else toolbar.insertBefore(inspectorToggle, nextControl)
     host.hidden = !open
@@ -397,7 +427,10 @@ export function connectSidebar({ data, dock, getFrame, selectedRoute, livePage, 
     if (!variantPanels.active && dock.firstElementChild && !dock.inert) remember(open)
   }
   inspectorToggle.addEventListener('click', () => {
-    if (variantPanels.active) { variantPanels.leave(); return }
+    if (variantPanels.active) {
+      variantPanels.leave()
+      if (!isReviewOpen() || !open) return
+    }
     if (!dock.firstElementChild) {
       restoreOpen = true
       remember(true)
@@ -449,8 +482,6 @@ export function connectSidebar({ data, dock, getFrame, selectedRoute, livePage, 
 
   let outlineRefreshQueued = false
   return {
-    setReviewTab,
-    focusCanvasTab() { canvasTab.focus({ preventScroll: true }) },
     inspectVariant: variantPanels.update,
     leaveVariant: variantPanels.leave,
     setOutlineHover() {

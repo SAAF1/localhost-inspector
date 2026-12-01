@@ -144,7 +144,7 @@ export function connectSketchToolbar(toolbar, onChoose) {
       close(true)
       return
     }
-    if (event.defaultPrevented || opened || toolbar.hidden || !document.body.matches('[data-expanded]:not([data-variant-review])') ||
+    if (event.defaultPrevented || opened || toolbar.hidden || !document.body.matches('[data-expanded]:not([data-variant-review], [data-variant-focus])') ||
         event.repeat || event.isComposing || event.metaKey || event.ctrlKey || event.altKey) return
     const key = (event.shiftKey ? 'Shift+' : '') + event.key.toUpperCase()
     if (key === 'V') {

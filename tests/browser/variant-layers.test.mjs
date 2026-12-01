@@ -87,7 +87,7 @@ test('Command-click and Layers inspect the rendered content of a cross-origin ca
     assert.equal(await foldedDraft.getAttribute('aria-expanded'), 'false')
     await app.getByRole('link').press('Escape')
     await viewer.waitFor({ state: 'hidden', timeout: 5000 })
-    const title = page.locator('.variant-section-surface button')
+    const title = page.getByRole('region', { name: 'Explorations', exact: true }).getByRole('button', { name: 'Explorations', exact: true })
     await title.click()
     await page.locator('iframe[title="Variant layers"]').waitFor({ state: 'hidden', timeout: 5000 })
     await page.getByRole('tree', { name: 'Layers' }).waitFor()

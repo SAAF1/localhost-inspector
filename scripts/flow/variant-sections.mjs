@@ -3,6 +3,20 @@ import { positionOnCanvas } from './render-frames.mjs'
 export const sectionColumns = 3
 export const sectionBounds = new WeakMap()
 
+export function variantSectionName(item, frame) {
+  return item.section || (frame.label || 'Screen') + ' variants'
+}
+
+export function variantFocusButton(name, open) {
+  const button = window.LocalhostInspector.action('Focus ' + name + ' on canvas', 'openOccurrences', event => {
+    event.stopPropagation()
+    open()
+  })
+  button.classList.add('variant-section-focus')
+  button.title = button.getAttribute('aria-label')
+  return button
+}
+
 // A single unusually wide or tall section can itself exceed CSS layout
 // limits. Only draw the part around the camera, retaining the full model box.
 function sectionExtent(style, side, size, axis, start, end) {
@@ -15,11 +29,11 @@ function sectionExtent(style, side, size, axis, start, end) {
   style[size] = 'calc((' + local(end) + ' - ' + local(start) + ') * 1px)'
 }
 
-export function mountVariantSections(map, definitions, framesById, mount, selectSection, relayout) {
+export function mountVariantSections(map, definitions, framesById, mount, selectSection, relayout, focusSection) {
   const groups = new Map()
   for (const item of definitions) {
     if (!framesById.has(item?.anchor)) continue
-    const name = item.section || (framesById.get(item.anchor).label || 'Screen') + ' variants'
+    const name = variantSectionName(item, framesById.get(item.anchor))
     const key = JSON.stringify([item.anchor, name])
     if (!groups.has(key)) groups.set(key, { name, items: [] })
     groups.get(key).items.push(item)
@@ -42,6 +56,7 @@ export function mountVariantSections(map, definitions, framesById, mount, select
       const surface = document.createElement('div')
       surface.className = 'variant-section-surface'
       const heading = document.createElement('h2')
+      heading.setAttribute('aria-label', name)
       const title = document.createElement('button')
       title.type = 'button'
       title.textContent = name
@@ -73,10 +88,13 @@ export function mountVariantSections(map, definitions, framesById, mount, select
         relayout()
       }
       sync()
-      surface.firstElementChild.append(toggle)
+      surface.firstElementChild.insertBefore(toggle, surface.querySelector('.variant-section-focus'))
     } else if (!canFold) {
       toggle?.remove()
       section.removeAttribute('data-collapsed')
+    }
+    if (!depth && !surface.querySelector('.variant-section-focus')) {
+      surface.firstElementChild.append(variantFocusButton(name, () => focusSection(key.slice('section:'.length))))
     }
     const frames = []
     const children = []

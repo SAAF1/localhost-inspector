@@ -30,6 +30,13 @@
     if (text !== undefined) element.textContent = text
     return element
   }
+  ui.selectTrigger = label => {
+    const trigger = ui.element('button', 'li-select')
+    trigger.type = 'button'
+    trigger.setAttribute('aria-label', label)
+    trigger.append(ui.element('span'), ui.icon('chevronDown'))
+    return trigger
+  }
   ui.inspectorTabs = (id, label, entries) => {
     const element = ui.element('div', 'li-inspector-tabs')
     element.id = id

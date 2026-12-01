@@ -15,6 +15,7 @@ export function positionOnCanvas(element, x, y) {
 export function canvasCamera(map) {
   const origin = { x: 0, y: 0 }
   const step = 2 ** 18
+  let scale
   return view => {
     for (const axis of ['x', 'y']) {
       const world = -view[axis] / view.scale
@@ -25,6 +26,10 @@ export function canvasCamera(map) {
     }
     const x = view.x + origin.x * view.scale
     const y = view.y + origin.y * view.scale
+    if (scale !== view.scale) {
+      scale = view.scale
+      map.style.setProperty('--canvas-zoom', String(scale))
+    }
     map.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + view.scale + ')'
   }
 }

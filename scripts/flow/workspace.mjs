@@ -4,7 +4,7 @@ import { createVariantReview } from './variant-review.mjs'
 import './tooltip.js'
 import { VariantWindow, WindowedVariant } from './variant-window.mjs'
 import { prepareWorkspaceInspector } from './inspector-request.mjs'
-import { mountVariantSections, sectionBounds, sectionColumns } from './variant-sections.mjs'
+import { mountVariantSections, sectionBounds, sectionColumns, variantSectionName } from './variant-sections.mjs'
 import { addLinkedFrame, addVariantFrame, localPreviewUrl, proposalEntry, resolveProposalFrame, trackContext } from './proposal-view.mjs'
 import { connectSidebar } from './workspace-sidebar.mjs'
 import { canvasCamera, frameGap, flowHeadingSpace, groupFlowFrames, renderFrames } from './render-frames.mjs'
@@ -71,6 +71,8 @@ let selectedComparison = false
 let hoverKey = null
 let disclosureRequest
 let disclosureVersion = 0
+let focusedSection
+let focusedRoots = new Set()
 const { cards, headings, layout: layoutFrames } = renderFrames(map, data, groups, activate, viewOf, previewIndex,
   anchor => changeView({ preset: 'desktop', anchor }))
 function layout() {
@@ -116,7 +118,8 @@ function layout() {
         members.forEach((frame, index) => {
           if (index && index % size === 0) { noteOffset += rowNoteHeight; rowNoteHeight = 0 }
           const localRow = Math.floor(index / size)
-          const hidden = ancestors.some(group => group.hasAttribute('data-collapsed') && row + localRow > firstRows.get(group))
+          const hidden = !focusedSection?.ids.has(frame.variant) &&
+            ancestors.some(group => group.hasAttribute('data-collapsed') && row + localRow > firstRows.get(group))
           const offset = rowTop + (row + localRow) * (card.height + frameGap) + noteOffset
           frame.place(card, columns + 1 + index % size, offset, hidden, slotWidth)
           if (!hidden) {
@@ -134,17 +137,29 @@ function layout() {
     return { columns: widestRow, extraHeight, slotWidth }
   })
   layoutVariantSections?.()
-  variantWindow.rebuild(variantFrames.values())
+  const scoped = focusedFrames()
+  variantWindow.rebuild(focusedSection ? scoped : variantFrames.values())
+  syncFocusedRoots(scoped)
   if (variantFrames.size >= 512) variantWindow.overview.prepare()
   schedulePreviewUpdate()
 }
 const updateSharpPreviews = createSharpPreviews(cards)
 const framesById = new Map(data.frames.map(frame => [frame.id, frame]))
-const review = createVariantReview(viewport, framesById, id => {
-  if (variantFrames.has(id)) void onOpenOutline('variant:' + id)
-  else message('This variant is unavailable on the canvas.')
+const review = createVariantReview(viewport, framesById, {
+  onBrowse: openReview,
+  onLocate: key => showReviewSection(key, false),
 })
 review.update(data.variants, data.activity)
+const canvasUI = window.LocalhostInspector
+const focusBar = canvasUI.element('div', 'variant-focus-bar')
+focusBar.hidden = true
+const focusTitle = canvasUI.element('span')
+const returnToReview = canvasUI.action('Return to review', 'arrowRight', () => openReview(true))
+returnToReview.classList.add('variant-focus-back')
+const showFullCanvas = canvasUI.action('Show section on full canvas', 'openOccurrences', () => showReviewSection(focusedSection?.key, false))
+for (const button of [returnToReview, showFullCanvas]) button.title = button.getAttribute('aria-label')
+focusBar.append(returnToReview, focusTitle, showFullCanvas)
+viewport.append(focusBar)
 const scenarioRoutes = new Set(data.frames.filter(frame => frame.steps.length).map(frame => frame.route))
 function mappedRoute(route) {
   if (!route || framesByRoute.has(route)) return route
@@ -334,7 +349,9 @@ function updateVariantPictures(width, height) {
   const overviewCandidates = []
   let started = false
   let deferred = false
-  for (const frame of variantWindow.pictures(view, width, height, expanded, prior, lookahead)) {
+  const pictures = variantWindow.pictures(view, width, height, expanded, prior, lookahead)
+  if (focusedSection && [...focusedRoots].some(root => !root.isConnected)) syncFocusedRoots(focusedFrames())
+  for (const frame of pictures) {
     if ((!frame.hasPicture && !frame.needsLivePreview) || !frame.bounds) continue
     const b = frame.bounds
     const left = view.x + b.x * view.scale
@@ -477,7 +494,7 @@ function getOutline() {
   }
   const flowKey = groupByFrame.get(flowFrameId)?.key
   const scope = outlinesByFlow.get(flowKey)
-  const liveKey = inspectedVariant ? 'variant:' + inspectedVariant : active ? 'frame:' + active : null
+  const liveKey = inspectedVariant ? 'variant:' + inspectedVariant : active && !focusedSection ? 'frame:' + active : null
   const sourceKey = scope?.keys.has(liveKey) ? liveKey : null
   const activeKey = inspectedVariant || preview.hasAttribute('data-frame-selected') ? sourceKey : null
   let selectedKey = activeKey
@@ -487,14 +504,18 @@ function getOutline() {
   if (selectedSection) selectedKey = selectedSection.dataset.sectionKey
   if (selectedFlow) selectedKey = 'flow:' + selectedFlow.key
   const isFlowKey = key => groups.length > 1 && key?.startsWith('flow:') && outlinesByFlow.has(key.slice(5))
-  const large = (scope?.keys.size ?? 0) > 1000
+  const large = (focusedSection?.ids.size ?? scope?.keys.size ?? 0) > 1000
   const pathKeys = new Set()
   if (large) {
     for (let key of [sourceKey, selectedKey, hoverKey]) {
       while (key && !pathKeys.has(key)) { pathKeys.add(key); key = scope.keys.get(key) }
     }
   }
-  return { sketchItems: sketches?.outline(), primarySketch: sketches?.primaryKey, sketchSelection: sketches?.selectedKeys, large, pathKeys: [...pathKeys], items: scope?.items ?? [], flows: [...outlinesByFlow.values()].map(({ key, label, items }) => ({ key, label, items })), flowKey, flowFrameId, activeKey, sourceKey, disclosureRequest,
+  const visibleRoots = focusedSection && new Set([...focusedRoots].map(root => root.dataset.sectionKey ?? 'variant:' + root.dataset.variant))
+  const items = visibleRoots ? (scope?.items ?? []).filter(item => visibleRoots.has(item.key)) : scope?.items ?? []
+  const flows = visibleRoots && scope ? [{ key: scope.key, label: scope.label, items }] :
+    [...outlinesByFlow.values()].map(({ key, label, items }) => ({ key, label, items }))
+  return { sketchItems: focusedSection ? [] : sketches?.outline(), primarySketch: sketches?.primaryKey, sketchSelection: sketches?.selectedKeys, large, pathKeys: [...pathKeys], items, flows, flowKey, flowFrameId, activeKey, sourceKey, disclosureRequest,
     hoverKey: scope?.keys.has(hoverKey) || isFlowKey(hoverKey) ? hoverKey : null,
     selectedKey: scope?.keys.has(selectedKey) || isFlowKey(selectedKey) ? selectedKey : null }
 }
@@ -548,6 +569,7 @@ function selectSection(key) {
 async function onOpenOutline(key, expandedRow) {
   if (!expanded || typeof key !== 'string') return
   setReview(false)
+  if (focusedSection && !key.startsWith('section:') && !focusedSection.ids.has(key.slice('variant:'.length))) clearFocusedSection()
   if (key.startsWith('sketch:')) {
     const id = key.slice(7)
     if (typeof expandedRow?.name === 'string') {
@@ -995,9 +1017,16 @@ async function activate(frame, expectedState, hoverOnly = false) {
 function refreshVariants() {
   if (!expanded || data.comparison?.role === 'proposal') return
   const definitions = data.variants ?? []
+  if (focusedSection) {
+    const section = review.section(focusedSection.key)
+    setFocusedSection(section)
+  }
   const windowPictures = definitions.length >= 100
   const savedSurfaces = background.savedSurfaceKeys()
-  const createFrame = (parent, item) => addVariantFrame(parent, item, frameGap, inspectVariant, layout)
+  const createFrame = (parent, item) => addVariantFrame(parent, item, frameGap, inspectVariant, layout, () => {
+    const current = data.variants.find(variant => variant.id === item.id)
+    if (current) focusVariantSection(JSON.stringify([item.anchor, variantSectionName(current, framesById.get(item.anchor))]))
+  })
   const ids = new Set(definitions.map(item => item.id))
   for (const [id, frame] of variantFrames) {
     if (!ids.has(id)) {
@@ -1026,7 +1055,7 @@ function refreshVariants() {
       if (!lazy) background.restore(frame.paintSurface)
     }
     return frame
-  }, selectSection, layout)
+  }, selectSection, layout, focusVariantSection)
   if (selectedSection && !selectedSection.isConnected) markSection(null)
   if (savedSurfaces.size) {
     for (const section of map.querySelectorAll('.variant-section')) {
@@ -1038,12 +1067,83 @@ function refreshVariants() {
   sidebar?.refreshOutline()
 }
 
+function focusedFrames() {
+  return focusedSection ? [...focusedSection.ids].map(id => variantFrames.get(id)).filter(Boolean) : []
+}
+
+function syncFocusedRoots(frames) {
+  const roots = new Set()
+  for (const frame of frames) {
+    let root = frame.section?.closest('#map > .variant-section')
+    if (!root) {
+      frame.mount?.()
+      root = map.querySelector(':scope > [data-variant="' + CSS.escape(frame.variant) + '"]')
+    }
+    if (root) roots.add(root)
+  }
+  for (const root of focusedRoots) if (!roots.has(root)) root.removeAttribute('data-focus-root')
+  for (const root of roots) root.setAttribute('data-focus-root', '')
+  focusedRoots = roots
+}
+
+function setFocusedSection(section) {
+  focusedSection = section && { key: section.key, ids: new Set(section.entries.map(item => item.id)) }
+  document.body.toggleAttribute('data-variant-focus', Boolean(focusedSection))
+  focusBar.hidden = !focusedSection
+  if (section) focusTitle.textContent = section.name
+}
+
+function clearFocusedSection() {
+  if (!focusedSection) return
+  setFocusedSection()
+  layout()
+  sidebar?.refreshOutline()
+}
+
+function openReview(restoreFocus = false) {
+  if (resizing) return
+  if (!expanded) toggleView()
+  clearFocusedSection()
+  setReview(true)
+  if (restoreFocus) review.focusSection()
+}
+
+function focusVariantSection(key) {
+  if (showReviewSection(key, true)) review.select(key)
+}
+
+function showReviewSection(key, isolate) {
+  const section = review.section(key)
+  if (!expanded || !section || !clearCanvasSelection()) return false
+  const frames = section.entries.map(item => variantFrames.get(item.id)).filter(Boolean)
+  if (!frames.length) return false
+  setReview(false)
+  if (isolate) {
+    setFocusedSection(section)
+    layout()
+  } else clearFocusedSection()
+  const root = frames.find(frame => frame.section)?.section.closest('#map > .variant-section')
+  flowFrameId = frames[0].id
+  if (root) markSection(root)
+  const width = viewport.clientWidth - (document.querySelector('#variant-properties')?.offsetWidth || dock.offsetWidth)
+  fitCards(frames.filter(frame => !frame.hidden).map(frame => frame.bounds), width, viewport.clientHeight)
+  sidebar?.refreshOutline()
+  if (isolate) returnToReview.focus({ preventScroll: true })
+  else root?.querySelector('.variant-section-surface button')?.focus({ preventScroll: true })
+  return true
+}
+
+let reviewPinch = 0
+let lastReviewPinch = -Infinity
 function setReview(open) {
   if (open === review.visible) return
-  if (open) clearHover()
+  if (open) {
+    reviewPinch = 0
+    lastReviewPinch = -Infinity
+    clearHover()
+  }
   document.body.toggleAttribute('data-variant-review', open)
   review.show(open)
-  sidebar?.setReviewTab(open)
   if (!open) schedulePreviewUpdate()
 }
 
@@ -1063,6 +1163,7 @@ function toggleView() {
     syncLiveFrame()
   } else {
     setReview(false)
+    clearFocusedSection()
     keepReloadedPosition = false
     sketches?.leave()
     clearHover()
@@ -1195,6 +1296,10 @@ zoomPreset.addEventListener('change', () => {
   const width = viewport.clientWidth - dock.offsetWidth
   const height = viewport.clientHeight
   if (zoomPreset.value === 'fit') {
+    if (focusedSection) {
+      fitCards(focusedFrames().map(frame => frame.bounds), width, height)
+      return
+    }
     const board = [...cards.values(), ...(sketches?.bounds() ?? [])]
     if (linkedFrame) board.push(linkedFrame.bounds)
     for (const frame of variantFrames.values()) if (!frame.hidden) board.push(frame.bounds)
@@ -1294,7 +1399,16 @@ function panByWheel(event) {
 }
 
 viewport.addEventListener('wheel', event => {
-  if (review.visible) return
+  if (review.visible) {
+    if (!event.ctrlKey || !review.element.contains(event.target) || event.composedPath().some(node => node.matches?.('[role="menu"]'))) return
+    event.preventDefault()
+    const now = performance.now()
+    if (now - lastReviewPinch > 160 || event.deltaY <= 0) reviewPinch = 0
+    lastReviewPinch = now
+    reviewPinch += Math.max(0, event.deltaY) * (event.deltaMode === 1 ? 16 : 1)
+    if (reviewPinch >= 8 && showReviewSection(review.sectionAt(event.clientX, event.clientY), true)) lastTransitionWheel = now
+    return
+  }
   if (sketches?.dragging) { event.preventDefault(); return }
   if (!expanded || event.target.closest('#workspace-toolbar, #sketch-toolbar, #localhost-inspector-dock, #sketch-save, .sketch-text textarea')) return
   if (event.ctrlKey) {
@@ -1442,7 +1556,7 @@ viewport.addEventListener('click', event => {
 }, true)
 
 viewport.addEventListener('click', event => {
-  if (event.isTrusted && !event.composedPath().some(node => node.matches?.('.flow-frame, .linked-frame, .variant-section-surface, #workspace-toolbar, #sketch-toolbar, #localhost-inspector-dock, #variant-properties, #canvas-sketch, #sketch-save, #variant-review'))) {
+  if (event.isTrusted && !event.composedPath().some(node => node.matches?.('.flow-frame, .linked-frame, .variant-section-surface, #workspace-toolbar, #sketch-toolbar, #localhost-inspector-dock, #variant-properties, #canvas-sketch, #sketch-save, #variant-review, .variant-focus-bar'))) {
     clearCanvasSelection()
   }
 })
@@ -1451,8 +1565,13 @@ window.addEventListener('keydown', event => {
     if (event.isTrusted && !event.defaultPrevented && event.key === 'Escape') {
       event.preventDefault()
       setReview(false)
-      sidebar?.focusCanvasTab()
+      review.focusSection()
     }
+    return
+  }
+  if (focusedSection && event.isTrusted && !event.defaultPrevented && event.key === 'Escape') {
+    event.preventDefault()
+    openReview(true)
     return
   }
   updateInspectModifier(event)
@@ -1662,11 +1781,8 @@ sidebar = connectSidebar({
     else if (notice.value === inspectorHelp) message('')
   },
   data, dock, getOutline, onOpenOutline, warmNavigation,
-  canvasPanel: map, reviewPanel: review.element, reviewNavigation: review.navigation,
-  onWorkspaceView(open) {
-    if (!expanded) toggleView()
-    if (expanded) setReview(open)
-  }, onCloseReview: () => setReview(false), getFrame: () => preview, livePage: auditPage,
+  reviewNavigation: review.navigation,
+  isReviewOpen: () => review.visible, onCloseReview: () => setReview(false), getFrame: () => preview, livePage: auditPage,
   selectedRoute: () => expanded && !preview.hasAttribute('data-frame-selected') ? null : routeOf(preview),
   navigate: navigateToFrame,
   focusResult: node => {
@@ -1769,6 +1885,7 @@ if (data.proposalEvents && comparison?.role !== 'proposal') {
 const entry = new URLSearchParams(location.search).get('page')
 async function openContext(link, variantId) {
   setReview(false)
+  clearFocusedSection()
   if (link.unavailable) {
     message('This comparison page is outside the flow map.')
     return

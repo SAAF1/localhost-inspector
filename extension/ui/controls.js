@@ -18,14 +18,6 @@
     }
   }
 
-  ui.selectTrigger = label => {
-    const trigger = ui.element('button', 'li-select')
-    trigger.type = 'button'
-    trigger.setAttribute('aria-label', label)
-    trigger.append(ui.element('span'), ui.icon('chevronDown'))
-    return trigger
-  }
-
   ui.createControls = context => {
     const { node, style, disabled, run, commit } = context
     const value = context.value ?? (property => style.getPropertyValue(property).trim())

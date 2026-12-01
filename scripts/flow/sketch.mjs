@@ -378,8 +378,8 @@ export function connectSketch({ viewport, dock, background, getCamera, selectCan
 
   function pointer(event) {
     suppressClick = false
-    if (gesture || event.button !== 0 || event.metaKey || !document.body.matches('[data-expanded]:not([data-variant-review])') ||
-        event.target.closest('#workspace-toolbar, #sketch-toolbar, #localhost-inspector-dock, #variant-properties, #sketch-save, textarea, input')) return
+    if (gesture || event.button !== 0 || event.metaKey || !document.body.matches('[data-expanded]:not([data-variant-review], [data-variant-focus])') ||
+        event.target.closest('#workspace-toolbar, #sketch-toolbar, #localhost-inspector-dock, #variant-properties, #sketch-save, .variant-section-focus, textarea, input')) return
     const hit = objects.get(event.target.closest('[data-sketch-id]')?.dataset.sketchId)
     const stack = hit && layout.parent(hit)
     const item = !tool && !event.shiftKey && picked.size > 1 && picked.has(stack) ? stack : hit
@@ -507,7 +507,7 @@ export function connectSketch({ viewport, dock, background, getCamera, selectCan
   viewport.addEventListener('lostpointercapture', event => { if (event.pointerId === gesture?.id) finish(true) })
   viewport.addEventListener('pointercancel', event => { if (event.pointerId === gesture?.id) finish(true) })
   viewport.addEventListener('dblclick', event => {
-    if (!document.body.matches('[data-expanded]:not([data-variant-review])') || tool || gesture || event.metaKey ||
+    if (!document.body.matches('[data-expanded]:not([data-variant-review], [data-variant-focus])') || tool || gesture || event.metaKey ||
         event.target.closest('input, textarea, #workspace-toolbar, #sketch-toolbar, #localhost-inspector-dock, #variant-properties, #sketch-save')) return
     const item = objects.get(event.target.closest('[data-sketch-id]')?.dataset.sketchId)
     if (item) {
@@ -523,7 +523,7 @@ export function connectSketch({ viewport, dock, background, getCamera, selectCan
     if (region) rename(region)
   })
   window.addEventListener('keydown', event => {
-    if (!document.body.matches('[data-expanded]:not([data-variant-review])') || isSketchShortcutExcluded(event)) return
+    if (!document.body.matches('[data-expanded]:not([data-variant-review], [data-variant-focus])') || isSketchShortcutExcluded(event)) return
     if (event.key === 'Escape' && !toolbar.menuOpen && (gesture || tool)) {
       event.preventDefault()
       finish(true)

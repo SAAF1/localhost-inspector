@@ -124,7 +124,7 @@ test('section and frame titles select independent fills that preview and survive
     const page = h.page
     await h.open()
     await page.locator('#flow-toggle').click()
-    const title = page.getByRole('button', { name: 'Examples', exact: true })
+    const title = page.locator('#map').getByRole('button', { name: 'Examples', exact: true })
     const wrapper = page.locator('[data-variant="draft"]')
     await title.press('Enter')
     const sectionColor = h.host.getByRole('textbox', { name: 'Section background color' })

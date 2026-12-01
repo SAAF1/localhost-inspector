@@ -158,32 +158,71 @@ body[data-sidebar-open] #viewport { margin-left: var(--workspace-sidebar-width);
 body[data-variant-review] :is(#map, #app-preview, #canvas-sketch) { visibility: hidden; opacity: 0; }
 body[data-variant-review] :is(#sketch-toolbar, #zoom, #zoom-control, #frame-view-toggle, #frame-view-menu) { display: none; }
 body[data-variant-review] :is(#workspace-toolbar, #notice) { z-index: 2; }
+body[data-variant-focus] :is(#app-preview, #canvas-sketch, #sketch-toolbar, #map .section-disclosure),
+body[data-variant-focus] #map > :not([data-focus-root], .variant-overview) { display: none; }
+.variant-focus-bar {
+  position: absolute; top: var(--action-inset); left: var(--action-inset); z-index: 1;
+  align-items: center; gap: 6px; padding: 3px 6px; border: 1px solid var(--li-border);
+  border-radius: var(--li-radius); color: var(--li-text); background: var(--li-surface);
+  max-width: calc(100% - 24px); font-weight: 500;
+}
+.variant-focus-bar:not([hidden]) { display: flex; }
+.variant-focus-bar > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.variant-focus-back svg { transform: rotate(180deg); }
+.variant-focus-bar .li-icon-button, .variant-review-heading .li-icon-button {
+  display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; vertical-align: middle;
+  border: 0; border-radius: var(--li-radius); background: transparent; color: var(--li-muted); cursor: pointer;
+}
+.variant-focus-bar .li-icon-button:hover, .variant-review-heading .li-icon-button:hover {
+  background: var(--li-control-selected-surface); color: var(--li-text);
+}
+.variant-focus-bar .li-icon-button svg, .variant-review-heading .li-icon-button svg { width: 14px; height: 14px; }
 .variant-review {
+  --review-toolbar-height: 64px; --review-heading-height: 40px;
   position: relative; z-index: 1; grid-area: 1 / 1; min-width: 0; min-height: 0;
   overflow: auto; overscroll-behavior: contain; container-type: inline-size;
+  scroll-padding-top: calc(var(--review-toolbar-height) + var(--review-heading-height) + 12px);
   background: var(--li-field); color: var(--li-text);
 }
 .variant-review-tools, .variant-review-groups { box-sizing: border-box; max-width: 1280px; margin-inline: auto; padding-inline: clamp(16px, 4cqw, 48px); }
-.variant-review-tools { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 28px; padding-bottom: 20px; }
-.variant-review-filter, .variant-review-columns {
+.variant-review-toolbar { position: sticky; top: 0; z-index: 2; background: var(--li-field); }
+.variant-review-tools { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: var(--review-toolbar-height); }
+body:not([data-sidebar-open]) .variant-review-tools {
+  padding-inline-start: calc(2 * var(--action-inset) + 40px);
+  padding-inline-end: calc(2 * var(--action-inset) + var(--workspace-action-size) + 14px);
+}
+body:not([data-sidebar-open]) #viewport:has(#pending-toggle:not([hidden])) .variant-review-tools {
+  padding-inline-end: calc(2 * var(--action-inset) + 2 * var(--workspace-action-size) + 48px);
+}
+.variant-review-filter {
   border: 1px solid var(--li-border); border-radius: var(--li-radius); padding: 5px 10px;
   color: var(--li-muted); background: transparent; cursor: pointer; font: inherit;
 }
 .variant-review-filter:hover, .variant-review-filter[aria-pressed="true"] { background: var(--li-surface); color: var(--li-text); }
 .variant-review-groups { padding-bottom: 36px; }
-.variant-review-group + .variant-review-group { margin-top: 26px; }
-.variant-review-group > summary { width: fit-content; max-width: 100%; cursor: pointer; font-weight: 600; margin-bottom: 10px; }
-.variant-review-group > summary::marker { color: var(--li-muted); }
-.variant-review-subgroup { font: 500 12px system-ui; color: var(--li-muted); margin: 14px 0 8px; }
+.variant-review-group + .variant-review-group { margin-top: 28px; }
+.variant-review-heading {
+  position: sticky; top: var(--review-toolbar-height); z-index: 1; height: var(--review-heading-height);
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; background: var(--li-field);
+}
+.variant-review-heading h2 { min-width: 0; margin: 0; font: inherit; font-weight: 600; }
+.variant-review-heading > button { flex: none; }
+.variant-review-disclosure {
+  display: flex; align-items: center; gap: 4px; max-width: 100%; padding: 4px 4px 4px 0;
+  cursor: pointer; border: 0; background: transparent; color: inherit; font: inherit;
+}
+.variant-review-disclosure svg { width: 14px; height: 14px; flex: none; color: var(--li-muted); }
+.variant-review-disclosure[aria-expanded="true"] svg { rotate: 90deg; }
+.variant-review-disclosure span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.variant-review-body:not([hidden]) { display: grid; gap: 16px; }
+.variant-review-subgroup { font: 500 12px system-ui; color: var(--li-muted); margin: 0 0 8px; }
 .variant-review-grid {
-  display: grid; grid-template-columns: repeat(var(--review-columns), minmax(0, 1fr)); gap: 14px;
+  display: grid; grid-template-columns: repeat(var(--review-columns), minmax(0, 1fr)); gap: 20px;
   border: 1px solid var(--li-border); border-radius: var(--li-radius); padding: 14px;
 }
 .variant-review-card {
-  min-width: 0; display: grid; align-content: start; gap: 8px; padding: 4px; border: 0;
-  border-radius: var(--li-radius); color: var(--li-text); background: transparent; text-align: left; font: inherit; cursor: pointer;
+  min-width: 0; display: grid; align-content: start; gap: 8px; padding: 4px;
 }
-.variant-review-card:hover { background: var(--li-surface); }
 .variant-review-label { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 500; }
 .variant-review-preview {
   display: grid; place-items: center; aspect-ratio: 16 / 10; min-width: 0; overflow: hidden; position: relative;
@@ -269,6 +308,15 @@ iframe#variant-properties { display:block; height:100%; padding:0; border:0; }
   margin-inline-start: 12px; min-width: 1.15em; border-radius: 4px;
 }
 .section-disclosure:hover { background: color-mix(in srgb, currentColor 10%, transparent); }
+#map h2 .variant-section-focus {
+  display: inline-grid; place-items: center; width: 1.2em; height: 1.2em; margin-inline-start: .25em;
+  vertical-align: middle; border-radius: 6px; transform-origin: left center;
+  scale: clamp(1, calc(.5 / var(--canvas-zoom, 1)), 3);
+}
+#map h2 .variant-section-focus svg { width: .65em; height: .65em; }
+#map h2 .variant-section-focus:hover { background: color-mix(in srgb, currentColor 10%, transparent); }
+#map .variant-section .frame-caption .variant-section-focus { display: none; }
+body[data-variant-focus] #map h2 .variant-section-focus { display: none; }
 
 .variant-section[data-fill="inset"] > .variant-section-surface {
   background: #f2f4f1; border-color: #c1c8bf;
