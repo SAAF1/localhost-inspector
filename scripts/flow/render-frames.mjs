@@ -67,7 +67,8 @@ export function groupFlowFrames(frames) {
   return [...groups.values()]
 }
 
-export function renderFrames(map, data, groups, activate, viewOf, previews, switchToDesktop) {
+export function renderFrames(map, data, groups, activate, viewOf, previews, switchToDesktop,
+  { gap = frameGap, ordered = false } = {}) {
   const cards = new Map()
   const headings = new Map()
   const missingPreview = previews ? 'Couldn’t load preview' : 'Open live preview'
@@ -76,6 +77,10 @@ export function renderFrames(map, data, groups, activate, viewOf, previews, swit
     button.className = 'flow-frame'
     button.type = 'button'
     button.dataset.frame = frame.id
+    if (frame.recorded) {
+      button.dataset.recordedFrame = ''
+      button.setAttribute('aria-description', 'Recorded checkpoint')
+    }
     button.setAttribute('aria-pressed', 'false')
     const text = document.createElement('span')
     text.textContent = frame.label
@@ -102,7 +107,7 @@ export function renderFrames(map, data, groups, activate, viewOf, previews, swit
       else void activate(frame)
     })
     const card = { id: frame.id, button, image, unavailable, updatePreviewState, hiddenControl: false,
-      labelHeight: frameLabelHeight, desktop: frame.image }
+      labelHeight: frameLabelHeight, desktop: frame.image, recorded: frame.recorded }
     cards.set(frame.id, card)
     map.append(button)
   }
@@ -121,6 +126,7 @@ export function renderFrames(map, data, groups, activate, viewOf, previews, swit
     heading.className = 'flow-heading'
     heading.dataset.outlineFlow = 'flow:' + group.key
     heading.textContent = group.label
+    if (group.recorded) heading.dataset.recordedFlow = ''
     headings.set(group, heading)
     first.button.before(heading)
   }
@@ -130,6 +136,7 @@ export function renderFrames(map, data, groups, activate, viewOf, previews, swit
     if (!edge.observed || !from || !to) return []
     const wire = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
     wire.classList.add('connections')
+    if (from.recorded && to.recorded) wire.dataset.recordedConnection = ''
     const path = document.createElementNS(wire.namespaceURI, 'path')
     path.setAttribute('fill', 'none')
     path.setAttribute('stroke', '#88928c')
@@ -149,7 +156,10 @@ export function renderFrames(map, data, groups, activate, viewOf, previews, swit
       let rowHeight = 0
       for (const frame of group.frames) {
         const card = cards.get(frame.id)
-        const { width, height, preset, mode, fixedHeight } = viewOf(card.id)
+        const recordedWidth = card.recorded && Math.min(data.viewport.width, frame.width)
+        const { width, height, preset, mode, fixedHeight } = card.recorded
+          ? { width: recordedWidth, height: Math.round(recordedWidth * frame.height / frame.width), preset: 'desktop', mode: 'fixed' }
+          : viewOf(card.id)
         const variants = previews?.[card.id]
         const saved = variants?.[preset]
         const hiddenControl = saved?.unavailable === 'hidden-control'
@@ -185,13 +195,19 @@ export function renderFrames(map, data, groups, activate, viewOf, previews, swit
         card.unavailable.style.height = cardHeight + 'px'
         card.button.style.minHeight = cardHeight + card.labelHeight + 'px'
         const occupied = placeExtras?.(card)
-        x += width + frameGap + ((occupied?.slotWidth ?? width) + frameGap) * (occupied?.columns ?? 0)
+        x += width + gap + ((occupied?.slotWidth ?? width) + gap) * (occupied?.columns ?? 0)
         rowHeight = Math.max(rowHeight, cardHeight + card.labelHeight + (occupied?.extraHeight ?? 0))
       }
       y += rowHeight + 320
     }
     for (const { from, to, wire, path } of wires) {
       wire.style.display = from.y === to.y ? '' : 'none'
+      if (ordered || wire.hasAttribute('data-recorded-connection')) {
+        const start = from.x + from.width + 12
+        positionOnCanvas(wire, start, from.y + from.labelHeight + 36)
+        path.setAttribute('d', 'M 0 0 H ' + (to.x - start - 12) + ' m -9 -8 9 8 -9 8')
+        continue
+      }
       // Route alternate-state links above the row so they read as branches.
       const start = from.x + from.width / 2
       const distance = to.x + to.width / 2 - start

@@ -433,3 +433,61 @@ test('a pending eye toggles only its saved operation and preserves later layers 
     } finally { await fresh.close() }
   } finally { await h.close() }
 })
+
+test('scroll-up History stays above Pending at rest and shows a jump-to-bottom FAB when Pending scrolls out of view', async () => {
+  const snapshots = Array.from({ length: 8 }, (_, index) => ({
+    id: `snap-${index}`,
+    createdAt: new Date(Date.now() - (8 - index) * 60000).toISOString(),
+    label: `Card ${index + 1}`,
+    mode: 'direct',
+    files: [`src/components/card-${index + 1}.tsx`],
+    changes: [
+      { element: `card-${index + 1}`, property: 'font-size', before: '14px', requested: '18px' },
+      { element: `card-${index + 1}`, property: 'border-radius', before: '4px', requested: '8px' },
+    ],
+  }))
+  const h = await createHarness({
+    pendingEdits: true,
+    sourceApplyStatus: { status: 'idle', supported: true, snapshots },
+  })
+  try {
+    await h.page.setViewportSize({ width: 1100, height: 420 })
+    await h.open()
+    await h.select()
+    await h.enter('Corner radius', 12)
+    await h.settled()
+    await h.showEdits()
+    await h.host.locator('#source-history:not([hidden])').waitFor()
+    await h.app.waitForFunction(() => {
+      const root = document.querySelector('#localhost-inspector').shadowRoot
+      const scroll = root.getElementById('edits-scroll')
+      const pending = root.getElementById('pending-section')
+      return scroll && pending && Math.abs(scroll.scrollTop - pending.offsetTop) <= 4
+    })
+    assert.equal(await h.host.locator('#jump-to-pending').isHidden(), true)
+    assert.equal(await h.host.locator('#source-apply-bar .li-autosave-label').innerText(), 'Saves in 4 edits')
+    assert.equal(await h.host.locator('#apply-source').innerText(), 'Save now')
+
+    await h.app.evaluate(() => {
+      const root = document.querySelector('#localhost-inspector').shadowRoot
+      const scroll = root.getElementById('edits-scroll')
+      scroll.scrollTop = 0
+      scroll.dispatchEvent(new Event('scroll'))
+    })
+    await h.host.locator('#jump-to-pending:not([hidden])').waitFor()
+
+    const firstRow = h.host.locator('.li-source-history-toggle-row').first()
+    await firstRow.click()
+    assert.equal(await firstRow.getAttribute('aria-expanded'), 'true')
+    await h.host.locator('.li-source-history-detail').getByText('14px → 18px').waitFor()
+
+    await h.host.locator('#jump-to-pending').click()
+    await h.app.waitForFunction(() => {
+      const root = document.querySelector('#localhost-inspector').shadowRoot
+      const scroll = root.getElementById('edits-scroll')
+      const pending = root.getElementById('pending-section')
+      const fab = root.getElementById('jump-to-pending')
+      return scroll && pending && fab && fab.hidden && Math.abs(scroll.scrollTop - pending.offsetTop) <= 4
+    })
+  } finally { await h.close() }
+})

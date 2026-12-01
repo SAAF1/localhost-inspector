@@ -1,4 +1,4 @@
-// Generate previews offline or refresh one saved step in a short-lived capture worker.
+// Generate previews offline or refresh selected steps in a short-lived capture worker.
 import { createHash } from 'node:crypto'
 import { createServer } from 'node:http'
 import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
@@ -12,26 +12,46 @@ import { variantJournal } from './variant-journal.mjs'
 import { variantCatalogs } from './variant-catalogs.mjs'
 import { prepareOverview } from './preview-overview.mjs'
 
-const [dir, flag, selected, ...extra] = process.argv.slice(2)
-const overviewOnly = flag === '--overview' && selected === undefined
-if (!dir || (flag !== undefined && !overviewOnly && (flag !== '--step' || !selected)) || extra.length || !await canvasProject(resolve(dir)))
-  throw Error('Usage: node scripts/flow/prepare-variant-previews.mjs SAVED_CANVAS [--step ID | --overview]')
+const [dir, flag, ...stepIds] = process.argv.slice(2)
+const overviewOnly = flag === '--overview' && !stepIds.length
+const selected = flag === '--step' && new Set(stepIds)
+if (!dir || (flag !== undefined && !overviewOnly && !selected?.size) || !await canvasProject(resolve(dir)))
+  throw Error('Usage: node scripts/flow/prepare-variant-previews.mjs SAVED_CANVAS [--step ID [ID ...] | --overview]')
 const root = resolve(dir)
 const { viewport } = JSON.parse(await readFile(join(root, 'map.json'), 'utf8'))
-const variants = overviewOnly ? [] : (await canvasVariants(root, selected?.split('~')[0])).filter(frame => !selected || frame.id === selected)
+async function selectedVariants() {
+  const owners = new Set(stepIds.map(id => id.split('~')[0]))
+  const records = await Promise.allSettled([...owners].map(owner => canvasVariants(root, owner)))
+  return records.flatMap(record => {
+    if (record.status === 'fulfilled') return record.value.filter(frame => selected.has(frame.id))
+    console.error('Could not read a saved variant:', record.reason.message)
+    return []
+  })
+}
+const variants = overviewOnly ? [] : selected ? await selectedVariants() : await canvasVariants(root)
 if (selected && !variants.length) throw Error('Unknown saved variant step')
 const assets = join(root, 'variant-previews')
 await mkdir(assets, { recursive: true })
 const stage = await mkdtemp(join(assets, '.capture-'))
 const index = Object.create(null)
 let browser
-let failures = 0
+let failures = selected ? selected.size - variants.length : 0
+if (failures) console.error('Some requested variant steps are no longer available.')
 
 async function publish(file) {
   const path = join(stage, file)
   const digest = createHash('sha256').update(await readFile(path)).digest('hex')
   await rename(path, join(assets, digest + '.webp'))
   return digest
+}
+
+async function publishStep(id, record) {
+  const steps = join(assets, 'steps')
+  await mkdir(steps, { recursive: true })
+  const manifest = join(stage, 'index.json')
+  await writeFile(manifest, JSON.stringify(record))
+  await rename(manifest, join(steps, variantSnapshotFile(id, record)))
+  process.send?.('saved')
 }
 
 async function restoreEdits(page, origin, journal, expected) {
@@ -119,12 +139,14 @@ async function captureBuild(owner, steps, encoder) {
           throw Error('Saved edits changed during capture')
         const background = await page.evaluate(() => [document.body, document.documentElement]
           .map(node => getComputedStyle(node).backgroundColor).find(color => color !== 'rgba(0, 0, 0, 0)') || 'white')
-        index[id] = { route, ...viewport, revision: status.revision, fingerprint: status.fingerprint,
+        const record = { route, ...viewport, revision: status.revision, fingerprint: status.fingerprint,
           background, small: await publish('card.webp'), sharp: await publish(high), ...(baseline && { baseline }) }
         if (stamp && stamp === journalStamp(journalPath)) {
-          index[id].hasEdits = latest.hasEdits
-          index[id].journalKey = snapshotJournalKey(id, stamp, latest)
+          record.hasEdits = latest.hasEdits
+          record.journalKey = snapshotJournalKey(id, stamp, latest)
         }
+        if (selected) await publishStep(id, record)
+        index[id] = record
       } catch (error) {
         failures++
         console.error(id + ' will use the live preview: ' + error.message)
@@ -138,14 +160,10 @@ try {
   const encoder = await browser.newPage()
   for (const [owner, steps] of Map.groupBy(variants, frame => frame.id.split('~')[0]))
     await captureBuild(owner, steps, encoder)
-  if (!overviewOnly && (!selected || index[selected])) {
+  if (!overviewOnly && !selected) {
     const manifest = join(stage, 'index.json')
-    await writeFile(manifest, JSON.stringify(selected ? index[selected] : index))
-    if (selected) {
-      const steps = join(assets, 'steps')
-      await mkdir(steps, { recursive: true })
-      await rename(manifest, join(steps, variantSnapshotFile(selected, index[selected])))
-    } else await rename(manifest, join(root, 'variant-previews.json'))
+    await writeFile(manifest, JSON.stringify(index))
+    await rename(manifest, join(root, 'variant-previews.json'))
   }
   if (!overviewOnly) console.log('Prepared ' + Object.keys(index).length + ' of ' + variants.length + ' variant steps.')
   if (!selected) failures += await prepareOverview(root, stage, encoder)

@@ -10,13 +10,14 @@ export function queueVariantCapture(directory, publish) {
   let child
   function run() {
     if (child || !pending.size) return
-    const id = pending.values().next().value
-    pending.delete(id)
+    // Keep one browser per burst, with independent captures published as they finish.
+    const ids = [...pending].slice(0, 16)
+    for (const id of ids) pending.delete(id)
     child = spawn(process.execPath, [fileURLToPath(new URL('./prepare-variant-previews.mjs', import.meta.url)),
-      directory, '--step', id], { stdio: ['ignore', 'ignore', 'inherit'] })
+      directory, '--step', ...ids], { stdio: ['ignore', 'ignore', 'inherit', 'ipc'] })
+    child.on('message', message => { if (message === 'saved') publish() })
     child.on('error', error => console.error('Could not refresh variant preview:', error.message))
-    child.once('close', code => {
-      if (code === 0) publish()
+    child.once('close', () => {
       child = undefined
       run()
     })

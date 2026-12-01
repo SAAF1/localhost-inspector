@@ -36,6 +36,7 @@
   "gapHorizontal": "<svg xmlns=\"http://www.w3.org/2000/svg\" fill=\"none\" viewBox=\"0 0 16 16\"><path stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M3.5 3.5q1 .5 1 2v5q0 1.5-1 2m9-9q-1 .5-1 2v5q0 1.5 1 2\"/><circle cx=\"8\" cy=\"8\" r=\"1\" fill=\"currentColor\"/></svg>",
   "chevronDown": "<svg xmlns=\"http://www.w3.org/2000/svg\" fill=\"none\" viewBox=\"0 0 16 16\"><path stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M5.5 6.5 8 9l2.5-2.5\"/></svg>",
   "arrowRight": '<svg fill="none" viewBox="0 0 16 16"><path d="M3 8h9m-4-4 4 4-4 4" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  "arrowDown": '<svg fill="none" viewBox="0 0 16 16"><path d="M8 3v9m-4-4 4 4 4-4" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   "chevronRight": "<svg fill=\"none\" viewBox=\"0 0 16 16\"><path d=\"m6.5 4 3.5 4-3.5 4\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>",
   "selectColorLayer": '<svg fill="none" viewBox="0 0 16 16" stroke="currentColor"><circle cx="8" cy="8" r="6"/><circle cx="8" cy="8" r="3"/><circle cx="8" cy="8" r="1" fill="currentColor"/></svg>',
   "search": "<svg fill=\"none\" viewBox=\"0 0 16 16\"><circle cx=\"7\" cy=\"7\" r=\"4\" stroke=\"currentColor\"/><path stroke=\"currentColor\" stroke-linecap=\"round\" d=\"m10 10 3 3\"/></svg>",

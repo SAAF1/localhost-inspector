@@ -14,7 +14,7 @@ async function helper(key, request) {
     method: 'POST',
     headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key },
     body: JSON.stringify(request),
-    signal: AbortSignal.timeout(4500),
+    signal: AbortSignal.timeout(request?.type === 'undoSourceSnapshot' ? 50_000 : 4500),
   })
   const data = await response.json()
   if (!response.ok) throw Object.assign(Error(data.error), { code: data.code })

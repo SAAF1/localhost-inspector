@@ -8,9 +8,11 @@ import { extname, join, resolve } from 'node:path'
 import { createRequire } from 'node:module'
 import { pathToFileURL } from 'node:url'
 import { serveWorkspaceAsset, servePreviewAsset } from './workspace-assets.mjs'
+import { canvasRecordedFlows, recordedTestsPath, serveCanvasRecording, serveRecordedTestAsset } from './recorded-test-assets.mjs'
 import { flowPath } from '../../extension/flow-attachment.js'
 
 import { handleVariantInspector, variantJournal } from './variant-journal.mjs'
+import { recaptureFrame } from './recapture-frame.mjs'
 import { canvasActivity, activityFile } from './canvas-activity.mjs'
 import { canvasHelper } from './canvas-helper.mjs'
 import { variantCatalogs } from './variant-catalogs.mjs'
@@ -18,8 +20,13 @@ import { canvasProject, linkedCanvas } from './canvas.mjs'
 import { readBuiltAsset, savedPreviewFrames, types } from './canvas-preview.mjs'
 
 const sourceMode = process.argv[2] === '--source'
-const [builtApp, port, mapDirectory, compareFlag, otherPort, ...extra] = process.argv.slice(sourceMode ? 3 : 2)
-if (!builtApp || !/^\d+$/.test(port ?? '')) throw Error('Usage: node scripts/flow/serve.mjs [--source] APP_DIRECTORY PORT [MAP_DIRECTORY]')
+const journeyMode = process.argv[2] === '--journey'
+const suiteMode = process.argv[2] === '--suite'
+const recordedMode = journeyMode || suiteMode
+const [builtApp, port, mapDirectory, compareFlag, otherPort, ...extra] = process.argv.slice(sourceMode || recordedMode ? 3 : 2)
+if (!builtApp || !/^\d+$/.test(port ?? '') || (recordedMode && mapDirectory)) {
+  throw Error('Usage: node scripts/flow/serve.mjs [--source] APP_DIRECTORY PORT [MAP_DIRECTORY] or --journey|--suite DIRECTORY PORT')
+}
 const comparison = compareFlag && {
   role: compareFlag === '--original-port' ? 'proposal' : 'original',
   otherOrigin: 'http://127.0.0.1:' + otherPort,
@@ -30,8 +37,8 @@ if (comparison && (!['--original-port', '--proposal-port'].includes(compareFlag)
   throw Error('Expected MAP_DIRECTORY followed by --proposal-port PORT or --original-port PORT.')
 }
 const appRoot = resolve(builtApp)
-const mapRoot = mapDirectory ? resolve(mapDirectory) : await linkedCanvas(appRoot)
-const durableCanvas = await canvasProject(mapRoot)
+const mapRoot = recordedMode ? null : mapDirectory ? resolve(mapDirectory) : await linkedCanvas(appRoot)
+const durableCanvas = !recordedMode && await canvasProject(mapRoot)
 const previewOriginSession = randomUUID()
 const activityListeners = new Set()
 function refreshOpenCanvases() {
@@ -55,7 +62,7 @@ function queueNewVariantPreviews(variants) {
   }
 }
 const editor = durableCanvas && comparison?.role !== 'proposal' && (await canvasHelper(mapRoot, appRoot, 'http://127.0.0.1:' + port, process.env.INSPECTOR_CANVAS_HELPER_STATE) || variantJournal(mapRoot, 'original', {
-  seed: 'inspector-state.json', catalogs: variantCatalogs(mapRoot, { canvas: mapRoot, sourceRoot: appRoot }),
+  seed: 'inspector-state.json', catalogs: variantCatalogs(mapRoot, { canvas: mapRoot, sourceRoot: appRoot }), sourceRoot: sourceMode ? appRoot : undefined,
 }))
 
 const sketches = editor && sketchStore(mapRoot)
@@ -156,7 +163,25 @@ async function serve(request, response) {
   const path = decodeURIComponent(url.pathname)
   if (sketches && path === flowPath + 'sketches.json') return sketches(request, response, origin)
   if (editor && path === flowPath + 'workspace-inspector') return handleVariantInspector(request, response, new URL(origin), editor)
+  if (editor && mapRoot && path === flowPath + 'recapture-frame' && request.method === 'POST') {
+    if (request.headers.origin !== origin) { response.writeHead(403).end(); return }
+    let body = ''
+    for await (const chunk of request) body += chunk
+    const { frameId, route } = JSON.parse(body || '{}')
+    const frameIds = await recaptureFrame({ origin, mapRoot, frameId, route }).catch(() => [])
+    response.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' })
+      .end(JSON.stringify({ ok: true, frameIds }))
+    return
+  }
   if (request.method !== 'GET') { response.writeHead(404).end(); return }
+  if (recordedMode) {
+    const relative = path.startsWith(flowPath) ? path.slice(flowPath.length) : null
+    return serveRecordedTestAsset(response, appRoot, relative, suiteMode)
+  }
+  if (path.startsWith(recordedTestsPath)) {
+    if (!editor) return response.writeHead(404).end()
+    return serveCanvasRecording(response, mapRoot, path.slice(recordedTestsPath.length))
+  }
   let data
   let type
   if (path.startsWith(flowPath)) {
@@ -225,6 +250,8 @@ async function serve(request, response) {
           map.activityVersion = activityVersion(map.variants, map.activity)
         }
         if (editor) map.canvasId = createHash('sha256').update(mapRoot).digest('hex')
+        if (editor) map.recordedFlows = await canvasRecordedFlows(mapRoot).catch(() => [])
+        else delete map.recordedFlows
         map.origin = origin
         map.comparison = link
         map.proposalEvents = comparison?.role !== 'proposal'
@@ -233,7 +260,7 @@ async function serve(request, response) {
         }
         data = JSON.stringify(map)
       }
-      type = types[extname(relative)]
+      type = data[0] === 0x89 && data[1] === 0x50 ? 'image/png' : types[extname(relative)]
     } else {
       response.writeHead(404).end()
       return
@@ -258,6 +285,7 @@ if (sourceMode) {
   const { createServer: createViteServer } = await import(pathToFileURL(localRequire.resolve('vite')))
   const { componentPreviewSites } = await import('./component-preview-sites.mjs')
   const { tableRenderSites } = await import('./table-render-sites.mjs')
+  const { inspectorSourceTaggerPlugin } = await import('../../vite-source-tagger.mjs')
   const workspace = {
     name: 'localhost-inspector-workspace',
     enforce: 'pre',
@@ -274,11 +302,11 @@ if (sourceMode) {
   const server = await createViteServer({
     root: appRoot,
     ...(comparison?.role === 'proposal' ? { cacheDir: resolve(appRoot, '../vite-cache') } : {}),
-    plugins: [workspace, componentPreviewSites(appRoot), tableRenderSites(appRoot)],
+    plugins: [workspace, componentPreviewSites(appRoot), tableRenderSites(appRoot), inspectorSourceTaggerPlugin({ root: appRoot })],
     server: { host: '127.0.0.1', port: Number(port), strictPort: true, open: false },
   })
   await server.listen()
   console.log('Inspector project preview listening on ' + port)
 } else {
-  createServer(handleRequest).listen(Number(port), '127.0.0.1', () => console.log('Flow fixture listening on ' + port))
+  createServer(handleRequest).listen(Number(port), '127.0.0.1', () => console.log((recordedMode ? 'Recorded tests' : 'Flow fixture') + ' listening on ' + port))
 }

@@ -2,7 +2,7 @@ import { constants } from 'node:fs'
 import { access } from 'node:fs/promises'
 import { featureTemplateScope, sourceContextFrom } from './source-handoff.mjs'
 import { colors, declaresVariable, journalTarget, targetFingerprint, templateFingerprint, textStyleProperties,
-  validRoute, validScopedTarget, validTargetKey, validTextStyleValue, validValue, variableName } from './journal-values.mjs'
+  validRoute, validScopedTarget, validSourceLocation, validTargetKey, validTextStyleValue, validValue, variableName } from './journal-values.mjs'
 
 const buttonSizes = ['default', 'sm', 'lg', 'icon']
 export function journalValidators(journalRoute) {
@@ -42,7 +42,7 @@ export function journalValidators(journalRoute) {
         !(group ? validTextStyleValue(record.property, record.observed) : validValue(record.property, record.observed)) ||
         typeof record.before !== 'string' || record.before.length > (record.property === 'font-family' ? 512 : 100) ||
         !['unique', 'ambiguous'].includes(record.restore) || !target || !/^[a-z][a-z0-9-]*$/.test(target.tag) ||
-        !validScopedTarget(target) || !validTargetKey(target.key) || [target.id, target.slot].some(value => value !== null && (typeof value !== 'string' || value.length > 120)) ||
+        !validScopedTarget(target) || !validTargetKey(target.key) || !validSourceLocation(target.sourceLocation) || [target.id, target.slot].some(value => value !== null && (typeof value !== 'string' || value.length > 120)) ||
         (record.frameState !== undefined && !targetFingerprint(record.frameState)) ||
         (record.template !== undefined && (group || pending || record.frameState !== undefined ||
           record.restore !== 'unique' || record.intent !== featureTemplateScope ||

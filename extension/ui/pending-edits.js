@@ -7,6 +7,29 @@
     'border-radius': 'Corner radius', 'background-color': 'Fill', color: 'Text color',
     'font-size': 'Text size', 'vertical-padding': 'Vertical padding', 'horizontal-padding': 'Horizontal padding',
   }
+  const colorProperties = new Set(['background-color', 'color', 'border-color'])
+  const propertyIcon = property => {
+    if (property === 'border-radius') return 'cornerRadius'
+    if (property === 'horizontal-padding' || property === 'padding-left' || property === 'padding-right') return 'paddingHorizontal'
+    if (property === 'vertical-padding' || property === 'padding-top' || property === 'padding-bottom') return 'paddingVertical'
+    if (property === 'gap' || property === 'row-gap' || property === 'column-gap') return 'gapHorizontal'
+    if (property === 'border-width') return 'strokeWeight'
+    if (/^(font-|line-height|letter-spacing|text)/.test(property || '')) return 'textLayer'
+    return 'editPencil'
+  }
+  const editTile = (property, value) => {
+    if (colorProperties.has(property) && value && !String(value).startsWith('var(')) {
+      const swatch = ui.element('span', 'li-edits-tile li-edits-swatch')
+      swatch.style.background = value
+      swatch.setAttribute('aria-hidden', 'true')
+      return swatch
+    }
+    const tile = ui.element('span', 'li-edits-tile')
+    tile.setAttribute('aria-hidden', 'true')
+    tile.append(ui.icon(propertyIcon(property)))
+    return tile
+  }
+  ui.editTile = editTile
   function pagePath(route) {
     const [path, hash] = route.split('#')
     return (hash?.replace(/^!/, '') || path.split('?')[0]).split('?')[0].replace(/\/$/, '')
@@ -27,6 +50,8 @@
     const designView = get('design-view')
     const list = get('pending-list')
     const order = get('pending-order')
+    const sectionCount = get('pending-section-count')
+    const discardAll = get('discard-all-pending')
     let records = []
     let currentRoute
     let current = false
@@ -49,7 +74,10 @@
       close()
       highlight(null)
       sync()
-      if (value) refresh()
+      if (value) {
+        host.dispatchEvent(new CustomEvent('inspector-edits-opened'))
+        refresh()
+      }
     }
 
     function sync() {
@@ -83,6 +111,11 @@
       const sortLabel = sortOptions[Number(recent)][1]
       order.firstElementChild.textContent = sortLabel
       order.setAttribute('aria-label', 'Sort pending edits: ' + sortLabel)
+      if (sectionCount) sectionCount.textContent = String(records.length)
+      if (discardAll) {
+        discardAll.hidden = !records.length
+        discardAll.disabled = disabled || !records.length
+      }
       const focus = root.activeElement?.dataset.editId
       const action = root.activeElement?.className
       if (current || floating) renderList()
@@ -124,10 +157,14 @@
           const target = edit.target
           const name = observed?.slice(0, 64) || humanize(target.slot || target.id || ({ div: 'Container', span: 'Text', tr: 'Row', td: 'Cell' }[target.tag] ?? target.tag ?? 'Element'))
           const property = properties[edit.property] ?? humanize(edit.property)
-          const detail = property + '  ' + edit.before + ' → ' + edit.requested +
+          const detail = property + ' ' + edit.before + ' → ' + edit.requested +
             (edit.template ? ' · Whole template' : '')
-          open.append(ui.element('span', 'li-pending-name', name), ui.element('span', 'li-pending-detail',
+          const dot = ui.element('span', 'li-edits-dot')
+          dot.setAttribute('aria-hidden', 'true')
+          const body = ui.element('span', 'li-pending-body')
+          body.append(ui.element('span', 'li-pending-name', name), ui.element('span', 'li-pending-detail',
             recent ? pageName(edit.route) + ' · ' + detail : detail))
+          open.append(dot, editTile(edit.property, edit.requested), body)
           if (node) {
             open.addEventListener('pointerenter', () => highlight(edit.id))
             open.addEventListener('pointerleave', () => highlight(null))
@@ -166,6 +203,7 @@
       }
     }
     launcher.onclick = toggle
+    if (discardAll) discardAll.onclick = () => get('reset')?.click()
     host.addEventListener('toggle-pending-edits', toggle)
     host.addEventListener('inspector-visibility', () => controls.syncVisibility())
     design.onclick = () => selectTab(false)
@@ -218,6 +256,7 @@
       setDisabled(value) {
         if (disabled === value) return
         disabled = value
+        if (discardAll) discardAll.disabled = disabled || !records.length
         for (const button of list.querySelectorAll('.li-pending-row > .li-icon-button')) {
           button.disabled = disabled || (!canToggleVisibility && button.classList.contains('li-visibility-action'))
         }

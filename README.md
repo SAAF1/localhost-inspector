@@ -61,6 +61,17 @@ In `chrome://extensions`, enable **Developer mode**, choose **Load unpacked**, a
 
 In a separate terminal at the repository root, run `node local-helper.mjs "$HOME/.localhost-inspector" status` to find the journal. Use the same state directory you chose during setup.
 
+### Publish a source-backed screen on the canvas
+
+For a Vite app with a URL-addressable starting state, pass the mapped canvas and its current workspace URL when creating the draft. Edit the returned `appRoot` with the app’s ordinary imports and components. For supported TanStack Router screens, the command also points to the route, screen file, and nearby component usages in the draft. Keep new reusable components in that source.
+
+```sh
+npm run --silent proposal -- create APP NEW_PROPOSAL --canvas CANVAS ACTIVE_URL
+npm run --silent proposal -- publish PROPOSAL "Results panel" "Import alternatives" "Shows exceptions beside the filtered task list."
+```
+
+Publish builds the draft and registers it with the saved anchor, route, and source. Open the returned review URL. Use a Components step when meaningful states need a separate view for review. For flows and starting states that require interactions to reach, use `add-flow` with explicit starting routes. Apply and verify any saved canvas edits in the draft before clearing the edits and refreshing or accepting the proposal.
+
 ### Publish a multi-step canvas flow
 
 For a Vite app, run `node scripts/flow/canvas.mjs add-flow CANVAS FLOW_ID ANCHOR --from-source APP_ROOT MANIFEST_JSON [VITE_CONFIG]`. Inspector uses the app’s Vite configuration, builds all steps once, and wires supported component instances to their live props. Each step should have its own starting route.

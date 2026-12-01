@@ -5,6 +5,35 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { authoringStyles, discoverVariablesCatalog } from '../variables-catalog.mjs'
 
+test('discovers public theme declarations around nested rules without promoting local colors', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'variables-catalog-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  await writeFile(join(root, 'theme.css'), `
+    @import "tailwindcss";
+    @layer base {
+      html, :root { --ink: black; }
+    }
+    @theme inline {
+      --color-ink: var(--ink);
+      @keyframes pulse {
+        from { --color-animation: red; }
+      }
+      --spacing-panel: calc(4 * var(--spacing));
+    }
+    .component {
+      color: #f06;
+      --color-local: red;
+      & :root { --color-nested: blue; }
+    }
+    :is(.compact, :root, .wide) { --color-selector-list: purple; }
+    @scope (.feature) { :root { --color-scoped: green; } }
+  `)
+
+  const catalog = await discoverVariablesCatalog(root)
+  assert.deepEqual(catalog.colorCatalog, { names: ['--ink'], source: 'theme.css' })
+  assert.deepEqual(catalog.spacingCatalog, { names: ['--spacing-panel'], source: 'theme.css' })
+})
+
 test('partial registration preserves discovery and the registered category’s owner', async t => {
   const root = await mkdtemp(join(tmpdir(), 'variables-catalog-'))
   t.after(() => rm(root, { recursive: true, force: true }))

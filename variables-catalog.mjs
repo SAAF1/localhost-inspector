@@ -18,29 +18,61 @@ async function* styleSheets(root, directory = root) {
   }
 }
 
+function publicDeclarations(css) {
+  const text = css.replace(/"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|\/\*[\s\S]*?\*\//g,
+    token => token.startsWith('/*') ? ' ' : token)
+  const contexts = ['rules']
+  const declarations = []
+  let start = 0, selectorStart = 0, hasRootSelector = false, groups = 0
+  // Only direct declarations of a public rule count. Nested rules, such as
+  // keyframes inside a theme, cannot contribute declarations to their parent.
+  for (const { 0: delimiter, index } of text.matchAll(/"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|\\[\s\S]|[{};,()[\]]/g)) {
+    if (delimiter === '(' || delimiter === '[') { groups++; continue }
+    if (delimiter === ')' || delimiter === ']') { groups = Math.max(0, groups - 1); continue }
+    if (groups || delimiter.length !== 1) continue
+
+    if (delimiter === ',') {
+      hasRootSelector ||= text.slice(selectorStart, index).trim() === ':root'
+      selectorStart = index + 1
+      continue
+    }
+
+    const context = contexts.at(-1)
+    const statement = text.slice(start, index).trim()
+    if (delimiter === '{') {
+      const hasPublicRoot = !statement.startsWith('@') &&
+        (hasRootSelector || text.slice(selectorStart, index).trim() === ':root')
+      if (context === 'rules' && hasPublicRoot) contexts.push('root')
+      else if (contexts.length === 1 && /^@theme(?:\s+[\w-]+)*$/.test(statement)) contexts.push('theme')
+      else if (context === 'rules' && /^@(?:layer|media|supports)(?:\s|\(|$)/.test(statement)) contexts.push('rules')
+      else contexts.push('ignored')
+    } else {
+      if (context === 'root' || context === 'theme') {
+        const match = /^(--[\w-]+)\s*:\s*([\s\S]+)$/.exec(statement)
+        if (match) declarations.push({ name: match[1], value: match[2], theme: context === 'theme' })
+      }
+      if (delimiter === '}' && contexts.length > 1) contexts.pop()
+    }
+    start = selectorStart = index + 1
+    hasRootSelector = false
+  }
+  return declarations
+}
+
 export function declaredVariables(css) {
   const colors = new Set(), spacing = new Set(), styles = new Set()
-  const text = css.replace(/\/\*[\s\S]*?\*\//g, '')
-  // Inspect flat declaration lists on a public root or a theme export. Component-local
-  // properties can legitimately look like design tokens without being part of the system.
-  const blocks = [...text.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, selector]) =>
-    selector.split(',').some(part => /^:root$|^@theme(?:\s+[\w-]+)*$/.test(part.trim())))
-  const rootNames = new Set()
-  for (const [, , body] of blocks) {
-    for (const match of body.matchAll(/(?:^|;)\s*(--[\w-]+)\s*:/g)) rootNames.add(match[1])
-  }
-  for (const [, selector, body] of blocks) {
-    for (const [, name, value] of body.matchAll(/(?:^|;)\s*(--[\w-]+)\s*:\s*([^;{}]+)/g)) {
-      if (/^--color-/.test(name)) {
-        const alias = /^var\(\s*(--[\w-]+)\s*\)$/.exec(value.trim())?.[1]
-        // Inline theme aliases need not survive the build. The underlying role does.
-        colors.add(selector.trim().startsWith('@theme') && alias && rootNames.has(alias) ? alias : name)
-      }
-      if (/^--(?:space|spacing)-/.test(name)) spacing.add(name)
-      if (name.endsWith('-font-family')) {
-        const prefix = name.slice(0, -'-font-family'.length)
-        if (fields.every(field => rootNames.has(prefix + '-' + field))) styles.add(prefix)
-      }
+  const declarations = publicDeclarations(css)
+  const rootNames = new Set(declarations.map(({ name }) => name))
+  for (const { name, value, theme } of declarations) {
+    if (/^--color-/.test(name)) {
+      const alias = /^var\(\s*(--[\w-]+)\s*\)$/.exec(value)?.[1]
+      // Inline theme aliases need not survive the build. The underlying role does.
+      colors.add(theme && alias && rootNames.has(alias) ? alias : name)
+    }
+    if (/^--(?:space|spacing)-/.test(name)) spacing.add(name)
+    if (name.endsWith('-font-family')) {
+      const prefix = name.slice(0, -'-font-family'.length)
+      if (fields.every(field => rootNames.has(prefix + '-' + field))) styles.add(prefix)
     }
   }
   return { colorCatalog: [...colors], spacingCatalog: [...spacing], textStyleCatalog: [...styles] }

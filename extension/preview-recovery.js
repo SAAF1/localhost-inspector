@@ -127,9 +127,11 @@
     const text = labelOf(node)
     const anchor = !key && !id ? scopedAnchor(node, text, useSection) : null
     const guarded = !key && (id || anchor)
+    const sourceLocation = node.getAttribute('data-inspector-source') || undefined
     return {
       tag: node.localName, id, key, slot: node.getAttribute('data-slot'), text,
       ...(anchor ? { anchor } : {}),
+      ...(sourceLocation ? { sourceLocation } : {}),
       region: guarded ? regionIdentity(node, anchor) : undefined,
       classes: guarded ? classIdentity(node) : undefined,
       context: guarded ? dataContext(node) : undefined,

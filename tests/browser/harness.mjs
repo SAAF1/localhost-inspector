@@ -94,6 +94,7 @@ export async function createHarness(options = {}) {
       window.phaseABridge = async message => {
         const { type, expectedRevision } = message
         if (type === 'colorCatalog') return settings.colorCatalog ?? null
+        if (type === 'applyStatus') return settings.sourceApplyStatus ?? { status: 'idle', supported: false, snapshots: [] }
         if (type === 'spacingCatalog') return settings.spacingCatalog ?? null
         if (type === 'fontFamilyCatalog') return settings.fontFamilies ?? []
         if (type === 'textStyleCatalog') {

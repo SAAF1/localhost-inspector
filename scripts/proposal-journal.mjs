@@ -34,3 +34,12 @@ export function checkRefresh(directory) {
   if (pending) throw Error('Inspector edits are still pending. Apply and verify the refinements in this proposal before refreshing.')
   return session.context
 }
+
+export async function checkSavedVariantEdits(target) {
+  if (!target) return
+  const { variantJournal } = await import('./flow/variant-journal.mjs')
+  const preview = join(target.directory, 'variants', target.id)
+  if (await variantJournal(preview, target.id).hasEdits()) {
+    throw Error('Saved canvas refinements are pending. Implement and verify them in the draft, then clear the preview edits before continuing.')
+  }
+}

@@ -25,9 +25,9 @@ export async function linkedCanvas(project) {
   return record?.directory
 }
 
-export async function projectAuthoringStyles(project, binding = project) {
+export async function projectAuthoringStyles(project, binding = project, canvasDirectory) {
   const { authoringStyles } = await import('../../variables-catalog.mjs')
-  const canvas = await linkedCanvas(binding)
+  const canvas = canvasDirectory ?? await linkedCanvas(binding)
   const state = canvas && await json(join(canvas, 'inspector-state.json')).catch(missing)
   return authoringStyles(project, state?.registrations)
 }
@@ -123,6 +123,21 @@ async function addFlow(directory, id, anchor, preview, manifest, source) {
   await add(directory, id, anchor, section, preview, entries[0].route, source, section, undefined, entries)
 }
 
+async function withSourcePreview(source, config, stdio, save) {
+  const stage = await mkdtemp(join(tmpdir(), 'inspector-flow-build-'))
+  try {
+    const output = join(stage, 'preview')
+    const builder = fileURLToPath(new URL('./build-table-preview.mjs', import.meta.url))
+    execFileSync(process.execPath, [builder, source, output, ...(config ? [config] : [])], { stdio })
+    await save(output)
+  } finally { await rm(stage, { recursive: true, force: true }) }
+}
+
+export async function addSourceVariant(directory, id, anchor, label, route, source, section, note) {
+  await withSourcePreview(source, undefined, ['ignore', 2, 2], output =>
+    add(directory, id, anchor, label, output, route, source, section, note))
+}
+
 async function attachSource(directory, id, source) {
   const [owner, step, extra] = id.split('~')
   if (!validId.test(owner) || (step !== undefined && !validId.test(step)) || extra !== undefined || !(await canvasProject(directory))) throw Error('Expected a saved canvas frame')
@@ -180,13 +195,7 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
   else if (command === 'add-flow' && args[3] === '--from-source') {
     const [directory, id, anchor, , source, manifest, config] = args
     if (!manifest || args.length > 7) throw Error('Expected --from-source APP_ROOT MANIFEST_JSON [VITE_CONFIG]')
-    const stage = await mkdtemp(join(tmpdir(), 'inspector-flow-build-'))
-    try {
-      const output = join(stage, 'preview')
-      const builder = fileURLToPath(new URL('./build-table-preview.mjs', import.meta.url))
-      execFileSync(process.execPath, [builder, source, output, ...(config ? [config] : [])], { stdio: 'inherit' })
-      await addFlow(directory, id, anchor, output, manifest, source)
-    } finally { await rm(stage, { recursive: true, force: true }) }
+    await withSourcePreview(source, config, 'inherit', output => addFlow(directory, id, anchor, output, manifest, source))
   }
   else if (command === 'add-flow' && (args.length === 5 || args.length === 6)) await addFlow(...args)
   else if (command === 'add') {

@@ -186,9 +186,18 @@
     refresh: refreshJournal,
     highlight: id => selection.previewRelated(id ? () => recovery.previewNode(id) : null),
   })
+  const sourceApplyUI = ui.createSourceApply?.({
+    host, get, status,
+    send: message => send(message),
+    onApplied: async () => { await refreshJournal(); await window.phaseAInspectorReady },
+    locate: () => pendingRows.map(edit => ({
+      node: recovery.previewNode(edit.id), property: edit.property, observed: edit.observed,
+    })).filter(item => item.node),
+  })
 
   function syncPending() {
     editsUI.update(pendingRows, savedRoute, previewVisibility)
+    sourceApplyUI?.sync(pendingRows.length)
     if (host.hasAttribute('data-workspace-toolbar')) host.dispatchEvent(new Event('variables-data-changed', { bubbles: true }))
   }
 
@@ -331,7 +340,7 @@
       }
       const savedIds = new Set(snapshot.edits.map(edit => edit.id))
       const retired = recovery.componentEntries().filter(entry => entry.target.mount && !savedIds.has(entry.id))
-      if (retired.length) await rewindComponentEntries(retired, path, version)
+      if (retired.length) await rewindComponentEntries(retired, path, version).catch(() => {})
       if (recovery.hasAttachedButtonSize) {
         pendingRows = Array.isArray(snapshot.pending) ? snapshot.pending : pendingRows
         journalRevision = null
@@ -340,7 +349,7 @@
         renderActions()
         return
       }
-      window.phaseAInspectorReady = loadRoute()
+      window.phaseAInspectorReady = loadRoute().finally(() => void sourceApplyUI?.checkStatus())
       await window.phaseAInspectorReady
     } catch {
       if (isCurrentRoute(path, version)) status('Could not refresh pending edits from the local helper.', true)
@@ -1137,7 +1146,7 @@
       recovery.forget(id)
       reportRecovery()
     } else if (currentRoute === requestedRoute) {
-      window.phaseAInspectorReady = loadRoute()
+      window.phaseAInspectorReady = loadRoute().finally(() => void sourceApplyUI?.checkStatus())
     }
   })
   get('clear').onclick = () => run(async () => {
@@ -1209,7 +1218,7 @@
         recovery.clear()
         syncPending()
       } else {
-        window.phaseAInspectorReady = loadRoute()
+        window.phaseAInspectorReady = loadRoute().finally(() => void sourceApplyUI?.checkStatus())
         await window.phaseAInspectorReady
       }
     })
@@ -1343,7 +1352,7 @@
     revertDialog.dismiss()
     comparing = false
     recoveryRequested = false
-    window.phaseAInspectorReady = loadRoute()
+    window.phaseAInspectorReady = loadRoute().finally(() => void sourceApplyUI?.checkStatus())
     selection.select(null)
   }
   const observedAttributes = new Set(['id', 'data-slot', 'data-inspector-target', 'role', 'style', 'class', 'data-theme', 'hidden',
@@ -1423,7 +1432,7 @@
   window.addEventListener('popstate', onRouteChange)
   window.addEventListener('hashchange', onRouteChange)
   window.navigation?.addEventListener('currententrychange', onRouteChange)
-  window.phaseAInspectorReady = loadRoute()
+  window.phaseAInspectorReady = loadRoute().finally(() => void sourceApplyUI?.checkStatus())
   // Selection can display the live node while saved edits and tokens load.
   // Mutation controls continue to follow loadRoute's existing readiness gate.
   if (dock) document.dispatchEvent(new Event('workspace-inspector-listening'))

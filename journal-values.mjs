@@ -1,7 +1,10 @@
-const pixelProperties = new Set(['font-size','line-height','letter-spacing','gap','width','height','min-width','max-width',
-  'min-height','max-height','padding','padding-top','padding-right','padding-bottom','padding-left','border-radius','border-width'])
+const pixelProperties = new Set(['font-size','line-height','letter-spacing','gap','row-gap','column-gap','width','height','min-width','max-width',
+  'min-height','max-height','padding','padding-top','padding-right','padding-bottom','padding-left','border-radius',
+  'border-top-left-radius','border-top-right-radius','border-bottom-right-radius','border-bottom-left-radius',
+  'border-width','border-top-width','border-right-width','border-bottom-width','border-left-width'])
 const keywords = {
   'flex-direction': ['row','column','row-reverse','column-reverse'],
+  'flex-wrap': ['nowrap','wrap','wrap-reverse'],
   'justify-content': ['normal','start','center','end','space-between','space-around','space-evenly','stretch','flex-start','flex-end'],
   'align-items': ['normal','start','center','end','stretch','baseline','flex-start','flex-end'],
   'justify-items': ['normal','start','center','end','stretch'],
@@ -18,6 +21,7 @@ export function validValue(property, value) {
   if (pixelProperties.has(property)) return /^-?\d+(\.\d+)?px$/.test(value)
   if (property === 'font-family') return validTextStyleValue(property, value)
   if (property === 'font-weight') return /^(normal|bold|[1-9]00)$/.test(value)
+  if (property === 'opacity') return /^(?:0(?:\.\d+)?|1(?:\.0+)?|\.\d+)$/.test(value)
   const solidPaint = colors.has(property) || ['fill', 'stroke', 'outline-color'].includes(property) ||
     /^border-(top|right|bottom|left)-color$/.test(property)
   if (solidPaint && modernColor.test(value)) return true
@@ -57,9 +61,14 @@ export function validScopedTarget(target) {
     anchor.path.split('>').at(-1) === tag &&
     [textFingerprint, regionFingerprint, classFingerprint].every(targetFingerprint)
 }
-export function journalTarget({ tag, id, slot, key, anchor, textFingerprint, regionFingerprint, classFingerprint, contextFingerprint }) {
+export function validSourceLocation(value) {
+  return value === undefined || (typeof value === 'string' && value.length <= 260 &&
+    !value.includes('..') && /^[^:\s][^:]*\.[jt]sx:\d+(?::\d+)?$/.test(value))
+}
+export function journalTarget({ tag, id, slot, key, anchor, textFingerprint, regionFingerprint, classFingerprint, contextFingerprint, sourceLocation }) {
   return { tag, id, slot, key, ...(anchor ? { anchor: { kind: anchor.kind, value: anchor.value, path: anchor.path } } : {}),
-    textFingerprint, regionFingerprint, classFingerprint, contextFingerprint }
+    textFingerprint, regionFingerprint, classFingerprint, contextFingerprint,
+    ...(sourceLocation ? { sourceLocation } : {}) }
 }
 export function declaresVariable(css, name) {
   return new RegExp('(?:^|[;{])\\s*' + name + '\\s*:').test(css)
