@@ -97,3 +97,53 @@ test('declared visibility controls expose boolean choices while structural switc
   assert.deepEqual(card.options.showSymbol, [false, true])
   assert.equal(card.defaults.showSymbol, true)
 })
+
+test('discovers useRender, keyof typeof, VariantProps, Omit, tsconfig path aliases, and official primitive roles', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'component-general-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const { mkdir } = await import('node:fs/promises')
+  await mkdir(join(root, 'src/components/ui'), { recursive: true })
+  await mkdir(join(root, 'src/features'), { recursive: true })
+  await writeFile(join(root, 'tsconfig.json'), JSON.stringify({
+    compilerOptions: { baseUrl: '.', paths: { '~/*': ['./src/*'] } },
+  }))
+  await writeFile(join(root, 'src/components/ui/button.tsx'), `
+    import { mergeProps } from '@base-ui/react/merge-props'
+    import { useRender } from '@base-ui/react/use-render'
+    import { cva, type VariantProps } from 'class-variance-authority'
+    export const buttonVariants = cva('', {
+      defaultVariants: { variant: 'solid', size: 'md' },
+      variants: { variant: { solid: '', ghost: '' }, size: { sm: '', md: '' } },
+    })
+    export interface ButtonProps extends useRender.ComponentProps<'button'> {
+      variant?: NonNullable<VariantProps<typeof buttonVariants>['variant']>
+      size?: VariantProps<typeof buttonVariants>['size']
+    }
+    export function Button({ variant, size, render, ...props }: ButtonProps) {
+      const defaultProps = { className: buttonVariants({ variant, size }), 'data-slot': 'button' }
+      return useRender({ defaultTagName: 'button', props: mergeProps(defaultProps, props), render })
+    }
+  `)
+  await writeFile(join(root, 'src/components/ui/check.tsx'), `
+    const tones = { default: '', contrast: 'border' }
+    type Tone = keyof typeof tones
+    export function Check({ tone = 'default' }: { tone?: Tone }) {
+      return <span data-slot="check" className={tones[tone]} />
+    }
+  `)
+  await writeFile(join(root, 'src/features/action.tsx'), `
+    import { Button, type ButtonProps } from '~/components/ui/button'
+    export function Action(props: Omit<ButtonProps, 'size'>) {
+      return <Button {...props} size="sm" />
+    }
+  `)
+  const { definitions } = await discoverComponentCatalog(root, { officialDirs: ['src/components/ui'] })
+  const byName = Object.fromEntries(definitions.map(d => [d.name, d]))
+  assert.equal(byName.Button.role, 'primitive')
+  assert.deepEqual(byName.Button.fields, ['children', 'size', 'variant'])
+  assert.deepEqual(byName.Button.markers, ['button'])
+  assert.deepEqual(byName.Button.options, { variant: ['solid', 'ghost'], size: ['sm', 'md'] })
+  assert.deepEqual(byName.Check.options, { tone: ['default', 'contrast'] })
+  assert.equal(byName.Action.role, 'component')
+  assert.deepEqual(byName.Action.options, { variant: ['solid', 'ghost'] })
+})

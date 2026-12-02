@@ -18,17 +18,28 @@ function walk(node, visit) {
   }
 }
 
+const voidTags = new Set(['input', 'img', 'area', 'base', 'br', 'col', 'embed', 'hr', 'link', 'meta', 'param', 'source', 'track', 'wbr'])
+
 export function componentContracts(source, file, onContract, resolveImport) {
-  if (!source.includes('<')) return []
+  if (!source.includes('<') && !source.includes('useRender') && !source.includes('createElement')) return []
   const ast = parse(source, { sourceType: 'unambiguous', plugins: ['jsx', 'typescript', 'decorators-legacy'] })
   const recipeChoices = new Map()
   const recipeDefaults = new Map()
   const module = typeModule(ast, file)
   const contexts = new Set(), variants = new Map(), functions = []
-  const cvaImports = new Set(), owners = new Map(), wrapperProps = new Map()
+  const cvaImports = new Set(), useRenderImports = new Set(), createElementImports = new Set()
+  const owners = new Map(), wrapperProps = new Map()
   for (const node of ast.program.body) {
-    if (node.type === 'ImportDeclaration' && node.source.value === 'class-variance-authority') {
-      for (const spec of node.specifiers) if (spec.imported?.name === 'cva') cvaImports.add(spec.local.name)
+    if (node.type === 'ImportDeclaration') {
+      if (node.source.value === 'class-variance-authority') {
+        for (const spec of node.specifiers) if (spec.imported?.name === 'cva') cvaImports.add(spec.local.name)
+      }
+      if (node.source.value.includes('use-render') || node.source.value.startsWith('@base-ui/')) {
+        for (const spec of node.specifiers) if (spec.imported?.name === 'useRender') useRenderImports.add(spec.local.name)
+      }
+      if (node.source.value === 'react') {
+        for (const spec of node.specifiers) if (spec.imported?.name === 'createElement') createElementImports.add(spec.local.name)
+      }
     }
   }
   walk(ast.program, node => {
@@ -85,7 +96,7 @@ export function componentContracts(source, file, onContract, resolveImport) {
     const local = new Map(), fields = new Set(), forwarded = new Set()
     if (param?.name) forwarded.add(param.name)
     const defaults = new Map(), propDefaults = new Map()
-    const markers = new Set(), roots = new Set()
+    const markers = new Set(), roots = new Set(), renderRoots = [], localObjects = new Map()
     function bind(pattern) {
       if (pattern?.type !== 'ObjectPattern') return
       for (const prop of pattern.properties) {
@@ -100,7 +111,32 @@ export function componentContracts(source, file, onContract, resolveImport) {
       if (expr?.type === 'Identifier' || expr?.type === 'JSXIdentifier') return local.get(expr.name)
       if (['MemberExpression', 'JSXMemberExpression'].includes(expr?.type) && param?.name && expr.object.name === param.name && !expr.computed) return key(expr.property)
     }
-    let fragment = false, forwardsChildren = false
+    function inspectPropsExpr(expr) {
+      let hasForward = false, targetObj = null
+      function visitProps(node) {
+        if (!node) return
+        if (node.type === 'Identifier') {
+          if (forwarded.has(node.name)) hasForward = true
+          const obj = localObjects.get(node.name)
+          if (obj) { targetObj ??= obj; visitProps(obj) }
+          return
+        }
+        if (node.type === 'ObjectExpression') {
+          targetObj ??= node
+          for (const prop of node.properties) {
+            if (prop.type === 'SpreadElement' && forwarded.has(prop.argument?.name)) hasForward = true
+            if (prop.type === 'ObjectProperty' && key(prop.key) === 'data-slot' && prop.value?.type === 'StringLiteral') {
+              markers.add(prop.value.value)
+            }
+          }
+          return
+        }
+        if (node.type === 'CallExpression') for (const arg of node.arguments) visitProps(arg)
+      }
+      visitProps(expr)
+      return { hasForward, targetObj }
+    }
+    let fragment = false, forwardsChildren = false, restSpread = false
     function root(expr) {
       if (expr?.type === 'JSXFragment') fragment = true
       if (expr?.type === 'JSXElement') {
@@ -109,11 +145,39 @@ export function componentContracts(source, file, onContract, resolveImport) {
         const supplied = expr.children.some(n => n.type !== 'JSXText' || n.value.trim()) ||
           el.attributes.some(a => key(a.name) === 'children')
         const spread = el.attributes.some(a => a.type === 'JSXSpreadAttribute' && forwarded.has(a.argument.name))
-        if (!supplied && spread && !['input','img','area','base','br','col','embed','hr','link','meta','param','source','track','wbr'].includes(key(el.name))) forwardsChildren = true
+        if (spread) restSpread = true
+        if (!supplied && spread && !voidTags.has(key(el.name))) forwardsChildren = true
+      }
+      if (expr?.type === 'CallExpression') {
+        const isUseRender = useRenderImports.has(expr.callee?.name) || expr.callee?.property?.name === 'useRender'
+        const isCreateEl = createElementImports.has(expr.callee?.name) ||
+          (expr.callee?.type === 'MemberExpression' && expr.callee.property?.name === 'createElement')
+        if (isUseRender && expr.arguments[0]?.type === 'ObjectExpression') {
+          const cfg = expr.arguments[0].properties
+          const tag = cfg.find(p => key(p.key) === 'defaultTagName')?.value?.value ?? 'div'
+          const propsProp = cfg.find(p => key(p.key) === 'props')
+          const info = inspectPropsExpr(propsProp?.value)
+          if (info.hasForward) { restSpread = true; if (!voidTags.has(tag)) forwardsChildren = true }
+          renderRoots.push({ kind: 'useRender', tag, propsProp, targetObj: info.targetObj })
+        } else if (isCreateEl && expr.arguments[0]) {
+          const tagNode = expr.arguments[0]
+          const tag = tagNode.type === 'StringLiteral' ? tagNode.value : key(tagNode)
+          if (tag && !contexts.has(tag)) {
+            const info = inspectPropsExpr(expr.arguments[1])
+            if (info.hasForward) { restSpread = true; if (expr.arguments.length <= 2 && !voidTags.has(tag)) forwardsChildren = true }
+            renderRoots.push({ kind: 'createElement', tag, propsExpr: expr.arguments[1], targetObj: info.targetObj })
+          }
+        }
       }
       if (expr?.type === 'ConditionalExpression') { root(expr.consequent); root(expr.alternate) }
       if (expr?.type === 'LogicalExpression') root(expr.right)
     }
+    walk(fn.body, n => {
+      if (isFunction(n)) return false
+      if (n.type === 'VariableDeclarator' && n.id?.type === 'Identifier' && n.init?.type === 'ObjectExpression') {
+        localObjects.set(n.id.name, n.init)
+      }
+    })
     root(fn.body)
     walk(fn.body, n => {
       if (isFunction(n)) return false
@@ -160,8 +224,12 @@ export function componentContracts(source, file, onContract, resolveImport) {
       if (shape.choices.has(propName(n))) fields.add(propName(n))
     })
     // A context provider can accept children without owning a visual layer.
-    const visualRoot = [...roots].some(el => !contexts.has(key(el.name.object ?? el.name)))
+    const visualRoot = [...roots].some(el => !contexts.has(key(el.name.object ?? el.name))) || renderRoots.length > 0
     if (!visualRoot && !fragment) continue
+    if (restSpread) {
+      const boundProps = new Set(local.values())
+      for (const choiceName of shape.choices.keys()) if (!boundProps.has(choiceName)) fields.add(choiceName)
+    }
     // A bare spread on a structural wrapper does not establish a public slot.
     // Count forwarded children alongside an explicit contract, or when the
     // component declares ReactNode children and passes them to its root.
@@ -175,21 +243,24 @@ export function componentContracts(source, file, onContract, resolveImport) {
     for (const [field, expr] of propDefaults) {
       if (fields.has(field) && ['StringLiteral','BooleanLiteral','NumericLiteral'].includes(expr.type)) defaults.set(field, expr.value)
     }
-    if (fields.size || markers.size) {
+    if (fields.size || markers.size || (module.exports.has(name) && visualRoot)) {
       const editable = Object.fromEntries([...options].filter(([field]) => fields.has(field)))
       const contract = { name, source: file, fields: [...fields].sort(), markers: [...markers].sort(),
         ...(defaults.size ? { defaults: Object.fromEntries(defaults) } : {}),
         ...(Object.keys(editable).length ? { options: editable } : {}) }
+      if (!fields.size && !markers.size) Object.defineProperty(contract, 'exportedVisualOnly', { value: true })
       result.push(contract)
-      onContract?.(contract, fn, roots)
+      if (fields.size || markers.size) onContract?.(contract, fn, roots, renderRoots)
     }
   }
   return result
 }
 
-export async function discoverComponentCatalog(root, { includeMarkerOnly = false } = {}) {
+export async function discoverComponentCatalog(root, { includeMarkerOnly = false, officialDirs = [] } = {}) {
   const previous = caches.get(root) ?? new Map(), next = new Map(), skippedFiles = []
   const resolveType = createComponentTypeResolver(root)
+  const prefixes = officialDirs.map(dir => dir.replace(/^\.\/|\/+$/g, '') + '/')
+  const isOfficial = source => prefixes.some(prefix => source.startsWith(prefix))
   async function scan(dir) {
     for await (const item of await opendir(join(root, dir))) {
       if (item.name.startsWith('.') || skipped.has(item.name)) continue
@@ -207,7 +278,7 @@ export async function discoverComponentCatalog(root, { includeMarkerOnly = false
         record = { stamp, dependencies: [] }
         function resolveImport(from, specifier) {
           const result = resolveType(from, specifier)
-          if (specifier.startsWith('.')) record.dependencies.push({ from, specifier, stamp: result?.stamp })
+          if (result || specifier.startsWith('.')) record.dependencies.push({ from, specifier, stamp: result?.stamp })
           return result
         }
         try { record.contracts = componentContracts(code, file, undefined, resolveImport) }
@@ -222,9 +293,14 @@ export async function discoverComponentCatalog(root, { includeMarkerOnly = false
   const all = [...next.values()].flatMap(file => file.contracts)
   const counts = new Map()
   for (const item of all) for (const marker of item.markers) counts.set(marker, (counts.get(marker) ?? 0) + 1)
-  const definitions = all.filter(item => item.fields.length || includeMarkerOnly).map(item => ({
-    ...item, markers: item.markers.filter(marker => counts.get(marker) === 1),
-  })).sort((a, b) => a.source.localeCompare(b.source) || a.name.localeCompare(b.name))
+  const definitions = all
+    .filter(item => item.fields.length || (includeMarkerOnly && !item.exportedVisualOnly) || (prefixes.length && isOfficial(item.source)))
+    .map(item => ({
+      ...item,
+      markers: item.markers.filter(marker => counts.get(marker) === 1),
+      ...(prefixes.length ? { role: isOfficial(item.source) ? 'primitive' : 'component' } : {}),
+    }))
+    .sort((a, b) => a.source.localeCompare(b.source) || a.name.localeCompare(b.name))
   const revision = createHash('sha256').update(JSON.stringify(definitions.map(({name, source, fields, markers}) => ({ name, source, fields, markers })))).digest('hex')
   return { definitions, revision, skippedFiles: skippedFiles.sort() }
 }

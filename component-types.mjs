@@ -8,8 +8,55 @@ const identifier = node => node?.name ?? node?.value
 const extensions = ['.ts', '.tsx', '.d.ts', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs']
 const reactSlots = new Set(['ReactNode', 'ReactElement', 'ElementType', 'ComponentType', 'FC', 'FunctionComponent'])
 
+function parseJsonc(text) {
+  const clean = text.replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '').replace(/,\s*([}\]])/g, '$1')
+  return JSON.parse(clean)
+}
+
+function loadTsPathAliases(base) {
+  const aliases = []
+  try {
+    const info = statSync(join(base, 'tsconfig.json'), { throwIfNoEntry: false })
+    if (!info?.isFile()) return aliases
+    const config = parseJsonc(readFileSync(join(base, 'tsconfig.json'), 'utf8'))
+    const opts = config?.compilerOptions ?? {}
+    const baseDir = resolve(base, opts.baseUrl ?? '.')
+    for (const [pattern, targets] of Object.entries(opts.paths ?? {})) {
+      if (!Array.isArray(targets) || !targets.length) continue
+      const star = pattern.indexOf('*')
+      const prefix = star >= 0 ? pattern.slice(0, star) : pattern
+      const suffix = star >= 0 ? pattern.slice(star + 1) : ''
+      aliases.push({ prefix, suffix, exact: star < 0, targets: targets.map(t => ({ baseDir, target: t })) })
+    }
+  } catch { /* Ignore malformed or missing tsconfig. */ }
+  return aliases
+}
+
+function extractCvaDimensions(call) {
+  const options = call.arguments[1]?.properties?.find(p => identifier(p.key) === 'variants')
+  const dimensions = new Map()
+  for (const dimension of options?.value?.properties ?? []) {
+    if (dimension.computed || dimension.value?.type !== 'ObjectExpression') continue
+    if (dimension.value.properties.some(p => p.type !== 'ObjectProperty' || p.computed)) continue
+    const names = dimension.value.properties.map(p => String(identifier(p.key)))
+    dimensions.set(identifier(dimension.key), names.map(name => ['true', 'false'].includes(name) ? name === 'true' : name))
+  }
+  return dimensions
+}
+
 export function typeModule(ast, file) {
   const declarations = new Map(), imports = new Map(), exports = new Map()
+  const objectKeys = new Map(), recipes = new Map(), cvaImports = new Set()
+  for (const statement of ast.program.body) {
+    if (statement.type === 'ImportDeclaration') {
+      for (const spec of statement.specifiers) {
+        imports.set(spec.local.name, { name: identifier(spec.imported) ?? 'default', from: statement.source.value })
+        if (statement.source.value === 'class-variance-authority' && spec.imported?.name === 'cva') {
+          cvaImports.add(spec.local.name)
+        }
+      }
+    }
+  }
   for (const statement of ast.program.body) {
     const declaration = statement.declaration ?? statement
     if (['TSTypeAliasDeclaration', 'TSInterfaceDeclaration'].includes(declaration.type)) {
@@ -17,61 +64,103 @@ export function typeModule(ast, file) {
       if (statement.type === 'ExportNamedDeclaration') exports.set(declaration.id.name, { name: declaration.id.name })
       if (statement.type === 'ExportDefaultDeclaration') exports.set('default', { name: declaration.id.name })
     }
-    if (statement.type === 'ImportDeclaration') for (const spec of statement.specifiers) {
-      imports.set(spec.local.name, { name: identifier(spec.imported) ?? 'default', from: statement.source.value })
+    if (declaration.type === 'FunctionDeclaration' && declaration.id?.name) {
+      if (statement.type === 'ExportNamedDeclaration') exports.set(declaration.id.name, { name: declaration.id.name })
+      if (statement.type === 'ExportDefaultDeclaration') exports.set('default', { name: declaration.id.name })
+    }
+    if (declaration.type === 'VariableDeclaration') {
+      for (const item of declaration.declarations) {
+        if (item.id?.type !== 'Identifier') continue
+        const name = item.id.name
+        let init = item.init
+        if (init?.type === 'TSAsExpression' || init?.type === 'TSSatisfiesExpression') init = init.expression
+        if (init?.type === 'ObjectExpression' && !init.properties.some(p => p.type !== 'ObjectProperty' || p.computed)) {
+          objectKeys.set(name, init.properties.map(p => identifier(p.key)).filter(k => k !== undefined))
+        }
+        if (init?.type === 'CallExpression' && cvaImports.has(init.callee.name)) {
+          recipes.set(name, extractCvaDimensions(init))
+        }
+        if (statement.type === 'ExportNamedDeclaration') exports.set(name, { name })
+      }
     }
     if (statement.type === 'ExportNamedDeclaration') for (const spec of statement.specifiers) {
       if (spec.local) exports.set(identifier(spec.exported), { name: identifier(spec.local), from: statement.source?.value })
     }
   }
-  return { declarations, imports, exports, file }
+  return { declarations, imports, exports, objectKeys, recipes, file }
 }
 
 export function createComponentTypeResolver(root) {
   const base = realpathSync(root), cache = new Map()
+  const aliases = loadTsPathAliases(base)
+  function resolveCandidatePaths(from, specifier) {
+    if (specifier.startsWith('./') || specifier.startsWith('../')) {
+      return [resolve(base, dirname(from), specifier)]
+    }
+    const matched = []
+    for (const alias of aliases) {
+      if (alias.exact ? specifier !== alias.prefix : (!specifier.startsWith(alias.prefix) || !specifier.endsWith(alias.suffix))) continue
+      const inner = alias.exact ? '' : specifier.slice(alias.prefix.length, specifier.length - alias.suffix.length)
+      for (const { baseDir, target } of alias.targets) {
+        matched.push(resolve(baseDir, target.replace('*', inner)))
+      }
+    }
+    return matched
+  }
   return (from, specifier) => {
-    if (!specifier.startsWith('./') && !specifier.startsWith('../')) return
-    const start = resolve(base, dirname(from), specifier)
-    if (!start.startsWith(base + sep)) return
-    // NodeNext source imports often use ".js" for a corresponding ".ts" file.
-    const stem = /\.[cm]?js$/.test(start) ? start.slice(0, -extname(start).length) : start
-    const candidates = [...extensions.map(ext => stem + ext), start, ...extensions.map(ext => join(start, 'index' + ext))]
-    for (const path of candidates) {
-      if (!extensions.some(ext => path.endsWith(ext))) continue
-      const info = statSync(path, { throwIfNoEntry: false })
-      if (!info?.isFile() || info.size > 1024 * 1024 || !realpathSync(path).startsWith(base + sep)) continue
-      const stamp = [path, info.ino, info.ctimeMs, info.mtimeMs, info.size].join(':')
-      if (cache.get(path)?.stamp === stamp) return cache.get(path)
-      let module
-      try {
-        const ast = parse(readFileSync(path, 'utf8'), { sourceType: 'unambiguous', plugins: ['jsx', 'typescript', 'decorators-legacy'] })
-        module = typeModule(ast, relative(base, path))
-      } catch { /* A failed local type import cannot establish a slot. */ }
-      const result = { module, stamp }
-      cache.set(path, result)
-      return result
+    for (const start of resolveCandidatePaths(from, specifier)) {
+      if (!start.startsWith(base + sep)) continue
+      // NodeNext source imports often use ".js" for a corresponding ".ts" file.
+      const stem = /\.[cm]?js$/.test(start) ? start.slice(0, -extname(start).length) : start
+      const candidates = [...extensions.map(ext => stem + ext), start, ...extensions.map(ext => join(start, 'index' + ext))]
+      for (const path of candidates) {
+        if (!extensions.some(ext => path.endsWith(ext))) continue
+        const info = statSync(path, { throwIfNoEntry: false })
+        if (!info?.isFile() || info.size > 1024 * 1024 || !realpathSync(path).startsWith(base + sep)) continue
+        const stamp = [path, info.ino, info.ctimeMs, info.mtimeMs, info.size].join(':')
+        if (cache.get(path)?.stamp === stamp) return cache.get(path)
+        let module
+        try {
+          const ast = parse(readFileSync(path, 'utf8'), { sourceType: 'unambiguous', plugins: ['jsx', 'typescript', 'decorators-legacy'] })
+          module = typeModule(ast, relative(base, path))
+        } catch { /* A failed local type import cannot establish a slot. */ }
+        const result = { module, stamp }
+        cache.set(path, result)
+        return result
+      }
     }
   }
+}
+
+function literalKeys(type) {
+  if (!type) return new Set()
+  if (type.type === 'TSLiteralType' && typeof type.literal?.value === 'string') return new Set([type.literal.value])
+  if (type.type === 'TSUnionType') {
+    const out = new Set()
+    for (const t of type.types) for (const k of literalKeys(t)) out.add(k)
+    return out
+  }
+  return new Set()
 }
 
 export function classifyComponentProps(annotation, module, resolveImport) {
   const content = new Set(), choices = new Map(), text = new Set(), booleans = new Set()
   let hostProps = false
   const seen = new Set()
-  function lookup(name, scope, exported = false) {
+  function lookup(name, scope, exported = false, bucket = 'declarations') {
     if (!scope || !name) return
     const link = exported ? scope.exports.get(name) : scope.imports.get(name)
     if (exported && !link) return
     if (link?.from) {
-      const cycle = [scope.file, link.from, link.name].join('\0')
+      const cycle = [scope.file, link.from, link.name, bucket].join('\0')
       if (seen.has(cycle)) return
       seen.add(cycle)
-      try { return lookup(link.name, resolveImport?.(scope.file, link.from)?.module, true) }
+      try { return lookup(link.name, resolveImport?.(scope.file, link.from)?.module, true, bucket) }
       finally { seen.delete(cycle) }
     }
     const local = link?.name ?? name
-    if (exported && scope.imports.has(local)) return lookup(local, scope)
-    const decl = scope.declarations.get(local)
+    if (exported && scope.imports.has(local)) return lookup(local, scope, false, bucket)
+    const decl = scope[bucket]?.get(local)
     if (decl) return { decl, scope }
   }
   function reactType(type, scope) {
@@ -84,46 +173,123 @@ export function classifyComponentProps(annotation, module, resolveImport) {
     const named = scope.imports.get(identifier(ref))
     if (named?.from === 'react') return named.name
   }
-  function slot(type, scope) {
-    if (!type || seen.has(type)) return false
-    seen.add(type)
-    try {
-      if (type.type === 'TSUnionType') return type.types.some(t => slot(t, scope))
-      if (type.type === 'TSFunctionType') return slot(type.typeAnnotation?.typeAnnotation, scope)
-      if (reactSlots.has(reactType(type, scope))) return true
-      const target = type.type === 'TSTypeReference' && lookup(identifier(type.typeName), scope)
-      return target ? slot(target.decl.typeAnnotation, target.scope) : false
-    } finally { seen.delete(type) }
+  function unwrapNullable(type) {
+    if (!type) return type
+    if (type.type === 'TSParenthesizedType') return unwrapNullable(type.typeAnnotation)
+    if (type.type === 'TSTypeReference' && identifier(type.typeName) === 'NonNullable') {
+      return unwrapNullable(type.typeParameters?.params[0])
+    }
+    if (type.type === 'TSUnionType') {
+      const nonNull = type.types.filter(t => t.type !== 'TSUndefinedKeyword' && t.type !== 'TSNullKeyword')
+      if (nonNull.length === 1) return unwrapNullable(nonNull[0])
+      if (nonNull.length !== type.types.length) return { ...type, types: nonNull }
+    }
+    return type
   }
-  function shape(type, scope) {
+  function resolveVariantPropsMap(type, scope) {
+    const unwrapped = unwrapNullable(type)
+    if (unwrapped?.type !== 'TSTypeReference') return null
+    const refName = identifier(unwrapped.typeName)
+    if (refName !== 'VariantProps') return null
+    const param = unwrapped.typeParameters?.params[0]
+    if (param?.type !== 'TSTypeQuery') return null
+    const target = lookup(identifier(param.exprName), scope, false, 'recipes')
+    return target?.decl ?? null
+  }
+  function resolveValueChoices(type, scope) {
+    const t = unwrapNullable(type)
+    if (!t || seen.has(t)) return null
+    seen.add(t)
+    try {
+      if (t.type === 'TSUnionType' && t.types.length && t.types.every(part => part.type === 'TSLiteralType' &&
+          ['string', 'number', 'boolean'].includes(typeof part.literal.value))) {
+        return t.types.map(part => part.literal.value)
+      }
+      if (t.type === 'TSTypeOperator' && t.operator === 'keyof' && t.typeAnnotation?.type === 'TSTypeQuery') {
+        const target = lookup(identifier(t.typeAnnotation.exprName), scope, false, 'objectKeys')
+        if (target?.decl?.length) return [...target.decl]
+      }
+      if (t.type === 'TSIndexedAccessType' && t.indexType?.type === 'TSLiteralType') {
+        const keyName = t.indexType.literal.value
+        const map = resolveVariantPropsMap(t.objectType, scope)
+        if (map?.has(keyName)) return [...map.get(keyName)]
+      }
+      if (t.type === 'TSTypeReference') {
+        const target = lookup(identifier(t.typeName), scope)
+        if (target?.decl?.type === 'TSTypeAliasDeclaration') return resolveValueChoices(target.decl.typeAnnotation, target.scope)
+      }
+      return null
+    } finally { seen.delete(t) }
+  }
+  function slot(type, scope) {
+    const t = unwrapNullable(type)
+    if (!t || seen.has(t)) return false
+    seen.add(t)
+    try {
+      if (t.type === 'TSUnionType') return t.types.some(part => slot(part, scope))
+      if (t.type === 'TSFunctionType') return slot(t.typeAnnotation?.typeAnnotation, scope)
+      if (reactSlots.has(reactType(t, scope))) return true
+      const target = t.type === 'TSTypeReference' && lookup(identifier(t.typeName), scope)
+      return target ? slot(target.decl.typeAnnotation, target.scope) : false
+    } finally { seen.delete(t) }
+  }
+  function isHostPropsRef(type, scope) {
+    const react = reactType(type, scope)
+    if (['ComponentProps', 'ComponentPropsWithRef', 'ComponentPropsWithoutRef'].includes(react) &&
+        type.typeParameters?.params[0]?.literal?.type === 'StringLiteral') return true
+    const ref = type.typeName ?? type.expression
+    if (ref?.type === 'TSQualifiedName' && identifier(ref.right) === 'ComponentProps' &&
+        type.typeParameters?.params[0]?.literal?.type === 'StringLiteral') return true
+    return false
+  }
+  function shape(type, scope, filter) {
     if (!type || seen.has(type)) return
     seen.add(type)
-    if (type.type === 'TSPropertySignature') {
-      const name = identifier(type.key), value = type.typeAnnotation?.typeAnnotation
-      if (slot(value, scope)) content.add(name)
-      if (value?.type === 'TSStringKeyword' || value?.type === 'TSNumberKeyword') text.add(name)
-      if (value?.type === 'TSBooleanKeyword') booleans.add(name)
-      if (value?.type === 'TSUnionType' && value.types.every(t => t.type === 'TSLiteralType' &&
-        ['string', 'number', 'boolean'].includes(typeof t.literal.value))) choices.set(name, value.types.map(t => t.literal.value))
-      return
-    }
-    if (type.type === 'TSTypeReference' || type.type === 'TSExpressionWithTypeArguments') {
-      const react = reactType(type, scope)
-      if (['ComponentProps', 'ComponentPropsWithRef', 'ComponentPropsWithoutRef'].includes(react) &&
-          type.typeParameters?.params[0]?.literal?.type === 'StringLiteral') hostProps = true
-      if (react === 'PropsWithChildren') {
-        content.add('children')
-        for (const t of type.typeParameters?.params ?? []) shape(t, scope)
+    try {
+      if (type.type === 'TSPropertySignature') {
+        const name = identifier(type.key), value = unwrapNullable(type.typeAnnotation?.typeAnnotation)
+        if (filter && !filter(name)) return
+        if (slot(value, scope)) content.add(name)
+        if (value?.type === 'TSStringKeyword' || value?.type === 'TSNumberKeyword') text.add(name)
+        if (value?.type === 'TSBooleanKeyword') booleans.add(name)
+        const resolved = resolveValueChoices(value, scope)
+        if (resolved?.length) choices.set(name, resolved)
+        return
       }
-      const target = lookup(identifier(type.typeName ?? type.expression), scope)
-      if (target) shape(target.decl, target.scope)
-      return
-    }
-    for (const child of type.members ?? type.types ?? type.extends ?? []) shape(child, scope)
-    for (const child of [type.typeAnnotation, type.body]) {
-      if (Array.isArray(child)) child.forEach(t => shape(t, scope))
-      else shape(child, scope)
-    }
+      if (type.type === 'TSTypeReference' || type.type === 'TSExpressionWithTypeArguments') {
+        if (isHostPropsRef(type, scope)) hostProps = true
+        const refName = identifier(type.typeName ?? type.expression)
+        const react = reactType(type, scope)
+        if (react === 'PropsWithChildren') {
+          if (!filter || filter('children')) content.add('children')
+          for (const t of type.typeParameters?.params ?? []) shape(t, scope, filter)
+          return
+        }
+        if (['Partial', 'Required', 'Readonly', 'NonNullable'].includes(refName)) {
+          shape(type.typeParameters?.params[0], scope, filter)
+          return
+        }
+        if (refName === 'Omit' || refName === 'Pick') {
+          const keys = literalKeys(type.typeParameters?.params[1])
+          const next = key => (!filter || filter(key)) && (refName === 'Omit' ? !keys.has(key) : keys.has(key))
+          shape(type.typeParameters?.params[0], scope, next)
+          return
+        }
+        const variants = resolveVariantPropsMap(type, scope)
+        if (variants) {
+          for (const [k, vals] of variants) if (!filter || filter(k)) choices.set(k, [...vals])
+          return
+        }
+        const target = lookup(refName, scope)
+        if (target) shape(target.decl, target.scope, filter)
+        return
+      }
+      for (const child of type.members ?? type.types ?? type.extends ?? []) shape(child, scope, filter)
+      for (const child of [type.typeAnnotation, type.body]) {
+        if (Array.isArray(child)) child.forEach(t => shape(t, scope, filter))
+        else shape(child, scope, filter)
+      }
+    } finally { seen.delete(type) }
   }
   shape(annotation, module)
   return { content, choices, text, booleans, hostProps }

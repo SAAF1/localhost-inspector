@@ -20,25 +20,60 @@ export function observePage(doc = document, mode = 'page', find) {
     const scope = find.inMain ? main : doc
     const matches = [...(scope?.querySelectorAll('[role="tab"], button') ?? [])].filter(node =>
       visible(node) && !node.disabled && !node.closest('th') && node.getAttribute('aria-disabled') !== 'true' &&
-      (!find.popup || node.hasAttribute('aria-haspopup')) && role(node) === find.role && label(node) === find.label)
+      (!find.popup || node.hasAttribute('aria-haspopup') || node.hasAttribute('popovertarget')) &&
+      role(node) === find.role && label(node) === find.label)
     return matches.length === 1 ? matches[0] : null
   }
-  const surfaces = [...doc.querySelectorAll('dialog[open], [role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], [role="tabpanel"], [data-state="open"][data-side]')]
-    .filter(visible)
-    .map(node => ({
-      role: node.getAttribute('role') || (node.matches('dialog[open]') ? 'dialog' : 'popover'),
-      label: (doc.getElementById(node.getAttribute('aria-labelledby'))?.textContent || label(node)).trim().slice(0, 120),
-    }))
+  const surfaceSelectors = [
+    'dialog[open]',
+    '[role="dialog"]',
+    '[role="alertdialog"]',
+    '[role="menu"]',
+    '[role="listbox"]',
+    '[role="tabpanel"]',
+    '[data-state="open"][data-side]',
+    '[data-state="open"][data-slot$="-popup"]',
+    '[data-state="open"][data-slot$="-content"]',
+    '[data-open][data-side]',
+    '[data-open][data-slot$="-popup"]',
+    '[data-open][data-slot$="-content"]',
+  ]
+  const surfaceNodes = new Set(doc.querySelectorAll(surfaceSelectors.join(', ')))
+  try {
+    for (const node of doc.querySelectorAll(':popover-open')) surfaceNodes.add(node)
+  } catch { /* Older engines without :popover-open support. */ }
+  const surfaces = []
+  const seenSurface = new Set()
+  const addSurface = (surfaceRole, surfaceLabel) => {
+    const key = surfaceRole + '\0' + surfaceLabel
+    if (seenSurface.has(key)) return
+    seenSurface.add(key)
+    surfaces.push({ role: surfaceRole, label: surfaceLabel })
+  }
+  for (const node of [...surfaceNodes].filter(visible)) {
+    const surfaceRole = node.getAttribute('role') || (node.matches('dialog[open]') ? 'dialog' : 'popover')
+    const surfaceLabel = (doc.getElementById(node.getAttribute('aria-labelledby'))?.textContent || label(node)).trim().slice(0, 120)
+    addSurface(surfaceRole, surfaceLabel)
+  }
+  for (const trigger of doc.querySelectorAll('button[aria-expanded="true"][aria-controls]')) {
+    const panel = doc.getElementById(trigger.getAttribute('aria-controls'))
+    if (panel && visible(panel) && !surfaceNodes.has(panel)) {
+      addSurface(panel.getAttribute('role') || 'disclosure', (label(trigger) || label(panel)).trim().slice(0, 120))
+    }
+  }
   for (const tab of doc.querySelectorAll('[role="tab"][aria-selected="true"]')) {
     const name = label(tab)
-    if (name && visible(tab)) surfaces.push({ role: 'selected-tab', label: name })
+    if (name && visible(tab)) addSurface('selected-tab', name)
   }
   if (mode === 'surfaces') return { surfaces }
   const links = [...doc.querySelectorAll('a[href]')].filter(visible).map(node => ({ href: node.href, label: label(node) }))
-  // Controlled forms may use ordinary buttons as their launchers.
-  const openForm = /^(create|add|invite|import|new)(?: |$)/i
-  const triggers = [...(main || doc).querySelectorAll('[role="tab"], button')].filter(node =>
-    node.matches('[role="tab"], button[aria-haspopup]') || (main && openForm.test(label(node)) && !node.closest('form')))
+  // Controlled forms and disclosures may use ordinary buttons as their launchers.
+  const openForm = /^(create|add|invite|import|new|filter|settings|customize|configure)(?: |$)/i
+  const isTrigger = node =>
+    node.matches('[role="tab"], button[aria-haspopup], button[popovertarget], button[aria-controls][aria-expanded="false"]') ||
+    (main && openForm.test(label(node)) && !node.closest('form'))
+  const triggers = [...(main || doc).querySelectorAll('[role="tab"], button')]
+    .filter(isTrigger)
     .filter(node => visible(node) && !node.closest('th') && !node.disabled && node.getAttribute('aria-disabled') !== 'true' &&
       node.getAttribute('aria-selected') !== 'true' && node.getAttribute('aria-expanded') !== 'true' &&
       node.getAttribute('type') !== 'submit')
@@ -46,7 +81,7 @@ export function observePage(doc = document, mode = 'page', find) {
       role: role(node),
       label: label(node),
       inMain: Boolean(main),
-      popup: node.hasAttribute('aria-haspopup'),
+      popup: node.hasAttribute('aria-haspopup') || node.hasAttribute('popovertarget'),
     }))
     .filter(item => item.label && !/delete|remove|send|submit|sign out|log out|publish|purchase|pay now/i.test(item.label))
   return { links, triggers, surfaces, heading: heading() }

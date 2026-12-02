@@ -255,7 +255,12 @@ if (sourceMode) {
   // Use the project's own Vite configuration, aliases, React version and file watcher.
   process.chdir(appRoot)
   const localRequire = createRequire(join(appRoot, 'package.json'))
-  const { createServer: createViteServer } = await import(pathToFileURL(localRequire.resolve('vite')))
+  let vitePath
+  for (const pkg of ['vite', 'vite-plus']) {
+    try { vitePath = localRequire.resolve(pkg); break } catch { /* Try next bundler package. */ }
+  }
+  if (!vitePath) throw Error('Could not resolve vite or vite-plus from ' + appRoot)
+  const { createServer: createViteServer } = await import(pathToFileURL(vitePath))
   const { componentPreviewSites } = await import('./component-preview-sites.mjs')
   const { tableRenderSites } = await import('./table-render-sites.mjs')
   const workspace = {

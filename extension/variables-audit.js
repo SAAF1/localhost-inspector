@@ -75,9 +75,10 @@
     const win = doc.defaultView
     const root = doc.documentElement
     const rawColors = new Map()
-    function entry(category, token, name, value) {
+    function entry(category, token, name, value, audit) {
       const id = category === 'color' && !token ? rawColorId(value, rawColors) : JSON.stringify([category, token || null, value])
-      if (!entries.has(id)) entries.set(id, { id, category, name, value, occurrences: [] })
+      if (!entries.has(id)) entries.set(id, { id, category, name, value, occurrences: [], ...(audit ?? {}) })
+      else if (audit) Object.assign(entries.get(id), audit)
       return entries.get(id)
     }
 
@@ -96,7 +97,7 @@
       const values = ui.textStyleValues(root, name)
       if (values) {
         definitions.push({ name, label: styleLabel(name), values })
-        entry('typography', name, styleLabel(name), typography(values))
+        entry('typography', name, styleLabel(name), typography(values), { status: 'official' })
       }
     }
     for (const draft of catalogs.pendingTextStyles ?? []) {
@@ -104,15 +105,24 @@
       if (!draft.values || !cssKeys.every(key => typeof draft.values[key] === 'string')) continue
       const label = draft.label || styleLabel(draft.name)
       definitions.push({ name: draft.name, label, values: draft.values, pending: true })
-      entry('typography', draft.name, label, typography(draft.values))
+      entry('typography', draft.name, label, typography(draft.values), { status: 'official' })
     }
     const tokens = { color: new Map(), spacing: new Map() }
+    const officialValues = { color: new Map(), spacing: new Map() }
     const resolvers = {
       color: ui.resolveColorVariable,
       spacing: (node, name) => {
         const length = ui.resolveSpacingLength(node, name)
         return length === null ? null : length + 'px'
       },
+    }
+    const scaleFamilies = new Set(catalogs.typographyScale?.families ?? [])
+    const scaleSizes = new Map((catalogs.typographyScale?.sizes ?? []).map(item => [item.name, item]))
+    function recordOfficialValue(category, value, name) {
+      const key = category === 'color' ? rawColorId(value, rawColors) : value
+      const list = officialValues[category].get(key) ?? []
+      if (!list.includes(name)) list.push(name)
+      officialValues[category].set(key, list)
     }
     for (const category of ['color', 'spacing']) {
       const catalog = category === 'color' ? catalogs.colorCatalog : catalogs.spacingCatalog
@@ -125,12 +135,21 @@
           tokens[category].set(key, names)
         }
         const value = resolvers[category](root, name) ?? (alias && resolvers[category](root, alias))
-        if (value) entry(category, name, simpleLabel(name), value)
+        if (value) {
+          recordOfficialValue(category, value, name)
+          entry(category, name, simpleLabel(name), value, { status: 'official' })
+        }
       }
     }
 
+    function classifyUnnamed(category, value) {
+      const key = category === 'color' ? rawColorId(value, rawColors) : value
+      const matches = officialValues[category].get(key)
+      return matches?.length ? { status: 'detached', matchedToken: matches[0], matchedTokens: matches } : { status: 'unofficial' }
+    }
+
     function measured(category, node, property, value, declaration) {
-      if (!tokens[category].size) return entry(category, null, undefined, value)
+      if (!tokens[category].size) return entry(category, null, undefined, value, { status: 'unofficial' })
       const expression = (declaration === undefined ? ui.auditDeclaration(node, property) : declaration) || ''
       // A tint retains its source role even though its rendered RGBA differs.
       const tint = category === 'color' && /^color-mix\(in (srgb|oklab|oklch),\s*var\(\s*(--[\w-]+)\s*\)\s+([\d.]+)%,\s*transparent\)$/i.exec(expression)
@@ -140,13 +159,13 @@
         const expected = base && expression.replace(/var\([^)]*\)/, base)
         if (roles?.length === 1 && expected && CSS.supports('color', expected) &&
             rawColorId(expected, rawColors) === rawColorId(value, rawColors)) {
-          return entry(category, roles[0], simpleLabel(roles[0]), value)
+          return entry(category, roles[0], simpleLabel(roles[0]), value, { status: 'official' })
         }
       }
       const authored = reference.exec(expression)?.[1]
       const names = tokens[category].get(authored)
       const name = names?.length === 1 && resolvers[category](node, authored) === value ? names[0] : null
-      return entry(category, name, name ? simpleLabel(name) : undefined, value)
+      return entry(category, name, name ? simpleLabel(name) : undefined, value, name ? { status: 'official' } : classifyUnnamed(category, value))
     }
 
     function spacing(node, property, value) {
@@ -193,17 +212,34 @@
           const textStyle = placeholder ? win.getComputedStyle(node, '::placeholder') : style
           const values = Object.fromEntries(cssKeys.map(key => [key, textStyle.getPropertyValue(key)]))
           const recipe = typography(values, textStyle.fontStyle, textStyle.fontStretch)
-          let match
+          let match, audit = { status: 'unofficial' }
           if (!placeholder && textStyle.fontStyle === 'normal' && ['normal', '100%'].includes(textStyle.fontStretch)) {
             match = definitions.find(definition => {
               const expected = definition.pending ? definition.values : ui.textStyleValues(node, definition.name)
               return expected && cssKeys.every(key => ui.textStyleMatches(values[key], expected[key]) &&
                 ui.hasTextStyleReference(node, definition.name, key, definition.pending ? expected[key] : undefined))
             })
+            if (match) audit = { status: 'official' }
+            else {
+              const detached = definitions.find(definition => {
+                const expected = definition.pending ? definition.values : ui.textStyleValues(node, definition.name)
+                return expected && cssKeys.every(key => ui.textStyleMatches(values[key], expected[key]))
+              })
+              if (detached) audit = { status: 'detached', matchedToken: detached.name }
+              else if (scaleFamilies.size || scaleSizes.size) {
+                const familyRef = reference.exec(ui.authoredProperty(node, 'font-family') || '')?.[1]
+                const sizeRef = reference.exec(ui.authoredProperty(node, 'font-size') || '')?.[1]
+                const familyOk = !scaleFamilies.size || (familyRef && scaleFamilies.has(familyRef))
+                const sizeOk = !scaleSizes.size || (sizeRef && scaleSizes.has(sizeRef))
+                if (familyOk && sizeOk && (familyRef || sizeRef)) {
+                  audit = { status: 'official', scaleTokens: [familyRef, sizeRef].filter(Boolean) }
+                }
+              }
+            }
           }
-          add(entry('typography', match?.name, match?.label, recipe), 'typography')
+          add(entry('typography', match?.name, match?.label, recipe, audit), 'typography')
           if (painted(textStyle.color)) {
-            const item = placeholder ? entry('color', null, undefined, textStyle.color) :
+            const item = placeholder ? entry('color', null, undefined, textStyle.color, classifyUnnamed('color', textStyle.color)) :
               measured('color', node, 'color', textStyle.color)
             add(item, placeholder ? 'placeholder-color' : 'color')
           }

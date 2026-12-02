@@ -25,18 +25,19 @@ export function componentPreviewSites(project) {
     transform(code, id) {
       const file = relative(root, id)
       if (file.startsWith('..') || isAbsolute(file) || file.split(/[\\/]/).includes('node_modules') ||
-          !/\.[cm]?[jt]sx?$/.test(file) || !code.includes('<') || code.includes('__liPreview')) return
+          !/\.[cm]?[jt]sx?$/.test(file) || (!code.includes('<') && !code.includes('useRender')) || code.includes('__liPreview')) return
       const output = new MagicString(code)
       const schemas = []
       try {
-        componentContracts(code, file, (contract, fn, roots) => {
+        componentContracts(code, file, (contract, fn, roots, renderRoots = []) => {
           const param = fn.params[0]
           if (!contract.fields.length || !['Identifier','ObjectPattern'].includes(param?.type) || fn.async || fn.generator) return
           // Composite-only wrappers own no physical layer. A root marker is an
           // explicit forwarding point; otherwise stamp literal host roots only.
           const targets = [...roots].filter(el => /^[a-z]/.test(el.name.name) ||
             el.attributes.some(a => a.name?.name === 'data-slot' && a.value?.type === 'StringLiteral'))
-          if (!targets.length) return
+          const propObjects = [...new Set(renderRoots.map(r => r.targetObj).filter(Boolean))]
+          if (!targets.length && !propObjects.length) return
           const bindingEnd = param.typeAnnotation?.start ?? param.end
           const original = code.slice(param.start, bindingEnd)
           const index = schemas.push(contract) - 1
@@ -55,6 +56,10 @@ export function componentPreviewSites(project) {
           for (const element of targets) {
             const at = element.attributes.at(-1)?.end ?? element.name.end
             output.appendLeft(at, ' data-inspector-source={__liPreview.source} data-inspector-instance={__liPreview.id}')
+          }
+          for (const obj of propObjects) {
+            const sep = obj.properties.length ? ', ' : ''
+            output.appendLeft(obj.start + 1, ' "data-inspector-source": __liPreview.source, "data-inspector-instance": __liPreview.id' + sep)
           }
         }, (from, specifier) => {
           const resolved = resolveType(from, specifier)

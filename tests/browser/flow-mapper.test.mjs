@@ -114,3 +114,39 @@ test('mapper preserves URL states and waits for a delayed rendered branch', asyn
     await rm(temporary, { recursive: true, force: true })
   }
 })
+
+test('mapper detects Base UI popovers, native popovers, disclosures, blocks write requests, and reports coverage', async () => {
+  const temporary = await mkdtemp(join(tmpdir(), 'inspector-mapper-general-'))
+  const output = join(temporary, 'map')
+  let writeRequests = 0
+  const server = createServer((request, response) => {
+    if (request.method !== 'GET' && request.method !== 'HEAD') {
+      writeRequests++
+      response.writeHead(200).end('ok')
+      return
+    }
+    response.setHeader('Content-Type', 'text/html; charset=utf-8')
+    response.end(`<main>
+      <h1>Workspace</h1>
+      <button aria-haspopup="menu" onclick="fetch('/mutate', { method: 'POST' }).catch(() => {}); document.getElementById('base-pop').setAttribute('data-open', ''); document.getElementById('base-pop').hidden = false">Base menu</button>
+      <div id="base-pop" data-slot="menu-popup" hidden>Base items</div>
+      <button popovertarget="native-pop">Native popover</button>
+      <div id="native-pop" popover>Native content</div>
+      <button aria-expanded="false" aria-controls="panel-1" onclick="this.setAttribute('aria-expanded', 'true'); document.getElementById('panel-1').hidden = false">Advanced</button>
+      <section id="panel-1" hidden>Advanced options</section>
+    </main>`)
+  })
+  try {
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+    const origin = 'http://127.0.0.1:' + server.address().port
+    await exec(process.execPath, [join(project, 'scripts/flow/map.mjs'), temporary, origin, output], { timeout: 45000 })
+    const { frames, coverage } = JSON.parse(await readFile(join(output, 'map.json'), 'utf8'))
+    const labels = frames.filter(f => f.steps.length).map(f => f.label).sort()
+    assert.deepEqual(labels, ['Advanced', 'Base menu', 'Native popover'])
+    assert.equal(writeRequests, 0)
+    assert.equal(coverage.interactiveStatesCaptured, 3)
+  } finally {
+    if (server.listening) await new Promise(resolve => server.close(resolve))
+    await rm(temporary, { recursive: true, force: true })
+  }
+})

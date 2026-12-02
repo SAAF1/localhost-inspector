@@ -1,12 +1,37 @@
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import { basename, resolve, join } from 'node:path'
 import { chromium } from 'playwright'
-import { locateTrigger, observePage, repoRoutes } from './discover.mjs'
+import { locateTrigger, observePage, routeTopology } from './discover.mjs'
 import { captureContext, capturePreviews } from './capture-previews.mjs'
 import { flowRoute } from './page-state.mjs'
 import { createAuditCapture, writeAudit } from './capture-variables.mjs'
+import { resolveWebAppRoot } from './setup.mjs'
 
-const [repo, url, destination, stateRoute, stateLabel] = process.argv.slice(2)
+function parseArgs(argv) {
+  const positional = [], seeds = []
+  let routeLimit = Number(process.env.INSPECTOR_ROUTE_LIMIT ?? 64)
+  let triggerLimit = Number(process.env.INSPECTOR_TRIGGER_LIMIT ?? 16)
+  let concurrency = Number(process.env.INSPECTOR_CONCURRENCY ?? 4)
+  let bootstrapUrl = null
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i]
+    if (arg === '--route-limit' && argv[i + 1]) routeLimit = Number(argv[++i])
+    else if (arg === '--trigger-limit' && argv[i + 1]) triggerLimit = Number(argv[++i])
+    else if (arg === '--concurrency' && argv[i + 1]) concurrency = Number(argv[++i])
+    else if (arg === '--bootstrap-url' && argv[i + 1]) bootstrapUrl = argv[++i]
+    else if (arg === '--seed' && argv[i + 1]) seeds.push(argv[++i])
+    else positional.push(arg)
+  }
+  return {
+    positional, seeds, bootstrapUrl,
+    routeLimit: Math.max(1, Number.isFinite(routeLimit) ? routeLimit : 64),
+    triggerLimit: Math.max(1, Number.isFinite(triggerLimit) ? triggerLimit : 16),
+    concurrency: Math.max(1, Math.min(8, Number.isFinite(concurrency) ? concurrency : 4)),
+  }
+}
+
+const { positional, seeds, bootstrapUrl, routeLimit, triggerLimit, concurrency } = parseArgs(process.argv.slice(2))
+const [repo, url, destination, stateRoute, stateLabel] = positional
 if (!repo || !url || !destination || Boolean(stateRoute) !== Boolean(stateLabel)) {
   throw Error('Usage: node scripts/flow/map.mjs REPO DISPOSABLE_LOCALHOST_URL OUTPUT_DIRECTORY [STATE_ROUTE STATE_LABEL]')
 }
@@ -15,35 +40,39 @@ if (start.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(start.hos
     start.username || start.password) throw Error('Use a disposable localhost app over HTTP')
 const output = resolve(destination)
 const viewport = { width: 1440, height: 900 }
-const candidates = await repoRoutes(repo)
+const workspace = await resolveWebAppRoot(repo)
+const appRoot = workspace.appRoot
+const topology = await routeTopology(appRoot)
+const candidates = topology.routes
 const queue = []
-const scheduled = new Set()
+const scheduled = new Map()
 const frames = []
 const connections = []
-const gaps = candidates.filter(path => path.includes('$')).map(route => ({ route, reason: 'A concrete example URL is needed' }))
+const gaps = topology.dynamicRoutes.map(route => ({ route, reason: 'A concrete example URL is needed' }))
 const frameForRoute = new Map()
 const pendingLinks = []
-const routeLimit = 24
 
-function schedule(url) {
-  const address = new URL(url, start)
+function schedule(targetUrl) {
+  const address = new URL(targetUrl, start)
   if (address.origin !== start.origin || address.username || address.password ||
       /\/(?:api|logout|sign-out|delete|remove|approve|reject|submit|purchase|checkout|confirm)(?:[\/_-]|$)/i.test(address.pathname) ||
       /\.[a-z\d]{2,6}$/i.test(address.pathname)) return null
   const route = flowRoute(address)
   if (address.hash && !route.endsWith(address.hash)) return null
   if (!scheduled.has(route)) {
-    scheduled.add(route)
+    scheduled.set(route, scheduled.size)
     queue.push(route)
   }
   return route
 }
 
+let frameCounter = 0
 async function capture(page, route, label, steps = [], checkpoint = [], heading) {
-  const id = 'frame-' + (frames.length + 1)
+  const id = 'frame-' + (++frameCounter)
   await page.screenshot({ path: join(output, id + '.png'), animations: 'disabled', timeout: 5000 })
-  frames.push({ id, route, label, steps, checkpoint, heading, image: id + '.png' })
-  return id
+  const frame = { id, route, label, steps, checkpoint, heading, image: id + '.png' }
+  frames.push(frame)
+  return frame
 }
 
 async function open(page, route) {
@@ -66,86 +95,124 @@ async function open(page, route) {
   return page.evaluate(observePage)
 }
 
-async function observeInteraction(page, route, trigger, baseId) {
+async function observeInteraction(page, route, trigger, baseId, seenStates) {
   const before = await open(page, route)
   const control = locateTrigger(page, trigger)
   if (await control.count() !== 1) {
     gaps.push({ route, action: trigger.label, reason: 'Control is missing or ambiguous' })
     return
   }
-  await control.click({ timeout: 1500 })
-  const deadline = Date.now() + 850
-  let additions = []
-  do {
-    const actual = new URL(page.url())
-    if (actual.origin !== start.origin) return
-    if (flowRoute(actual) !== route) {
-      const path = schedule(actual.href)
-      if (path) pendingLinks.push({ from: baseId, route: path, action: trigger.label })
+  const guardWrites = req => (['GET', 'HEAD', 'OPTIONS'].includes(req.request().method()) ? req.continue() : req.abort())
+  await page.route('**/*', guardWrites)
+  try {
+    await control.click({ timeout: 1500 })
+    const deadline = Date.now() + 850
+    let additions = []
+    do {
+      const actual = new URL(page.url())
+      if (actual.origin !== start.origin) return
+      if (flowRoute(actual) !== route) {
+        const path = schedule(actual.href)
+        if (path) pendingLinks.push({ from: baseId, route: path, action: trigger.label })
+        return
+      }
+      const after = await page.evaluate(observePage)
+      additions = after.surfaces.filter(surface => !before.surfaces.some(old =>
+        old.role === surface.role && old.label === surface.label))
+      if (additions.length) break
+      await new Promise(resolve => setTimeout(resolve, 50))
+    } while (Date.now() < deadline)
+    if (!additions.length) {
+      gaps.push({ route, action: trigger.label, reason: 'No distinct state appeared after activation' })
       return
     }
-    const after = await page.evaluate(observePage)
-    additions = after.surfaces.filter(surface => !before.surfaces.some(old =>
-      old.role === surface.role && old.label === surface.label))
-    if (additions.length) break
-    await new Promise(resolve => setTimeout(resolve, 50))
-  } while (Date.now() < deadline)
-  if (!additions.length) {
-    gaps.push({ route, action: trigger.label, reason: 'No distinct state appeared after activation' })
-    return
+    const signature = JSON.stringify(additions)
+    if (seenStates.has(signature)) return
+    seenStates.add(signature)
+    const frame = await capture(page, route, trigger.label, [trigger], additions)
+    connections.push({ from: baseId, to: frame.id, action: trigger.label, observed: true })
+  } finally {
+    await page.unroute('**/*', guardWrites)
   }
-  const id = await capture(page, route, trigger.label, [trigger], additions)
-  connections.push({ from: baseId, to: id, action: trigger.label, observed: true })
 }
 
 schedule(start.href)
+for (const seed of seeds) schedule(seed)
 await mkdir(output, { recursive: true })
 if ((await readdir(output)).length) throw Error('Choose an empty output directory')
 const browser = await chromium.launch({ headless: true })
 try {
-  const context = await captureContext(browser, start.origin, viewport)
-  const audit = await createAuditCapture(context, repo)
-  const scans = []
-  const page = await context.newPage()
-  async function auditBase() {
-    const frame = frames.at(-1)
+  let contextOptions = {}
+  if (bootstrapUrl) {
+    const bootContext = await browser.newContext({ viewport, reducedMotion: 'reduce', serviceWorkers: 'block' })
     try {
-      const scan = await audit(page, frame, start.origin)
-      if (!scan) throw Error('Page changed during audit')
-      scans.push(scan)
-    } catch (error) {
-      gaps.push({ route: frame.route, reason: 'Variables audit: ' + error.message.split('\n')[0] })
+      const bootPage = await bootContext.newPage()
+      await bootPage.goto(bootstrapUrl, { waitUntil: 'domcontentloaded', timeout: 15000 })
+      const deadline = Date.now() + 8000
+      while (Date.now() < deadline) {
+        const current = new URL(bootPage.url())
+        if (current.origin === start.origin && !current.pathname.startsWith('/pair')) break
+        await new Promise(resolve => setTimeout(resolve, 150))
+      }
+      await bootPage.waitForTimeout(500)
+      contextOptions = { storageState: await bootContext.storageState(), allowSameOriginWebSocket: true }
+    } finally {
+      await bootContext.close()
     }
   }
-  let visited = 0
-  while (queue.length && visited++ < routeLimit) {
-    const route = queue.shift()
+  const context = await captureContext(browser, start.origin, viewport, 1, contextOptions)
+  const audit = await createAuditCapture(context, appRoot)
+  const scans = []
+  const pages = await Promise.all(Array.from({ length: concurrency }, () => context.newPage()))
+
+  async function processRoute(page, route) {
     try {
       const observed = await open(page, route)
       const actual = flowRoute(new URL(page.url()))
       if (actual !== route) {
         schedule(page.url())
         gaps.push({ route, reason: 'Redirected to ' + actual })
-      } else {
-        const base = await capture(page, route, observed.heading, [], observed.surfaces, observed.heading)
-        frameForRoute.set(route, base)
-        await auditBase()
-        for (const link of observed.links) {
-          const path = schedule(link.href)
-          if (path && path !== route && link.label) pendingLinks.push({ from: base, route: path, action: link.label })
-        }
-        const distinct = new Map(observed.triggers.map(trigger => [trigger.role + ':' + trigger.label, trigger]))
-        if (distinct.size > 8) gaps.push({ route, reason: 'Control budget reached', skipped: distinct.size - 8 })
-        for (const trigger of [...distinct.values()].slice(0, 8)) {
-          try { await observeInteraction(page, route, trigger, base) }
-          catch { gaps.push({ route, action: trigger.label, reason: 'Could not reopen the control' }) }
-        }
+        return
+      }
+      const base = await capture(page, route, observed.heading, [], observed.surfaces, observed.heading)
+      frameForRoute.set(route, base.id)
+      try {
+        const scan = await audit(page, base, start.origin)
+        if (!scan) throw Error('Page changed during audit')
+        scans.push(scan)
+      } catch (error) {
+        gaps.push({ route: base.route, reason: 'Variables audit: ' + error.message.split('\n')[0] })
+      }
+      for (const link of observed.links) {
+        const path = schedule(link.href)
+        if (path && path !== route && link.label) pendingLinks.push({ from: base.id, route: path, action: link.label })
+      }
+      const distinct = new Map(observed.triggers.map(trigger => [trigger.role + ':' + trigger.label, trigger]))
+      if (distinct.size > triggerLimit) gaps.push({ route, reason: 'Control budget reached', skipped: distinct.size - triggerLimit })
+      const seenStates = new Set()
+      for (const trigger of [...distinct.values()].slice(0, triggerLimit)) {
+        try { await observeInteraction(page, route, trigger, base.id, seenStates) }
+        catch { gaps.push({ route, action: trigger.label, reason: 'Could not reopen the control' }) }
       }
     } catch (error) {
       gaps.push({ route, reason: error.message.split('\n')[0] })
     }
-    if (!queue.length) for (const path of candidates.filter(path => !path.includes('$'))) schedule(path)
   }
+
+  let visited = 0
+  let seededStatic = false
+  while (visited < routeLimit) {
+    if (!queue.length && !seededStatic) {
+      seededStatic = true
+      for (const path of candidates.filter(path => !path.includes('$'))) schedule(path)
+    }
+    if (!queue.length) break
+    const batchSize = Math.min(concurrency, routeLimit - visited, queue.length)
+    const batch = queue.splice(0, batchSize)
+    visited += batch.length
+    await Promise.all(batch.map((route, i) => processRoute(pages[i], route)))
+  }
+
   if (stateRoute) {
     const address = new URL(stateRoute, start)
     const route = flowRoute(address)
@@ -153,13 +220,20 @@ try {
     if (address.origin !== start.origin || !base || !address.search || frameForRoute.has(route)) {
       throw Error('Expected a new query state for a mapped page')
     }
-    const observed = await open(page, route)
-    if (flowRoute(new URL(page.url())) !== route) throw Error('The requested state did not reopen')
-    const id = await capture(page, route, stateLabel, [], observed.surfaces, observed.heading)
-    connections.push({ from: base, to: id, action: stateLabel, observed: true })
-    frameForRoute.set(route, id)
-    await auditBase()
+    const observed = await open(pages[0], route)
+    if (flowRoute(new URL(pages[0].url())) !== route) throw Error('The requested state did not reopen')
+    const frame = await capture(pages[0], route, stateLabel, [], observed.surfaces, observed.heading)
+    connections.push({ from: base, to: frame.id, action: stateLabel, observed: true })
+    frameForRoute.set(route, frame.id)
+    try {
+      const scan = await audit(pages[0], frame, start.origin)
+      if (!scan) throw Error('Page changed during audit')
+      scans.push(scan)
+    } catch (error) {
+      gaps.push({ route: frame.route, reason: 'Variables audit: ' + error.message.split('\n')[0] })
+    }
   }
+
   for (const link of pendingLinks) {
     const to = frameForRoute.get(link.route)
     if (to && !connections.some(edge => edge.from === link.from && edge.to === to && edge.action === link.action)) {
@@ -167,16 +241,29 @@ try {
     }
   }
   for (const route of queue) gaps.push({ route, reason: 'Route budget reached' })
-  let projectName = basename(resolve(repo))
+  let projectName = basename(resolve(appRoot))
   try {
-    const pkg = JSON.parse(await readFile(join(repo, 'package.json'), 'utf8'))
+    const pkg = JSON.parse(await readFile(join(appRoot, 'package.json'), 'utf8'))
     if (typeof pkg.name === 'string' && pkg.name.trim()) projectName = pkg.name.trim()
   } catch { /* The mapped project may have no package manifest. */ }
+  const capturedStatic = topology.staticRoutes.filter(r => frameForRoute.has(r.replace(/\/$/, '') || '/')).length
+  const coverage = {
+    router: topology.router,
+    appRelative: workspace.appRelative,
+    staticRoutesTotal: topology.staticRoutes.length,
+    staticRoutesCaptured: capturedStatic,
+    dynamicRoutesNeedingSeeds: topology.dynamicRoutes,
+    staticSurfaceFiles: topology.surfaces.length,
+    interactiveStatesCaptured: frames.filter(frame => frame.steps.length > 0).length,
+  }
+  const orderOf = route => scheduled.get(route) ?? Number.MAX_SAFE_INTEGER
+  frames.sort((a, b) => orderOf(a.route) - orderOf(b.route) || a.steps.length - b.steps.length || a.label.localeCompare(b.label))
+  scans.sort((a, b) => orderOf(a.page.id) - orderOf(b.page.id))
   await writeAudit(output, scans)
-  const map = { projectName, origin: start.origin, viewport, frames, connections, gaps }
+  const map = { projectName, origin: start.origin, viewport, frames, connections, gaps, coverage }
   await writeFile(join(output, 'map.json'), JSON.stringify(map, null, 2))
   await context.close()
-  await capturePreviews(browser, output, map)
+  await capturePreviews(browser, output, map, contextOptions)
   console.log('Mapped', frames.length, 'frames and', connections.length, 'connections. Gaps:', gaps.length)
 } finally {
   await browser.close()

@@ -8,15 +8,24 @@ import { contentOverflow, framePresets, growToContents } from './frame-view.mjs'
 import { flowRoute, observePage } from './page-state.mjs'
 import { settleVisuals } from './settle-visuals.mjs'
 
-export async function captureContext(browser, origin, viewport, deviceScaleFactor = 1) {
+export async function captureContext(browser, origin, viewport, deviceScaleFactor = 1, options = {}) {
+  const { storageState, allowSameOriginWebSocket = false } = options
   const context = await browser.newContext({ viewport, deviceScaleFactor, reducedMotion: 'reduce',
-    serviceWorkers: 'block', acceptDownloads: false })
+    serviceWorkers: 'block', acceptDownloads: false, ...(storageState ? { storageState } : {}) })
   await context.route('**/*', entry => {
     const request = entry.request()
     return new URL(request.url()).origin === origin && ['GET', 'HEAD'].includes(request.method())
       ? entry.continue() : entry.abort()
   })
-  await context.routeWebSocket('**/*', socket => socket.close())
+  if (!allowSameOriginWebSocket) {
+    await context.routeWebSocket('**/*', socket => socket.close())
+  } else {
+    const wsOrigin = origin.replace(/^http/, 'ws')
+    await context.routeWebSocket('**/*', socket => {
+      if (new URL(socket.url()).origin !== wsOrigin) socket.close()
+      else socket.connectToServer()
+    })
+  }
   return context
 }
 
@@ -59,10 +68,10 @@ export async function capture(page, encoder, output, file, overviewWidth) {
   return sharp ? sharpFile : undefined
 }
 
-export async function capturePreviews(browser, output, map) {
+export async function capturePreviews(browser, output, map, contextOptions = {}) {
   const { origin, viewport, frames } = map
   if (!/^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(origin)) throw Error('Expected a localhost map')
-  const context = await captureContext(browser, origin, viewport, 2)
+  const context = await captureContext(browser, origin, viewport, 2, contextOptions)
   const previews = {}
   const gaps = []
   try {

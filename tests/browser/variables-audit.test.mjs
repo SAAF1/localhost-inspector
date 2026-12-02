@@ -145,3 +145,48 @@ test('Components requires a registered slot or property and ignores legacy part 
     types: { Tile: 1, 'Checkbox · Controls': 2, 'Checkbox · Other Controls': 1 }, grouped: 4, afterDispose: 1,
   })
 })
+
+test('Audit separates official bound/inherited, detached coincidental matches, and unofficial values', async t => {
+  const browser = await chromium.launch(process.env.INSPECTOR_BROWSER ? { executablePath: process.env.INSPECTOR_BROWSER } : {})
+  t.after(() => browser.close())
+  const page = await browser.newPage()
+  await page.setContent('<iframe></iframe>')
+  await page.evaluate(() => { window.LocalhostInspector = {} })
+  for (const file of ['ui/authored-styles', 'ui/text-style-values', 'ui/color-bindings', 'ui/solid-color-picker', 'ui/spacing-gap', 'variables-audit']) {
+    await page.addScriptTag({ path: join(project, 'extension', file + '.js') })
+  }
+  const summary = await page.evaluate(() => {
+    const doc = document.querySelector('iframe').contentDocument
+    doc.head.innerHTML = `<style>
+      :root { --ink: #112233; --font-sans: Arial; --text-sm: 14px; --space-md: 12px; }
+      body { margin: 0; color: var(--ink); font-family: var(--font-sans); font-size: var(--text-sm); }
+      .detached-color { color: #112233; padding: 12px; }
+      .rogue { color: #cc3344; padding: 7px; font-size: 13px; }
+    </style>`
+    doc.body.innerHTML = '<p id="inherited">Inherited</p><p class="detached-color">Detached</p><p class="rogue">Rogue</p>'
+    const scan = window.LocalhostInspector.scanVariablesPage(doc, { id: '/', label: '/' }, {
+      colorCatalog: { names: ['--ink'] },
+      spacingCatalog: { names: ['--space-md'] },
+      typographyScale: { families: ['--font-sans'], sizes: [{ name: '--text-sm' }] },
+    })
+    const pick = (cat, label, prop) => scan.entries.find(e => e.category === cat && e.occurrences.some(o => o.label === label && (!prop || o.property === prop)))
+    return {
+      inheritedColor: { name: pick('color', 'Inherited')?.name, status: pick('color', 'Inherited')?.status },
+      detachedColor: { name: pick('color', 'Detached')?.name, status: pick('color', 'Detached')?.status, matchedToken: pick('color', 'Detached')?.matchedToken },
+      rogueColor: { name: pick('color', 'Rogue')?.name, status: pick('color', 'Rogue')?.status },
+      detachedSpacing: { status: pick('spacing', 'Detached', 'padding')?.status, matchedToken: pick('spacing', 'Detached', 'padding')?.matchedToken },
+      rogueSpacing: { status: pick('spacing', 'Rogue', 'padding')?.status },
+      scaleType: { status: pick('typography', 'Inherited')?.status, scaleTokens: pick('typography', 'Inherited')?.scaleTokens },
+      rogueType: { status: pick('typography', 'Rogue')?.status },
+    }
+  })
+  assert.deepEqual(summary, {
+    inheritedColor: { name: 'ink', status: 'official' },
+    detachedColor: { name: undefined, status: 'detached', matchedToken: '--ink' },
+    rogueColor: { name: undefined, status: 'unofficial' },
+    detachedSpacing: { status: 'detached', matchedToken: '--space-md' },
+    rogueSpacing: { status: 'unofficial' },
+    scaleType: { status: 'official', scaleTokens: ['--font-sans', '--text-sm'] },
+    rogueType: { status: 'unofficial' },
+  })
+})

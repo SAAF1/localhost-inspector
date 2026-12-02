@@ -13,7 +13,12 @@ const output = resolve(destination)
 const outDir = join(await realpath(dirname(output)), basename(output))
 if (outDir === root || outDir.startsWith(root + sep)) throw Error('Choose a new preview directory outside the app repository.')
 const requireFromApp = createRequire(join(root, 'package.json'))
-const { build } = await import(pathToFileURL(requireFromApp.resolve('vite')))
+let vitePath
+for (const pkg of ['vite', 'vite-plus']) {
+  try { vitePath = requireFromApp.resolve(pkg); break } catch { /* Try next bundler package. */ }
+}
+if (!vitePath) throw Error('Could not resolve vite or vite-plus from ' + root)
+const { build } = await import(pathToFileURL(vitePath))
 await mkdir(outDir) // Refuse to overwrite the app build or a previous preview.
 process.chdir(root)
 await build({ root, configFile: configFile && resolve(root, configFile), plugins: [tableRenderSites(root), componentPreviewSites(root)], build: { outDir, emptyOutDir: false } })

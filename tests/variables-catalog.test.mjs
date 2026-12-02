@@ -29,3 +29,40 @@ test('authoring returns the registered styles and the utility that binds the ent
   assert.deepEqual(styles.typography[0].utility, { className: 'body-copy', source: 'type.css' })
   assert.deepEqual(styles.colors[0].tokens, ['--color-ink'])
 })
+
+test('parses nested CSS blocks, @theme inline aliases, and atomic typography scales while excluding local vars', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'variables-nested-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  await writeFile(join(root, 'index.css'), `
+    @layer base {
+      :root {
+        --background: oklch(99% 0 0);
+        --primary: #112233;
+        --z-modal: 50;
+        @variant dark {
+          --background: #000;
+        }
+      }
+    }
+    @theme {
+      --font-sans: Inter, sans-serif;
+    }
+    @theme inline {
+      --text-xs: 0.75rem;
+      --text-xs--line-height: 1rem;
+      --spacing-seam: 15px;
+      --color-primary: var(--primary);
+      --color-border: var(--contrast-border);
+      @keyframes pulse { from { opacity: 1; } to { opacity: 0; } }
+    }
+    .widget { --color-rogue: #ff0000; --space-rogue: 99px; }
+  `)
+  const catalog = await discoverVariablesCatalog(root)
+  assert.deepEqual(catalog.colorCatalog.names, ['--background', '--color-border', '--primary'])
+  assert.deepEqual(catalog.colorCatalog.aliases, { '--primary': '--color-primary', '--color-border': '--contrast-border' })
+  assert.deepEqual(catalog.spacingCatalog.names, ['--spacing-seam'])
+  assert.deepEqual(catalog.typographyScale, {
+    families: ['--font-sans'],
+    sizes: [{ name: '--text-xs', lineHeight: '--text-xs--line-height' }],
+  })
+})
