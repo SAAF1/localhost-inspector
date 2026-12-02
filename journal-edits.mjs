@@ -10,6 +10,14 @@ function operations(edits) {
   return groups
 }
 
+// Source workers report individual record IDs. Journal operations retire together.
+export function completedEditIds(edits, appliedIds) {
+  const applied = new Set(appliedIds)
+  return Array.from(operations(edits).values())
+    .filter(group => group.every(edit => applied.has(edit.id)))
+    .flatMap(group => group.map(edit => edit.id))
+}
+
 export function pendingEdits(edits) {
   return Array.from(operations(edits), ([id, group]) => {
     const { route, target, property, before, requested, pendingTextStyle, textStyleToken, spacingToken, colorToken, frameState, template } = group[0]
@@ -17,6 +25,8 @@ export function pendingEdits(edits) {
     const corners = group.length === cornerProperties.length && pair(cornerProperties)
     const gaps = pair(['row-gap', 'column-gap'])
     const autoGap = (gaps || property === 'gap') && group.some(edit => edit.property === 'justify-content')
+    const comparable = group.length === 1 || ((corners || (gaps && group.length === 2)) &&
+      group.every(edit => edit.observed === group[0].observed))
     const label = pendingTextStyle?.name ?? textStyleToken?.name ?? spacingToken?.name ?? colorToken?.name
     return {
       id, route, frameState, ...(template ? { template } : {}), ...(group[0].previewHidden ? { previewHidden: true } : {}),
@@ -27,6 +37,8 @@ export function pendingEdits(edits) {
         pair(['padding-left', 'padding-right']) ? 'horizontal-padding' : property,
       before: autoGap ? 'Auto' : (corners || gaps) && group.some(edit => edit.before !== before) ? 'Mixed' : before,
       requested: label ?? requested,
+      // A compound row can cover different properties or targets.
+      observed: comparable ? group[0].observed : undefined,
     }
   })
 }

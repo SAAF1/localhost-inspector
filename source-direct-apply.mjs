@@ -2,7 +2,7 @@ import { readFile, realpath, writeFile } from 'node:fs/promises'
 import { isAbsolute, relative, resolve, sep } from 'node:path'
 import { parse } from '@babel/parser'
 import MagicString from 'magic-string'
-import { createFileSnapshot, finalizeFileSnapshot, verifyAndGuardSnapshot } from './source-snapshots.mjs'
+import { createFileSnapshot, finalizeFileSnapshot, removeSnapshot, verifyAndGuardSnapshot } from './source-snapshots.mjs'
 import { applyTailwindTokens, tailwindUpdateForEdit } from './tailwind-class-map.mjs'
 
 export function parseSourceLocation(raw) {
@@ -169,6 +169,7 @@ export async function applyDirectSourceEdits(repoRoot, edits, { stateDir, bindin
 
   const guard = await verifyAndGuardSnapshot(repoRoot, snapshot)
   if (!guard.ok) {
+    await removeSnapshot(stateDir, bindingId, snapshot.id)
     return {
       applied: [],
       fallback: [...fallback, ...appliedEdits.map(edit => ({ edit, reason: guard.error }))],

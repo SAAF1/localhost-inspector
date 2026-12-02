@@ -158,6 +158,9 @@ export function connectViewControls({ apply, read, presets }) {
 const preferenceKey = 'localhost-inspector.canvas-background'
 const variablePattern = /^--[a-zA-Z_][a-zA-Z0-9_-]{0,79}$/
 
+export const isStoredSketchColor = value => typeof value === 'string' && value.length <= 100 &&
+  /^(#[\da-f]+|(?:rgba?|hsla?|hwb|oklch|oklab|lab|lch|color)\([a-z\d.,% /+-]+\))$/i.test(value)
+
 export function connectCanvasBackground(dock, viewport) {
   const fallback = getComputedStyle(document.documentElement).backgroundColor
   const defaults = { color: fallback, opacity: 100, visible: true }
@@ -166,12 +169,15 @@ export function connectCanvasBackground(dock, viewport) {
   let canvasPaint = defaults
   let paint = defaults
 
-  function valid(value) {
-    return typeof value?.color === 'string' && value.color.length <= 100 &&
-      CSS.supports('color', value.color) && !/^(?:var\(|currentcolor|inherit|initial|unset|revert)/i.test(value.color) &&
-      Number.isFinite(value.opacity) && value.opacity >= 0 && value.opacity <= 100 &&
+  function validPaint(value) {
+    return Number.isFinite(value?.opacity) && value.opacity >= 0 && value.opacity <= 100 &&
       typeof value.visible === 'boolean' &&
       (value.variable === undefined || (typeof value.variable === 'string' && variablePattern.test(value.variable)))
+  }
+
+  function valid(value) {
+    return validPaint(value) && typeof value.color === 'string' && value.color.length <= 100 &&
+      CSS.supports('color', value.color) && !/^(?:var\(|currentcolor|inherit|initial|unset|revert)/i.test(value.color)
   }
 
   function surfaceColor(paint) {
@@ -217,14 +223,15 @@ export function connectCanvasBackground(dock, viewport) {
     let candidate
     try { candidate = JSON.parse(event.detail) }
     catch { return }
-    if (!valid(candidate)) return
-    const { color, opacity, visible, variable } = candidate
-    paint = { color, opacity, visible, variable }
     if (target?.savePaint) {
-      target.savePaint(paint)
+      if (validPaint(candidate)) target.savePaint(candidate)
+      paint = savedPaint()
       apply()
       return
     }
+    if (!valid(candidate)) return
+    const { color, opacity, visible, variable } = candidate
+    paint = { color, opacity, visible, variable }
     if (target) overrides.set(target.key, paint)
     else canvasPaint = paint
     apply()

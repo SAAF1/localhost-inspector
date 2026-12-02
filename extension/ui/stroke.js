@@ -123,7 +123,7 @@
     return ui.colorBinding(context, controls, {
       property, label: 'Stroke color', title: 'Stroke', literal: field,
       customPaint: {
-        value: color ?? black,
+        value: color,
         onChange: value => context.run(() => context.commitStroke({ type: 'paint', value }), { keepPopup: true, rethrow: true }),
       },
     })

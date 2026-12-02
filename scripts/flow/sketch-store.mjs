@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { isStoredSketchColor } from './view-controls.mjs'
 
 const maxBytes = 2 * 1024 * 1024
 const maxAssetBytes = 15 * 1024 * 1024
@@ -8,8 +9,6 @@ const assetName = /^[\da-f-]{36}\.(png|jpg|webp|gif)$/
 const mimeToExt = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' }
 const extToMime = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif' }
 const number = (value, min, max) => Number.isFinite(value) && value >= min && value <= max
-const color = value => typeof value === 'string' && value.length <= 100 &&
-  /^(#[\da-f]+|(?:rgba?|hsla?|hwb|oklch|oklab|lab|lch|color)\([a-z\d.,% /+-]+\))$/i.test(value)
 
 const stackPadding = value => number(value, 0, 1000) || Boolean(value && Object.keys(value).length === 4 &&
   ['top', 'right', 'bottom', 'left'].every(side => number(value[side], 0, 1000)))
@@ -31,7 +30,7 @@ function validate(document) {
     const { id, kind, x, y, paint } = object ?? {}
     if (typeof id !== 'string' || !/^[\da-f-]{36}$/.test(id) || ids.has(id) ||
         !number(x, -1e9, 1e9) || !number(y, -1e9, 1e9) ||
-        !color(paint?.color) || !number(paint.opacity, 0, 100) || typeof paint.visible !== 'boolean' ||
+        !isStoredSketchColor(paint?.color) || !number(paint.opacity, 0, 100) || typeof paint.visible !== 'boolean' ||
         Object.keys(paint).length !== (paint.variable === undefined ? 3 : 4) ||
         (paint.variable !== undefined && !styleName(paint.variable))) return false
     ids.add(id)
@@ -55,7 +54,7 @@ function validate(document) {
       return keys === 8 && number(object.dx, -8192, 8192) && number(object.dy, -8192, 8192) &&
         (object.dx !== 0 || object.dy !== 0)
     }
-    if (!number(object.width, 1, 8192) || !number(object.height, 1, 8192) || !color(object.stroke)) return false
+    if (!number(object.width, 1, 8192) || !number(object.height, 1, 8192) || !isStoredSketchColor(object.stroke)) return false
     if (kind === 'image') return keys === 11 && number(object.radius, 0, 8192) && typeof object.asset === 'string' && assetName.test(object.asset)
     if (kind === 'rectangle') return keys === 10 && number(object.radius, 0, 8192)
     return keys === 9 && (kind === 'ellipse' || kind === 'triangle' || kind === 'frame' || kind === 'section')

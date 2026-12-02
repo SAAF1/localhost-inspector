@@ -6,7 +6,8 @@ import test from 'node:test'
 import { transformSourceTags } from '../vite-source-tagger.mjs'
 import { applyDirectSourceEdits } from '../source-direct-apply.mjs'
 import { createFileSnapshot, listSnapshots, popAndRestoreSnapshot, verifyAndGuardSnapshot } from '../source-snapshots.mjs'
-import { buildFastApplyPrompt, createSourceApplyManager } from '../source-apply-worker.mjs'
+import { buildFastApplyPrompt, createSourceApplyManager, runFastCliApply, undoSnapshotWithAiFallback } from '../source-apply-worker.mjs'
+import { applyTailwindTokens, tailwindUpdateForEdit } from '../tailwind-class-map.mjs'
 import { variantJournal } from '../scripts/flow/variant-journal.mjs'
 
 test('vite source tagger tags native JSX elements with exact file:line:col and skips React components', () => {
@@ -138,7 +139,11 @@ test('fast CLI prompt embeds exact file:line snippet and hybrid manager splits d
     const manager = createSourceApplyManager({
       stateDir,
       onApplied: async (_binding, ids) => { retired.push(...ids) },
-      cliRunner: async () => '{"appliedIds":["ai-1"],"skipped":[],"files":["src/Panel.tsx"]}',
+      cliRunner: async () => {
+        const source = await readFile(file, 'utf8')
+        await writeFile(file, source.replace('"px-3"', '"px-6"'))
+        return '{"appliedIds":["ai-1"],"skipped":[],"files":["src/Panel.tsx"]}'
+      },
     })
     const job = await manager.startApply({ id: 'b3', source: repoDir }, [
       { id: 'dir-1', route: '/', property: 'padding', before: '16px', requested: '32px', sourceLocation: 'src/Panel.tsx:3:4' },
@@ -329,5 +334,141 @@ test('applyDirectSourceEdits requires exact column match when a column is suppli
     assert.equal(await readFile(join(repoDir, 'src/Tile.tsx'), 'utf8'), original)
   } finally {
     await rm(dir, { recursive: true, force: true })
+  }
+})
+
+async function sourceFixture(t) {
+  const dir = await mkdtemp(join(tmpdir(), 'li-source-result-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  const stateDir = join(dir, 'state')
+  const file = join(dir, 'Card.tsx')
+  const original = 'export const Card = () => <div className="p-4">Hello</div>'
+  await writeFile(file, original)
+  return { dir, stateDir, file, original, binding: { id: 'binding', source: dir } }
+}
+
+const textEdit = { id: 'text', property: 'text', before: 'Hello', requested: 'World', sourceLocation: 'Card.tsx:1' }
+
+async function settledJob(manager, binding) {
+  for (let i = 0; i < 200; i++) {
+    const job = manager.getStatus(binding.id)
+    if (job.status !== 'applying') return job
+    await new Promise(resolve => setTimeout(resolve, 10))
+  }
+  assert.fail('Source worker did not settle')
+}
+
+test('unverified worker output fails without retiring edits or publishing recovery snapshots', async t => {
+  const { stateDir, binding } = await sourceFixture(t)
+  for (const output of ['', 'not JSON', '{"files":[]}', '{"appliedIds":[],"skipped":[],"files":[]}',
+    '{"appliedIds":["unknown"],"skipped":[],"files":["Card.tsx"]}',
+    '{"appliedIds":["text"],"skipped":[],"files":["Card.tsx"]}']) {
+    const retired = []
+    const manager = createSourceApplyManager({ stateDir, cliRunner: async () => output,
+      onApplied: async (_, ids) => retired.push(...ids) })
+    await manager.startApply(binding, [textEdit])
+    const job = await settledJob(manager, binding)
+    assert.equal(job.status, 'error', output)
+    assert.deepEqual(job.appliedIds, [])
+    assert.deepEqual(retired, [])
+    assert.ok(job.recoverySnapshotId)
+    assert.deepEqual(await listSnapshots(stateDir, binding.id), [])
+  }
+})
+
+test('a CLI exception after a write preserves the original source in a recovery snapshot', async t => {
+  const { stateDir, binding, file, original } = await sourceFixture(t)
+  const result = await runFastCliApply(binding.source, [textEdit], { stateDir, bindingId: binding.id,
+    cliRunner: async () => {
+      await writeFile(file, original.replace('Hello', 'Interrupted'))
+      throw Error('Worker timed out')
+    } })
+  assert.equal(result.ok, false)
+  assert.match(result.error, /timed out/)
+  const stored = JSON.parse(await readFile(join(stateDir, 'binding-snapshots.json'), 'utf8'))
+  assert.equal(stored.find(item => item.id === result.recoverySnapshotId).files[0].content, original)
+  assert.deepEqual(await listSnapshots(stateDir, binding.id), [])
+  await assert.rejects(popAndRestoreSnapshot(stateDir, binding.id, binding.source), /snapshot/i)
+})
+
+test('direct and CLI group members retire together only after the final member succeeds', async t => {
+  const { stateDir, binding, original, file } = await sourceFixture(t)
+  const edits = [
+    { id: 'first', group: 'first', property: 'padding', requested: '20px', sourceLocation: 'Card.tsx:1' },
+    { ...textEdit, group: 'first' },
+    { id: 'standalone', property: 'border-radius', requested: '8px', sourceLocation: 'Card.tsx:1' },
+  ]
+  const partial = createSourceApplyManager({ stateDir })
+  await assert.rejects(partial.startApply(binding, [edits[1]]), /complete grouped operation/)
+  assert.equal(await readFile(file, 'utf8'), original)
+  for (const skip of [true, false]) {
+    await writeFile(file, original)
+    let resume
+    const ready = new Promise(resolve => { resume = resolve })
+    const retired = []
+    const manager = createSourceApplyManager({ stateDir, onApplied: async (_, ids) => retired.push(ids),
+      cliRunner: async () => {
+        await ready
+        if (skip) return '{"appliedIds":[],"skipped":[{"id":"text","reason":"Ambiguous"}],"files":[]}'
+        await writeFile(file, (await readFile(file, 'utf8')).replace('Hello', 'World'))
+        return '{"appliedIds":["text"],"skipped":[],"files":["Card.tsx"]}'
+      } })
+    const initial = await manager.startApply(binding, edits)
+    assert.deepEqual(initial.appliedIds, ['standalone'])
+    assert.deepEqual(retired, [['standalone']])
+    resume()
+    const done = await settledJob(manager, binding)
+    assert.equal(done.status, 'applied')
+    assert.deepEqual(retired, skip ? [['standalone']] : [['standalone'], ['first', 'text']])
+    assert.deepEqual(done.skipped.map(edit => edit.id), skip ? ['text'] : [])
+  }
+})
+
+test('source Undo keeps the snapshot and later edits intact on a conflict', async t => {
+  const { dir, stateDir, binding, file, original } = await sourceFixture(t)
+  const { snapshotId } = await applyDirectSourceEdits(dir, [
+    { id: 'p', property: 'padding', requested: '20px', sourceLocation: 'Card.tsx:1' },
+  ], { stateDir, bindingId: binding.id })
+  const later = original.replace('p-4', 'p-8')
+  await writeFile(file, later)
+  await assert.rejects(undoSnapshotWithAiFallback(stateDir, binding.id, dir, snapshotId), /Cannot safely undo/)
+  assert.equal(await readFile(file, 'utf8'), later)
+  assert.deepEqual((await listSnapshots(stateDir, binding.id)).map(item => item.id), [snapshotId])
+})
+
+test('background rewrites preserve image, layout, and variant utilities, and opacity retains precision', () => {
+  const keep = 'bg-[url(/cover.png)] bg-gradient-to-r bg-cover bg-center bg-no-repeat bg-[length:4px] hover:bg-white'
+  const update = tailwindUpdateForEdit({ property: 'background-color', requested: '#abcdef' })
+  assert.equal(applyTailwindTokens(keep + ' bg-white bg-red-500/50', [update]), keep + ' bg-[#abcdef]')
+  assert.equal(tailwindUpdateForEdit({ property: 'opacity', requested: '0.951' }).add, 'opacity-[0.951]')
+  assert.equal(tailwindUpdateForEdit({ property: 'opacity', requested: '0.95' }).add, 'opacity-95')
+  assert.equal(tailwindUpdateForEdit({ property: 'background-color', requested: '#abcdef',
+    pendingColor: { name: '--new-color', value: '#abcdef' } }), null)
+})
+
+test('a syntax-rejected direct write restores the source and removes its temporary snapshot', async t => {
+  const { dir, stateDir, binding, original, file } = await sourceFixture(t)
+  const result = await applyDirectSourceEdits(dir, [
+    { id: 'bad', property: 'font-size', requested: '"invalid"', sourceLocation: 'Card.tsx:1' },
+  ], { stateDir, bindingId: binding.id })
+  assert.equal(result.reverted, true)
+  assert.match(result.error, /Syntax error/)
+  assert.deepEqual(result.applied, [])
+  assert.equal(await readFile(file, 'utf8'), original)
+  assert.deepEqual(JSON.parse(await readFile(join(stateDir, 'binding-snapshots.json'), 'utf8')), [])
+})
+
+test('an already-present edit needs a matching source line and creates no Undo entry', async t => {
+  const { dir, stateDir, binding, original } = await sourceFixture(t)
+  const edit = { ...textEdit, requested: 'Hello' }
+  const options = { stateDir, bindingId: binding.id }
+  const report = { appliedIds: ['text'], skipped: [], files: ['Card.tsx'] }
+  for (const source of ['invented line', original]) {
+    const alreadyPresent = [{ id: edit.id, file: 'Card.tsx', line: 1, source }]
+    const result = await runFastCliApply(dir, [edit], { ...options,
+      cliRunner: async () => JSON.stringify({ ...report, alreadyPresent }) })
+    assert.equal(result.ok, source === original)
+    assert.equal(result.snapshotId, null)
+    assert.deepEqual(await listSnapshots(stateDir, binding.id), [])
   }
 })

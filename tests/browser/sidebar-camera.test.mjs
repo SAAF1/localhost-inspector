@@ -16,7 +16,7 @@ test('distant saved cards and nested section surfaces stay aligned and hittable 
       document.body.append(map)
       const project = canvasCamera(map)
       const variants = ['near', 'far'].map(id => ({ id, label: id, section: 'Both', sectionPath: [id],
-        anchor: 'base', route: '/', origin: location.origin }))
+        anchor: 'base', route: '/', origin: 'http://127.0.0.1:1' }))
       const frames = new Map()
       const layout = mountVariantSections(map, variants, new Map([['base', {}]]), (parent, item) => {
         const frame = addVariantFrame(parent, item, 0)

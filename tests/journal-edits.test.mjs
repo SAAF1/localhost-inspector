@@ -32,6 +32,7 @@ test('the journal accepts exactly four matching physical corners as one operatio
     await assert.rejects(save(changed), /Invalid (?:edit record|corner radius operation)/)
     assert.deepEqual(journal, { edits: [], revision: 0 })
   }
+  assert.equal(pendingEdits([records[0]])[0].observed, records[0].observed)
   const { value } = await save(records)
   assert.equal(value.revision, 1)
   assert.equal(value.pending.length, 1)

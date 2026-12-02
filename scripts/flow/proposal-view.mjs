@@ -105,9 +105,13 @@ export function localPreviewUrl(route, origin) {
       ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)) return url
 }
 
+export function variantPreviewUrl(route, origin) {
+  if (origin !== location.origin) return localPreviewUrl(route, origin)
+}
+
 export function addVariantFrame(map, variant, gap, inspect, relayout, focusSection) {
   if (!variant.id || !variant.label) return
-  const url = localPreviewUrl(variant.route, variant.origin)
+  const url = variantPreviewUrl(variant.route, variant.origin)
   if (!url && !(variant.deferredOrigin && localPreviewUrl(variant.route, location.origin))) return
   return previewFrame(map, variant.anchor, variant.label, variant.label, url, gap, variant.id, inspect, variant, null, relayout, focusSection)
 }
@@ -185,8 +189,8 @@ function previewFrame(map, anchor, label, name, url, gap, variant, inspect, defi
       const response = await fetch('./preview-origin?id=' + encodeURIComponent(variant), { signal: request.signal })
       if (!response.ok) throw Error('Preview unavailable')
       const result = await response.json()
-      const next = result.id === variant && localPreviewUrl(definition.route, result.origin)
-      if (!next || next.origin === location.origin) throw Error('Invalid preview origin')
+      const next = result.id === variant && variantPreviewUrl(definition.route, result.origin)
+      if (!next) throw Error('Invalid preview origin')
       if (request.signal.aborted) return
       url = next
       inspection.origin = next.origin
@@ -472,8 +476,8 @@ function previewFrame(map, anchor, label, name, url, gap, variant, inspect, defi
     get captionHeight() { return caption.offsetHeight },
     setPreviewOrigin(origin) {
       if (!variant) return
-      const next = localPreviewUrl(definition.route, origin)
-      if (origin && (!next || next.origin === url?.origin)) return
+      const next = variantPreviewUrl(definition.route, origin)
+      if (origin != null && (!next || next.origin === url?.origin)) return
       originRequest?.abort()
       originRequest = undefined
       if (url && app.isConnected) {

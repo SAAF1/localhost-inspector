@@ -169,7 +169,7 @@
   ui.renderInspector = (container, context) => {
     const palette = ui.selectionColors([context.node], context.palette)
     if (context.node.namespaceURI === 'http://www.w3.org/2000/svg') {
-      ui.updateInspectorFields(container, palette ? [palette] : [])
+      ui.updateInspectorFields(container, palette ? [palette] : [], context.node)
       return
     }
     const controls = ui.createControls(context)
@@ -190,6 +190,6 @@
     const stroke = ui.strokeSection(context)
     if (stroke) sections.push(stroke)
     if (palette) sections.push(palette)
-    ui.updateInspectorFields(container, sections)
+    ui.updateInspectorFields(container, sections, context.node)
   }
 })()

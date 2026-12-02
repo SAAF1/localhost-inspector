@@ -33,16 +33,22 @@
     }
     const inputEvents = (input, submit, invalidMessage = 'Enter a valid value.', parse, clampMinimum = false) => {
       function clearValidation(input) {
-        input.parentElement.querySelector('.li-validation')?.remove()
+        const id = input.id + '-error'
+        input.parentElement.querySelector('.li-validation#' + CSS.escape(id))?.remove()
         input.removeAttribute('aria-invalid')
-        input.removeAttribute('aria-describedby')
+        const descriptions = input.getAttribute('aria-describedby')?.split(/\s+/).filter(Boolean)
+        if (!descriptions?.includes(id)) return
+        const remaining = descriptions.filter(description => description !== id)
+        if (remaining.length) input.setAttribute('aria-describedby', remaining.join(' '))
+        else input.removeAttribute('aria-describedby')
       }
       function showValidation(input, messageText = invalidMessage) {
         const message = ui.element('span', 'li-validation', messageText)
         message.id = input.id + '-error'
         message.setAttribute('role', 'alert')
         input.setAttribute('aria-invalid', 'true')
-        input.setAttribute('aria-describedby', message.id)
+        const description = input.getAttribute('aria-describedby')
+        input.setAttribute('aria-describedby', description ? description + ' ' + message.id : message.id)
         input.parentElement.append(message)
       }
       input.oninput = event => clearValidation(event.currentTarget)

@@ -8,6 +8,7 @@ import { promisify } from 'node:util'
 import { discoverVariablesCatalog } from './variables-catalog.mjs'
 import { completeHandoff } from './complete-handoff.mjs'
 import { declaresVariable, journalTarget, textStyleProperties, validRoute, variableName } from './journal-values.mjs'
+import { completedEditIds } from './journal-edits.mjs'
 import { journalValidators } from './journal-records.mjs'
 import { applyJournalOperation, journalSnapshot, requireRevision } from './journal-operations.mjs'
 import { buildSourceHandoff } from './source-handoff.mjs'
@@ -313,19 +314,19 @@ const validators = journalValidators(journalRoute)
 
 // Catalogs are independent source reads. Requests arriving during the same
 // listener check can share its result; later reads and all writes verify anew.
-const startupCatalogs = new Set(['colorCatalog', 'fontFamilyCatalog', 'spacingCatalog', 'textStyleCatalog', 'applyStatus'])
+const startupCatalogs = new Set(['colorCatalog', 'fontFamilyCatalog', 'spacingCatalog', 'textStyleCatalog', 'variablesCatalog', 'applyStatus'])
 const pendingVerifications = new Map()
 async function retireJournalEdits(binding, appliedIds) {
   if (!appliedIds.length) return
-  const retiredSet = new Set(appliedIds)
   const file = join(root, binding.id + '-changes.json')
   const journal = await read(file, { version: 2, revision: 0, binding, edits: [] })
-  const before = journal.edits.length
-  journal.edits = journal.edits.filter(edit => !retiredSet.has(edit.id) && !retiredSet.has(edit.group))
-  if (journal.edits.length === before) return
+  const retired = completedEditIds(journal.edits, appliedIds)
+  if (!retired.length) return
+  const retiredSet = new Set(retired)
+  journal.edits = journal.edits.filter(edit => !retiredSet.has(edit.id))
   journal.revision++
   await atomic(file, journal)
-  await removeVisualEvidence(root, binding, appliedIds).catch(() => {})
+  await removeVisualEvidence(root, binding, retired).catch(() => {})
 }
 const sourceApply = createSourceApplyManager({
   stateDir: root,
@@ -408,7 +409,9 @@ async function handle(message) {
   if (journal.version !== 2) throw Error('Unknown journal version')
   if (message.type === 'applyToSource') {
     const filter = Array.isArray(message.editIds) && message.editIds.length ? new Set(message.editIds) : null
-    const pending = journal.edits.filter(edit => !edit.undone && (!filter || filter.has(edit.id) || filter.has(edit.group)))
+    const selected = filter && new Set(journal.edits.filter(edit => filter.has(edit.id) || filter.has(edit.group))
+      .map(edit => edit.group ?? edit.id))
+    const pending = journal.edits.filter(edit => !edit.undone && (!selected || selected.has(edit.group ?? edit.id)))
     const job = await sourceApply.startApply(binding, pending)
     const updated = await read(file, journal)
     return { ...job, revision: updated.revision, snapshots: await listSnapshots(root, binding.id) }

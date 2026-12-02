@@ -6,7 +6,7 @@ import './tooltip.js'
 import { VariantWindow, WindowedVariant } from './variant-window.mjs'
 import { prepareWorkspaceInspector } from './inspector-request.mjs'
 import { mountVariantSections, sectionBounds, sectionColumns, variantSectionName } from './variant-sections.mjs'
-import { addLinkedFrame, addVariantFrame, localPreviewUrl, proposalEntry, resolveProposalFrame, trackContext } from './proposal-view.mjs'
+import { addLinkedFrame, addVariantFrame, localPreviewUrl, proposalEntry, resolveProposalFrame, trackContext, variantPreviewUrl } from './proposal-view.mjs'
 import { connectSidebar } from './workspace-sidebar.mjs'
 import { canvasCamera, frameGap, flowHeadingSpace, groupFlowFrames, renderFrames } from './render-frames.mjs'
 import { flowRoute, observeSurfaces } from './page-state.mjs'
@@ -601,17 +601,17 @@ function selectSection(key) {
   sidebar?.refreshOutline()
 }
 
-async function onOpenOutline(key, expandedRow) {
+async function onOpenOutline(key, options) {
   if (!expanded || typeof key !== 'string') return
   setReview(false)
   if (focusedSection && !key.startsWith('section:') && !focusedSection.ids.has(key.slice('variant:'.length))) clearFocusedSection()
   if (key.startsWith('sketch:')) {
     const id = key.slice(7)
-    if (typeof expandedRow?.name === 'string') {
-      sketches?.renameOutline(id, expandedRow.name)
+    if (typeof options?.name === 'string') {
+      sketches?.renameOutline(id, options.name)
       return
     }
-    const point = sketches?.openOutline(id, expandedRow)
+    const point = sketches?.openOutline(id, { extend: options?.extend === true })
     if (!point) return
     const box = viewport.getBoundingClientRect()
     const dockLeft = dock.getBoundingClientRect().left
@@ -638,7 +638,7 @@ async function onOpenOutline(key, expandedRow) {
   }
   if (!outlinesByFlow) getOutline()
   if (!outlinesByFlow || ![...outlinesByFlow.values()].some(flow => flow.keys.has(key))) return
-  disclosureRequest = typeof expandedRow === 'boolean' ? { key, expanded: expandedRow, version: ++disclosureVersion } : undefined
+  disclosureRequest = typeof options === 'boolean' ? { key, expanded: options, version: ++disclosureVersion } : undefined
   if (key.startsWith('section:')) {
     selectSection(key)
     if (selectedSection?.dataset.sectionKey === key) {
@@ -1466,7 +1466,8 @@ function refreshVariants() {
     }
     // Authored notes and wrapped titles contribute measured height to the layout.
     // Keep those, live-only apps and persisted custom geometry on their existing path.
-    const lazy = windowPictures && item.id && item.snapshot && item.label && localPreviewUrl(item.route, item.deferredOrigin ? location.origin : item.origin) &&
+    const lazy = windowPictures && item.id && item.snapshot && item.label &&
+      (variantPreviewUrl(item.route, item.origin) || item.deferredOrigin && localPreviewUrl(item.route, location.origin)) &&
       !item.note && !item.reviewNote && item.label.length * 32 < item.snapshot.width &&
       !savedSurfaces.has('frame:' + item.id)
     const frame = lazy ? new WindowedVariant(parent, item, frameGap, createFrame, variantWindow.mounted, variantWindow.overview)
@@ -2489,6 +2490,7 @@ if (data.proposalEvents && comparison?.role !== 'proposal') {
       if (!saved) continue
       item.hasEdits = saved.hasEdits === true
       if ((saved.origin && saved.origin !== item.origin) || (restarted && saved.deferredOrigin)) {
+        if (saved.origin && !variantPreviewUrl(item.route, saved.origin)) continue
         item.deferredOrigin = saved.deferredOrigin
         item.origin = saved.origin
         variantFrames.get(item.id)?.setPreviewOrigin(saved.origin)

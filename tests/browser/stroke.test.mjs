@@ -301,3 +301,115 @@ test('app override on one border side preserves that side and restores the other
     ])
   } finally { await h.close() }
 })
+
+test('editing Stroke opacity clears only its own validation and retains its description', async () => {
+  const h = await createHarness()
+  try {
+    await h.open()
+    await h.select()
+    const hex = stroke(h).getByRole('textbox', { name: 'Stroke color', exact: true })
+    const opacity = h.field('Stroke opacity')
+    const colorError = stroke(h).locator('#control-border-color-error')
+    const opacityError = stroke(h).locator('#control-stroke-opacity-error')
+
+    await opacity.evaluate(input => {
+      const help = input.ownerDocument.createElement('span')
+      help.id = 'stroke-opacity-help'
+      help.textContent = 'Percentage from 0 to 100'
+      help.hidden = true
+      input.parentElement.append(help)
+      input.setAttribute('aria-describedby', help.id)
+    })
+    await hex.fill('invalid-color')
+    await hex.press('Enter')
+    await h.enter('Stroke opacity', 101)
+    assert.equal(await colorError.textContent(), 'Enter a valid stroke color.')
+    assert.equal(await opacityError.textContent(), 'Enter an opacity from 0 to 100%.')
+    assert.equal(await opacity.getAttribute('aria-describedby'), 'stroke-opacity-help control-stroke-opacity-error')
+
+    await opacity.fill('80')
+    assert.equal(await opacityError.count(), 0)
+    assert.equal(await opacity.getAttribute('aria-invalid'), null)
+    assert.equal(await opacity.getAttribute('aria-describedby'), 'stroke-opacity-help')
+    assert.equal(await hex.getAttribute('aria-invalid'), 'true')
+    assert.equal(await hex.getAttribute('aria-describedby'), 'control-border-color-error')
+    assert.equal(await colorError.isVisible(), true)
+    await opacity.press('Enter')
+    await h.settled()
+    assert.equal(await colorError.isVisible(), true)
+    assert.equal(await hex.getAttribute('aria-invalid'), 'true')
+    assert.deepEqual(await values(h, 'color'), Array(4).fill('rgba(28, 28, 28, 0.8)'))
+    assert.equal((await h.operations()).length, 1)
+  } finally { await h.close() }
+})
+
+test('choosing the starting black in a mixed Stroke picker saves one undoable edit', async () => {
+  const h = await createHarness()
+  try {
+    await applyInline(h, 'border-color: red blue')
+    const original = await values(h, 'color')
+    await h.open()
+    await h.select()
+    await button(h, 'Open stroke color picker').click()
+    const color = colorPicker(h).getByRole('textbox', { name: 'Custom color value' })
+    assert.equal(await color.inputValue(), '000000')
+    assert.deepEqual(await h.journal(), [])
+    await color.fill('#000000')
+    await color.press('Enter')
+    await h.settled()
+    assert.deepEqual(await values(h, 'color'), Array(4).fill('rgb(0, 0, 0)'))
+    checkGroup(await h.journal(), 4)
+    await color.press('Enter')
+    await h.settled()
+    checkGroup(await h.journal(), 4)
+    await color.press('Escape')
+    await undo(h)
+    assert.deepEqual(await values(h, 'color'), original)
+  } finally { await h.close() }
+})
+
+test('sketch Stroke rejects invalid text and keeps drafts scoped to the selected surface', async () => {
+  const h = await createHarness({ canvas: true, dock: true })
+  try {
+    if (!await h.page.locator('body[data-expanded]').count()) {
+      await h.page.getByRole('button', { name: 'Expand flow' }).click()
+    }
+    await h.open()
+    const dock = h.page.locator('#localhost-inspector-dock')
+    const surface = (id, width) => dock.evaluate((node, { id, width }) => {
+      node.setAttribute('data-canvas-page', '')
+      node.dataset.canvasPaintKind = 'Rectangle'
+      node.dataset.canvasPaintTarget = 'sketch:' + id
+      node.dataset.canvasBackground = JSON.stringify({ color: '#fff', opacity: 100, visible: true })
+      node.dataset.surfaceGeometry = JSON.stringify({ width, height: 80, weight: 1, stroke: '#215A89' })
+    }, { id, width })
+    await surface('a', 100)
+    await dock.evaluate(node => {
+      node.geometryRequests = []
+      node.addEventListener('set-inspector-surface-geometry', event => {
+        node.geometryRequests.push(JSON.parse(event.detail))
+      }, true)
+    })
+    const color = h.host.getByRole('textbox', { name: 'Rectangle stroke color', exact: true })
+    const status = h.host.locator('#status[data-error]')
+    await color.fill('invalid-color')
+    await color.press('Enter')
+    assert.equal(await status.textContent(), 'Enter a solid color for the rectangle stroke.')
+    assert.deepEqual(await dock.evaluate(node => node.geometryRequests), [])
+    await color.fill('000000')
+    await color.press('Enter')
+    assert.equal(await status.count(), 0)
+    assert.deepEqual(await dock.evaluate(node => node.geometryRequests), [
+      { key: 'sketch:a', changes: { stroke: 'rgb(0, 0, 0)' } },
+    ])
+
+    const width = h.field('Rectangle width')
+    await width.fill('135')
+    await surface('a', 105)
+    assert.equal(await width.evaluate(input => input.defaultValue), '105')
+    assert.equal(await width.inputValue(), '135')
+    await surface('b', 120)
+    assert.equal(await width.inputValue(), '120')
+    assert.equal(await dock.evaluate(node => node.geometryRequests.length), 1)
+  } finally { await h.close() }
+})

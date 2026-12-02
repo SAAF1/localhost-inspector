@@ -31,8 +31,11 @@ const layers = createWorkspaceLayers({
     if (!bounds) panel.style.removeProperty('width')
     parent.postMessage({ type: 'variant-flow-popover', bounds }, parentOrigin)
   },
-  onOpenOutline(key, expanded, flowMenu) {
-    if (parentOrigin) parent.postMessage({ type: 'open-outline-item', key, expanded, flowMenu }, parentOrigin)
+  onOpenOutline(key, options, flowMenu) {
+    // Inline rename selects its row before focusing the field. Keep this
+    // iframe mounted until the editor submits the name.
+    if (key.startsWith('sketch:') && options && typeof options === 'object' && Object.keys(options).length === 0) return
+    if (parentOrigin) parent.postMessage({ type: 'open-outline-item', key, options, flowMenu }, parentOrigin)
   },
   componentFor: node => ui.registeredComponentName(node) || node.getAttribute('data-inspector-component-name') ||
     (node.hasAttribute('data-inspector-instance') ? namesBySource.get(node.getAttribute('data-inspector-source')) : namesBySlot.get(node.getAttribute('data-slot'))),

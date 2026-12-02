@@ -526,7 +526,6 @@
       scopeHovered = false
       renderedSelection = node
       paddingOutlineMembers = []
-      fields.replaceChildren()
     }
     const version = activeRouteVersion
     const roots = hasSelection ? [node] : [...selection.group]
@@ -565,11 +564,12 @@
     }
     if (!hasSelection) {
       const section = groupCount ? ui.selectionColors(roots, palette) : canvasSection
-      ui.updateInspectorFields(fields, section ? [].concat(section) : [])
+      const target = groupCount ? selection.group : canvasSection ? host.parentElement.dataset.canvasPaintTarget ?? '' : null
+      ui.updateInspectorFields(fields, section ? [].concat(section) : [], target)
       return
     }
     if (overlayFor(node)) {
-      ui.updateInspectorFields(fields, [ui.element('p', 'li-empty', 'Editing inside an open overlay is unavailable.')])
+      ui.updateInspectorFields(fields, [ui.element('p', 'li-empty', 'Editing inside an open overlay is unavailable.')], node)
       return
     }
     const verticalPadding = paddingScope(node, 'vertical')
@@ -696,7 +696,7 @@
     } catch (error) {
       console.error('Localhost Inspector controls failed to render:', error)
       const message = 'Inspector controls could not load. Reload the extension and try again.'
-      ui.updateInspectorFields(fields, [ui.element('p', 'li-empty', message)])
+      ui.updateInspectorFields(fields, [ui.element('p', 'li-empty', message)], node)
       status(message, true)
     }
   }

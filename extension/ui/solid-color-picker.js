@@ -121,8 +121,9 @@
     }
     function reset(value) {
       clearPreview()
-      acceptedValue = value
-      showValue(value)
+      acceptedValue = value ?? null
+      // Mixed paint has no accepted value. Start its controls at black.
+      showValue(acceptedValue ?? 'rgb(0, 0, 0)')
     }
     function updateValue() {
       const { hue: angle, saturation, brightness, alpha } = state
@@ -135,7 +136,7 @@
       const next = ui.normalizeSolidColor(ui.colorValue(value.trim()))
       if (!next) { showError('Enter a solid color.'); return }
       showError('')
-      if (next === ui.normalizeSolidColor(acceptedValue)) {
+      if (acceptedValue !== null && next === ui.normalizeSolidColor(acceptedValue)) {
         reset(acceptedValue)
         return
       }

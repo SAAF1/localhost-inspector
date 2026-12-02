@@ -1,5 +1,6 @@
 (() => {
   const ui = window.LocalhostInspector
+  const inspectedTargets = new WeakMap()
   const handlers = ['onclick', 'onkeydown', 'oninput', 'onchange', 'onfocus', 'onblur', 'onpointerdown']
   const validationAttributes = ['aria-invalid', 'aria-describedby']
 
@@ -30,6 +31,10 @@
     for (const { name, value } of Array.from(next.attributes)) {
       if (name === 'aria-expanded' && ['dialog', 'menu'].includes(current.getAttribute('aria-haspopup')) &&
           current.getAttribute(name) === 'true') continue
+      if (name === 'aria-describedby' && retainError) {
+        current.setAttribute(name, [...new Set([...value.split(/\s+/).filter(Boolean), current.id + '-error'])].join(' '))
+        continue
+      }
       if (current.getAttribute(name) !== value) current.setAttribute(name, value)
     }
     if (input && !keepDraft && current.value !== next.value) current.value = next.value
@@ -46,14 +51,19 @@
       if (current !== parent.childNodes[index]) parent.insertBefore(current, parent.childNodes[index] ?? null)
     }
     for (const obsolete of existing) {
-      if (obsolete.matches?.('.li-validation') && parent.querySelector('input[aria-invalid="true"]')) continue
+      if (obsolete.matches?.('.li-validation') &&
+          parent.querySelector('input[aria-invalid="true"][aria-describedby~="' + CSS.escape(obsolete.id) + '"]')) continue
       obsolete.remove()
     }
   }
 
-  // These are the Inspector's own synchronous control trees. Preserve mounted
-  // controls while applying fresh labels, values and handlers for this selection.
-  ui.updateInspectorFields = (container, sections) => {
+  // Reuse mounted controls only while they still edit the same target.
+  ui.updateInspectorFields = (container, sections, target) => {
+    if (inspectedTargets.get(container) !== target) {
+      inspectedTargets.set(container, target)
+      container.replaceChildren(...sections)
+      return
+    }
     updateChildren(container, sections, container.getRootNode().activeElement)
   }
 

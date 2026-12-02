@@ -35,10 +35,12 @@ async function readSnapshots(stateDir, bindingId) {
 }
 
 async function writeSnapshots(stateDir, bindingId, snapshots) {
+  const applied = snapshots.filter(isApplied)
+  const expired = new Set(applied.slice(0, Math.max(0, applied.length - maxSnapshots)))
   await mkdir(stateDir, { recursive: true, mode: 0o700 })
   const file = snapshotsFile(stateDir, bindingId)
   const temp = file + '.' + randomUUID() + '.tmp'
-  await writeFile(temp, JSON.stringify(snapshots, null, 2) + '\n', { flag: 'wx', mode: 0o600 })
+  await writeFile(temp, JSON.stringify(snapshots.filter(item => !expired.has(item)), null, 2) + '\n', { flag: 'wx', mode: 0o600 })
   await rename(temp, file)
 }
 
@@ -58,6 +60,7 @@ export async function createFileSnapshot(stateDir, bindingId, repoRoot, relative
     files.push({ path: resolved.relative, existed, content })
   }
   const snapshot = {
+    state: 'pending',
     id: randomUUID(),
     createdAt: new Date().toISOString(),
     label: metadata.label ?? 'Source edit',
@@ -68,7 +71,6 @@ export async function createFileSnapshot(stateDir, bindingId, repoRoot, relative
   }
   const snapshots = await readSnapshots(stateDir, bindingId)
   snapshots.push(snapshot)
-  if (snapshots.length > maxSnapshots) snapshots.splice(0, snapshots.length - maxSnapshots)
   await writeSnapshots(stateDir, bindingId, snapshots)
   return snapshot
 }
@@ -90,6 +92,7 @@ export async function recordAppliedSnapshot(stateDir, bindingId, repoRoot, relat
     files.push({ path: resolved.relative, existed, content: null, afterContent, untracked: true })
   }
   const snapshot = {
+    state: 'applied',
     id: randomUUID(),
     createdAt: new Date().toISOString(),
     label: metadata.label ?? 'Source edit',
@@ -100,7 +103,6 @@ export async function recordAppliedSnapshot(stateDir, bindingId, repoRoot, relat
   }
   const snapshots = await readSnapshots(stateDir, bindingId)
   snapshots.push(snapshot)
-  if (snapshots.length > maxSnapshots) snapshots.splice(0, snapshots.length - maxSnapshots)
   await writeSnapshots(stateDir, bindingId, snapshots)
   return snapshot
 }
@@ -148,8 +150,15 @@ export async function finalizeFileSnapshot(stateDir, bindingId, repoRoot, snapsh
       snapshot.files.push({ path: resolved.relative, existed, content: null, afterContent, untracked: true })
     }
   }
+  snapshot.state = 'applied'
   await writeSnapshots(stateDir, bindingId, snapshots)
   return snapshot
+}
+
+function isApplied(snapshot) {
+  if (snapshot.state) return snapshot.state === 'applied'
+  // Older finalized records have an after-image, including null for deleted files.
+  return snapshot.files.every(file => Object.hasOwn(file, 'afterContent'))
 }
 
 function trySurgicalReverse(before, after, current) {
@@ -187,13 +196,16 @@ export async function restoreSnapshotFiles(repoRoot, snapshot, { safe = false } 
       throw Error('Cannot undo ' + entry.path + ' because its original contents were not captured before editing.')
     }
     const resolved = await safeRepoFile(repoRoot, entry.path)
-    if (safe && entry.existed && entry.afterContent !== undefined) {
-      const current = await readFile(resolved.absolute, 'utf8').catch(() => null)
+    if (safe) {
+      const current = await readFile(resolved.absolute, 'utf8').catch(error => {
+        if (error.code === 'ENOENT') return null
+        throw error
+      })
       const reversed = trySurgicalReverse(entry.content, entry.afterContent, current)
       if (!reversed.ok) {
         throw Error('Cannot safely undo ' + entry.path + ' because the same code was edited afterwards.')
       }
-      planned.push({ resolved, existed: true, content: reversed.content })
+      planned.push({ resolved, existed: entry.existed, content: reversed.content })
     } else {
       planned.push({ resolved, existed: entry.existed, content: entry.content })
     }
@@ -215,7 +227,7 @@ export async function restoreSnapshotFiles(repoRoot, snapshot, { safe = false } 
 export async function popAndRestoreSnapshot(stateDir, bindingId, repoRoot, snapshotId) {
   const snapshots = await readSnapshots(stateDir, bindingId)
   if (!snapshots.length) throw Error('No source snapshot available to undo')
-  const index = snapshotId ? snapshots.findIndex(item => item.id === snapshotId) : snapshots.length - 1
+  const index = snapshots.findLastIndex(item => isApplied(item) && (!snapshotId || item.id === snapshotId))
   if (index < 0) throw Error('Source snapshot not found')
   const snapshot = snapshots[index]
   const restoredFiles = await restoreSnapshotFiles(repoRoot, snapshot, { safe: true })
@@ -227,13 +239,13 @@ export async function popAndRestoreSnapshot(stateDir, bindingId, repoRoot, snaps
     mode: snapshot.mode,
     editIds: snapshot.editIds,
     restoredFiles,
-    remainingSnapshots: snapshots.length,
+    remainingSnapshots: snapshots.filter(isApplied).length,
   }
 }
 
 export async function listSnapshots(stateDir, bindingId) {
   const snapshots = await readSnapshots(stateDir, bindingId)
-  return snapshots.map(({ id, createdAt, label, mode, editIds, changes, files }) => ({
+  return snapshots.filter(isApplied).map(({ id, createdAt, label, mode, editIds, changes, files }) => ({
     id, createdAt, label, mode, editIds, changes: Array.isArray(changes) ? changes : [], files: files.map(file => file.path),
   }))
 }

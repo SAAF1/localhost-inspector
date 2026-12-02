@@ -14,6 +14,26 @@ import { fixture } from './fixture.mjs'
 import { connectPreviewDock, servePreviewDock } from '../../scripts/preview-dock.mjs'
 
 export async function createHarness(options = {}) {
+  const servePage = async (request, response) => {
+    if (request.url === '/assets/inter-latin.woff2') {
+      if (options.fontFailure) { response.writeHead(503); response.end(); return }
+      response.setHeader('Content-Type', 'font/woff2')
+      response.end(await readFile(join(project, 'extension/assets/inter-latin.woff2')))
+      return
+    }
+    if (options.canvas && await serveWorkspaceAsset(request.url, response)) return
+    response.setHeader('Content-Type', 'text/html')
+    const flowPage = options.flowPages?.[request.url]
+    if (flowPage) response.statusCode = flowPage.status ?? 200
+    response.end(flowPage ? fixture + flowPage.body : fixture)
+  }
+  const variantServer = options.canvas && options.flowVariants?.length ? createServer(servePage) : null
+  if (variantServer) await new Promise(resolve => variantServer.listen(0, '127.0.0.1', resolve))
+  const variantOrigin = variantServer ? 'http://127.0.0.1:' + variantServer.address().port : null
+  const closeServers = () => Promise.all([
+    new Promise(resolve => server.close(resolve)),
+    variantServer ? new Promise(resolve => variantServer.close(resolve)) : Promise.resolve(),
+  ])
   const server = createServer(async (request, response) => {
     if (request.url === '/assets/inter-latin.woff2') {
       if (options.fontFailure) { response.writeHead(503); response.end(); return }
@@ -38,14 +58,11 @@ export async function createHarness(options = {}) {
           response.end(JSON.stringify({ origin, viewport: { width: 1100, height: 1356 },
             frames: options.flowFrames ?? [{ id: 'first', route: '/', label: 'Fixture', steps: [], checkpoint: [], image: 'frame-1.png' }],
             connections: [], activity: options.flowActivity, variantGroupsPerRow: options.flowVariantGroupsPerRow,
-            variants: options.flowVariants?.map(variant => ({ origin, ...variant })) }))
+            variants: options.flowVariants?.map(variant => ({ origin: variantOrigin, ...variant })) }))
           return
         }
       } else if (options.dock && servePreviewDock(request, response, origin)) return
-      response.setHeader('Content-Type', 'text/html')
-      const flowPage = options.flowPages?.[request.url]
-      if (flowPage) response.statusCode = flowPage.status ?? 200
-      response.end(flowPage ? fixture + flowPage.body : fixture)
+      servePage(request, response)
     }
   })
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
@@ -201,12 +218,12 @@ export async function createHarness(options = {}) {
     const settled = () => host.locator('#inspector-panel:not([aria-busy="true"])').waitFor({ state: 'attached' })
     const close = async () => {
       try { await browser.close(); assert.deepEqual(errors, [], 'No uncaught browser errors') }
-      finally { await new Promise(resolve => server.close(resolve)) }
+      finally { await closeServers() }
     }
     return { page, app, host, open, showEdits, previewAction, select, field, enter, journal, operations, css, settled, close }
   } catch (error) {
     await browser?.close()
-    await new Promise(resolve => server.close(resolve))
+    await closeServers()
     throw error
   }
 }

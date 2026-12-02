@@ -41,13 +41,14 @@
       if (!color) throw Error('Enter a solid color for the ' + kind.toLowerCase() + (sketch ? '.' : ' background.'))
       change({ color, variable: undefined })
     }
+    const runPaintEdit = action => {
+      try { action() }
+      catch (error) { status(error.message, true) }
+    }
     const controls = ui.createControls({
       node: document.documentElement,
       value: () => paint.color,
-      run: action => {
-        try { action() }
-        catch (error) { status(error.message, true) }
-      },
+      run: runPaintEdit,
       commit: (_, value) => literalColor(value),
     })
     const open = async (event, initialTab) => {
@@ -203,13 +204,19 @@
       field.querySelector('input').min = '1'
       return field
     }
+    const literalStroke = value => {
+      if (!current()) return
+      const stroke = ui.normalizeSolidColor(value)
+      if (!stroke) throw Error('Enter a solid color for the ' + kind.toLowerCase() + ' stroke.')
+      status('')
+      update({ stroke })
+    }
     const strokeControls = ui.createControls({ node: document.documentElement, value: () => geometry.stroke,
-      run: action => { try { action() } catch (error) { status(error.message, true) } },
-      commit: (_, value) => update({ stroke: ui.normalizeSolidColor(value) }) })
+      run: runPaintEdit, commit: (_, value) => literalStroke(value) })
     const stroke = strokeControls.color('border-color', kind + ' stroke color')
     stroke.firstElementChild.replaceWith(ui.colorSwatchTrigger('Open stroke color picker', geometry.stroke, event =>
       ui.openColorVariablePicker(event.currentTarget, { initialTab: 'custom', colors: [], custom: {
-        value: geometry.stroke, onChange: value => update({ stroke: ui.normalizeSolidColor(value) }),
+        value: geometry.stroke, onChange: literalStroke,
       } })))
     return [
       summary || ui.section(kind),

@@ -78,12 +78,17 @@ const borderColorPrefix = {
   'border-bottom-color': 'border-b', 'border-left-color': 'border-l',
 }
 
+// The bg namespace also includes images, position, size, and repeat utilities.
+const palette = '(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-(?:50|[1-9]00|950)'
+const arbitraryColor = String.raw`\[(?:#[\da-f]{3,8}|(?:rgba?|hsla?|hwb|oklab|oklch|lab|lch|color|color-mix)\(.+\)|color:.+)\]`
+const backgroundColorUtility = new RegExp(`^bg-(?:white|black|transparent|current|inherit|${palette}|${arbitraryColor})(?:/(?:\\d+|\\[.+\\]))?$`, 'i')
+
 export function tailwindUpdateForEdit(edit) {
   const prop = edit?.property
   const val = String(edit?.requested ?? '').trim()
   const colorVar = edit?.colorToken?.name
   const spacingVar = edit?.spacingToken?.name
-  if (!prop || !val) return null
+  if (!prop || !val || edit.pendingColor) return null
 
   if (prop === 'flex-direction') {
     const cls = flexDirectionMap.get(val.toLowerCase())
@@ -120,16 +125,16 @@ export function tailwindUpdateForEdit(edit) {
     return { add, remove }
   }
   if (prop === 'opacity') {
-    const num = Number.parseFloat(val)
+    const num = Number(val)
     if (!Number.isFinite(num) || num < 0 || num > 1) return null
     const pct = Math.round(num * 100)
-    const add = pct % 5 === 0 ? `opacity-${pct}` : `opacity-[${num}]`
+    const add = num === pct / 100 && pct % 5 === 0 ? `opacity-${pct}` : `opacity-[${num}]`
     return { add, remove: /^opacity-(?:\d+|\[.+\])$/ }
   }
   if (prop === 'background-color') {
     return {
-      add: colorTokenValue('bg', val, colorVar),
-      remove: /^bg-(?!none$|gradient-|linear-|radial-|conic-|clip-|origin-|fixed$|local$|scroll$|auto$|cover$|contain$|center$|top$|bottom$|left$|right$|repeat|no-repeat|blend-).+/,
+      add: colorVar ? `bg-[color:var(${colorVar})]` : colorTokenValue('bg', val),
+      remove: backgroundColorUtility,
     }
   }
   if (Object.hasOwn(borderWidthPrefix, prop)) {
@@ -177,7 +182,7 @@ export function tailwindUpdateForEdit(edit) {
 export function applyTailwindTokens(classString, updates) {
   let tokens = classString.trim() ? classString.trim().split(/\s+/) : []
   for (const { add, remove } of updates) {
-    tokens = tokens.filter(token => !remove.test(token))
+    tokens = tokens.filter(token => token !== add && !remove.test(token))
     tokens.push(add)
   }
   return tokens.join(' ')

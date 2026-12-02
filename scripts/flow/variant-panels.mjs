@@ -69,9 +69,16 @@ export function createVariantPanels(pane, dock, changed, { getOutline, onOpenOut
     }
     if (event.data === 'leave-variant-layers') active.stop()
     else if (event.data?.type === 'open-outline-item' && typeof event.data.key === 'string') {
-      const session = event.data.flowMenu
-      onOpenOutline?.(event.data.key, typeof event.data.expanded === 'boolean' ? event.data.expanded : undefined,
-        session?.key === event.data.key && Number.isFinite(session.menuScroll) ? session : undefined)
+      const { key, options, flowMenu } = event.data
+      let selection = typeof options === 'boolean' ? options : undefined
+      if (key.startsWith('sketch:') && options && typeof options === 'object') {
+        const { name, extend } = options
+        if (typeof name === 'string' && name.trim() && name.length <= 120 && !/[\r\n]/.test(name)) selection = { name }
+        else if (name === undefined && typeof extend === 'boolean') selection = { extend }
+        else return
+      }
+      onOpenOutline?.(key, selection,
+        flowMenu?.key === key && Number.isFinite(flowMenu.menuScroll) ? flowMenu : undefined)
     }
   })
   function properties(node) {

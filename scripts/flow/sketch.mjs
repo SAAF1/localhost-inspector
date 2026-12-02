@@ -7,9 +7,15 @@ import { createMarquee, showSelectionBounds } from './sketch-marquee.mjs'
 import { createSketchMove } from './sketch-move.mjs'
 import { applyStackLayout, canStack, connectSketchLayout, stackRecord } from './sketch-layout.mjs'
 import { createRecord, createSketchNode, draw, isRegion, kindLabel, maxSize, namedSketch, objectBounds, renderPaint, sketchLabel } from './sketch-objects.mjs'
+import { isStoredSketchColor } from './view-controls.mjs'
 
 const endpoint = './sketches.json'
-const solid = value => typeof value === 'string' && CSS.supports('color', value)
+
+function sketchColor(value) {
+  if (typeof value !== 'string' || value.length > 100 || !CSS.supports('color', value)) return
+  const color = isStoredSketchColor(value) ? value : window.LocalhostInspector.normalizeSolidColor(value.trim())
+  if (isStoredSketchColor(color)) return color
+}
 
 export function connectSketch({ viewport, dock, background, getCamera, selectCanvas, onOutline, onHover, sketchesPromise }) {
   const layer = document.createElement('div')
@@ -158,10 +164,10 @@ export function connectSketch({ viewport, dock, background, getCamera, selectCan
         order: layout.actions(item), canUndoGrouping: grouping?.item === item,
       } }),
       savePaint(paint) {
-        if (solid(paint.color)) {
-          record.paint = { color: paint.color, opacity: paint.opacity, visible: paint.visible, ...(paint.variable ? { variable: paint.variable } : {}) }
-          commit()
-        }
+        const color = sketchColor(paint.color)
+        if (!color) return announce('Enter a supported solid sketch color.')
+        record.paint = { color, opacity: paint.opacity, visible: paint.visible, ...(paint.variable ? { variable: paint.variable } : {}) }
+        commit()
       },
       saveGeometry(changes) {
         if (record.kind === 'stack') {
@@ -170,6 +176,11 @@ export function connectSketch({ viewport, dock, background, getCamera, selectCan
           refreshStructure()
           commit()
           return
+        }
+        if (Object.hasOwn(record, 'stroke') && Object.hasOwn(changes, 'stroke')) {
+          const stroke = sketchColor(changes.stroke)
+          if (!stroke) return announce('Enter a supported solid sketch stroke color.')
+          record.stroke = stroke
         }
         const fields = record.kind === 'text' ? { fontSize: [1, 2000], fontWeight: [1, 1000] }
           : { width: [1, maxSize], height: [1, maxSize], radius: [0, maxSize], weight: [0, maxSize] }
@@ -187,7 +198,6 @@ export function connectSketch({ viewport, dock, background, getCamera, selectCan
             delete record.typography.name
           }
         }
-        if (Object.hasOwn(record, 'stroke') && solid(changes.stroke)) record.stroke = changes.stroke
         render(item)
         if (record.kind === 'section' && (changes.width !== undefined || changes.height !== undefined)) captureSection(item)
         refreshStructure()
@@ -776,14 +786,17 @@ export function connectSketch({ viewport, dock, background, getCamera, selectCan
     }
   }
   async function handlePaste(event) {
-    if (!document.body.matches('[data-expanded]:not([data-variant-review], [data-variant-focus])')) return
     const fromCatcher = event.target instanceof Node && pasteCatcher.contains(event.target)
+    if (fromCatcher) {
+      event.preventDefault()
+      pasteCatcher.replaceChildren()
+    }
+    if (!document.body.matches('[data-expanded]:not([data-variant-review], [data-variant-focus])')) return
     if (!fromCatcher && isTextInputEvent(event)) return
     const items = Array.from(event.clipboardData?.items ?? [])
     const imageItem = items.find(item => item.kind === 'file' && item.type.startsWith('image/'))
     const file = imageItem?.getAsFile() ?? Array.from(event.clipboardData?.files ?? [])
       .find(f => f.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp|tiff?|avif)$/i.test(f.name || ''))
-    if (fromCatcher) pasteCatcher.replaceChildren()
     if (!file) return
     event.preventDefault()
     event.stopPropagation()

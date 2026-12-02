@@ -72,6 +72,7 @@
   "triangleLayer": '<svg fill="none" viewBox="0 0 16 16" stroke="currentColor" stroke-linejoin="round"><path d="M8 2.5l6 11H2z"/></svg>',
   "lineLayer": '<svg fill="none" viewBox="0 0 16 16" stroke="currentColor" stroke-linecap="round"><path d="m3 13 10-10"/></svg>',
   "arrowLayer": '<svg fill="none" viewBox="0 0 16 16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="m3 13 10-10m-6 0h6v6"/></svg>',
+  "imageLayer": '<svg fill="none" viewBox="0 0 16 16" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="2.5" width="11" height="11" rx="1"/><circle cx="6" cy="6" r="1"/><path d="m2.5 11 3-2.5 2.5 2 2.5-3 3 3.5"/></svg>',
   "vectorLayer": '<svg fill="none" viewBox="0 0 16 16" stroke="currentColor"><path d="M3 12c4 0 2-8 10-8"/><rect x="1.5" y="10.5" width="3" height="3"/><rect x="11.5" y="2.5" width="3" height="3"/></svg>',
   "section": '<svg fill="none" viewBox="0 0 16 16" stroke="currentColor" stroke-linejoin="round"><rect x="2" y="2" width="12" height="12" rx="1.5"/><path d="M2 6.5h5.5A1.5 1.5 0 0 0 9 5V2"/></svg>',
   "frame": '<svg aria-hidden="true" fill="none" viewBox="0 0 16 16"><path d="M4.5 1.5v13m7-13v13m-10-10h13m-13 7h13" stroke="currentColor" stroke-linecap="round"/></svg>',
