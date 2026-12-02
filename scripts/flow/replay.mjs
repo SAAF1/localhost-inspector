@@ -1,8 +1,10 @@
 import { flowRoute, observePage, observeSurfaces } from './page-state.mjs'
 
-export function waitFor(read, current, changedDocument) {
+let lastObservedLoadMs = 0
+
+export function waitFor(read, current, changedDocument, timeoutMs = 4500) {
   return new Promise((resolve, reject) => {
-    const end = performance.now() + 4500
+    const end = performance.now() + timeoutMs
     let observed, observer, timer, nextPaint
     function cleanup() {
       observer?.disconnect()
@@ -47,6 +49,7 @@ export function openControl(control) {
 }
 
 export function matchesCheckpoint(doc, frame, surfaces) {
+  if (frame.kind === 'component-matrix') return Boolean(doc.defaultView?.__liComponentMatrixReady)
   if (frame.heading && observePage(doc, 'heading') !== frame.heading) return false
   if (!frame.checkpoint.length) return true
   surfaces ??= observeSurfaces(doc)
@@ -54,6 +57,8 @@ export function matchesCheckpoint(doc, frame, surfaces) {
 }
 
 export async function replayFrame(app, frame, current) {
+  const loadStart = performance.now()
+  const loadTimeout = Math.max(4500, Math.min(12000, lastObservedLoadMs ? Math.round(lastObservedLoadMs * 2.5) : 7000))
   let lastRoute = null
   let doc
   try {
@@ -63,7 +68,8 @@ export async function replayFrame(app, frame, current) {
       const actual = flowRoute(loaded.location)
       if (loaded.body?.innerText.trim()) lastRoute = actual
       return actual === frame.route && loaded.body?.innerText.trim() && loaded
-    }, current, () => app.contentDocument)
+    }, current, () => app.contentDocument, loadTimeout)
+    lastObservedLoadMs = Math.max(lastObservedLoadMs * 0.5, performance.now() - loadStart)
   } catch (error) {
     if (lastRoute && lastRoute !== frame.route) {
       error.stage = 'redirect'
