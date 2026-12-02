@@ -33,10 +33,7 @@ export function connectSketch({ viewport, dock, background, getCamera, selectCan
   const toolbar = connectSketchToolbar(viewport.querySelector('#sketch-toolbar'), kind => {
     if (kind === null) finish(true)
     const next = tool === kind ? null : kind
-    if (next && dock.firstElementChild && !dock.hasAttribute('data-inspector-open')) {
-      if (!selectCanvas()) return
-      document.querySelector('#inspector-toggle').click()
-    }
+    if (next && !selectCanvas()) return
     setTool(next)
   })
   const saveNotice = document.createElement('div')

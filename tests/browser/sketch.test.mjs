@@ -81,6 +81,7 @@ test('draw, style, move and edit canvas sketches, then read them from a fresh br
     await input.fill(value)
     await input.press('Enter')
   }
+  await page.getByRole('button', { name: 'Open Inspector', exact: true }).click()
   await rectangleTool.click()
   const canvasLeft = () => page.locator('#viewport').evaluate(node => node.getBoundingClientRect().left)
   const left = await canvasLeft()
@@ -254,6 +255,8 @@ test('use the bottom sketch toolbar, switch tools, and save the new shapes and r
   assert.equal(await page.locator('#workspace-toolbar').getByRole('button', { name: 'Add text' }).count(), 0)
   await assertDocked()
   await rectangle.click()
+  assert.equal(await page.locator('#localhost-inspector-dock').getAttribute('data-inspector-open'), null)
+  await page.getByRole('button', { name: 'Open Inspector', exact: true }).click()
   await page.locator('#localhost-inspector-dock[data-inspector-open]').waitFor({ state: 'attached' })
   await assertDocked()
   await shapeTools.click()
@@ -1293,4 +1296,17 @@ test('pasting an image places it under the canvas cursor and persists its asset'
     if (!record) await new Promise(resolve => setTimeout(resolve, 50))
   }
   assert.ok(record && /\.png$/.test(record.asset))
+})
+
+test('pressing sketch tool hotkeys while UI is hidden does not reveal the Inspector or sidebar', async t => {
+  const { page } = await sketchFixture(t)
+  const dock = page.locator('#localhost-inspector-dock')
+  const sidebar = page.locator('#workspace-sidebar')
+  assert.equal(await dock.getAttribute('data-inspector-open'), null)
+  assert.equal(await sidebar.isVisible(), false)
+  for (const key of ['f', 'r', 'o', 'l', 't', 'v']) {
+    await page.keyboard.press(key)
+    assert.equal(await dock.getAttribute('data-inspector-open'), null, `key ${key} should not open Inspector`)
+    assert.equal(await sidebar.isVisible(), false, `key ${key} should not open sidebar`)
+  }
 })
