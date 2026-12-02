@@ -45,7 +45,7 @@ export function createSharpPreviews(cards) {
     const candidates = []
     if (expanded && density >= .6) {
       for (const card of cards.values()) {
-        if (!card.sharpFile || failed.get(card) === card.sharpFile) continue
+        if (!card.button.isConnected || !card.sharpFile || failed.get(card) === card.sharpFile) continue
         if (density < .73 && requests.get(card)?.file !== card.sharpFile) continue
         const left = camera.x + card.x * camera.scale
         const top = camera.y + (card.y + card.labelHeight) * camera.scale

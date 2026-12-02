@@ -1204,3 +1204,38 @@ test('Layers keeps frames and same-named sections under their own flows during s
     await variantTree.getByRole('treeitem', { name: 'Overview draft', exact: true, selected: true }).waitFor()
   } finally { await h.close() }
 })
+
+test('large mapped flow boards window offscreen frames, consolidate wires into one SVG, and upgrade thumbs on zoom', async () => {
+  const png1x1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a6p8AAAAASUVORK5CYII=', 'base64')
+  const frames = []
+  const connections = []
+  for (let row = 0; row < 200; row++) {
+    const baseId = `f-${row}-0`
+    frames.push({ id: baseId, route: `/r-${row}`, label: `Route ${row}`, steps: [], checkpoint: [], heading: `Route ${row}`, image: 'full.png', thumb: 'thumb.webp' })
+    for (let col = 1; col < 6; col++) {
+      const id = `f-${row}-${col}`
+      frames.push({ id, route: `/r-${row}`, label: `State ${row}-${col}`, steps: [{ role: 'button', label: `Open ${col}` }], checkpoint: [], heading: `Route ${row}`, image: 'full.png', thumb: 'thumb.webp' })
+      connections.push({ from: baseId, to: id, action: `Open ${col}`, observed: true })
+    }
+  }
+  const h = await createHarness({ canvas: true, dock: true, flowFrames: frames, flowConnections: connections })
+  try {
+    await h.page.route('**/thumb.webp', r => r.fulfill({ contentType: 'image/png', body: png1x1 }))
+    await h.page.route('**/full.png', r => r.fulfill({ contentType: 'image/png', body: png1x1 }))
+    await h.open()
+    await h.page.locator('#flow-toggle').click()
+    await h.page.locator('#map button.flow-frame').first().waitFor()
+    await h.page.waitForTimeout(200)
+    const mountedCount = await h.page.locator('#map button.flow-frame').count()
+    const svgCount = await h.page.locator('#map svg.connections').count()
+    const firstSrc = await h.page.locator('#map button.flow-frame').first().locator('img').getAttribute('src')
+    assert.ok(mountedCount > 0 && mountedCount < 120, `expected bounded DOM mount (<120 of 1200), got ${mountedCount}`)
+    assert.equal(svgCount, 1, 'all 1000 observed connections share one consolidated SVG layer')
+    assert.match(firstSrc || '', /thumb\.webp$/, 'overview renders compact thumb.webp first')
+    await h.page.getByRole('combobox', { name: 'Canvas zoom' }).selectOption('1')
+    await h.page.locator('#map button.flow-frame img[src="./full.png"]').first().waitFor({ timeout: 4000 })
+    await h.page.keyboard.press('Tab')
+    const expandedCount = await h.page.locator('#map button.flow-frame').count()
+    assert.equal(expandedCount, 1200, 'Tab expands offscreen frames for keyboard traversal')
+  } finally { await h.close() }
+})

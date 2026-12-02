@@ -102,9 +102,9 @@ export function renderFrames(map, data, groups, activate, viewOf, previews, swit
       else void activate(frame)
     })
     const card = { id: frame.id, button, image, unavailable, updatePreviewState, hiddenControl: false,
-      labelHeight: frameLabelHeight, desktop: frame.image }
+      labelHeight: frameLabelHeight, desktop: frame.image, thumb: frame.thumb, file: null }
     cards.set(frame.id, card)
-    map.append(button)
+    if (data.frames.length < 40) map.append(button)
   }
   for (const group of groups) {
     const first = cards.get(group.frames[0].id)
@@ -122,27 +122,125 @@ export function renderFrames(map, data, groups, activate, viewOf, previews, swit
     heading.dataset.outlineFlow = 'flow:' + group.key
     heading.textContent = group.label
     headings.set(group, heading)
-    first.button.before(heading)
+    if (data.frames.length < 40) first.button.before(heading)
   }
+  const wireLayer = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  wireLayer.classList.add('connections')
+  const wirePath = document.createElementNS(wireLayer.namespaceURI, 'path')
+  wirePath.setAttribute('fill', 'none')
+  wirePath.setAttribute('stroke', '#88928c')
+  wirePath.setAttribute('stroke-width', '4')
+  wireLayer.append(wirePath)
+  map.prepend(wireLayer)
   const wires = data.connections.flatMap(edge => {
     const from = cards.get(edge.from)
     const to = cards.get(edge.to)
-    if (!edge.observed || !from || !to) return []
-    const wire = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
-    wire.classList.add('connections')
-    const path = document.createElementNS(wire.namespaceURI, 'path')
-    path.setAttribute('fill', 'none')
-    path.setAttribute('stroke', '#88928c')
-    path.setAttribute('stroke-width', '4')
-    wire.append(path)
-    map.prepend(wire)
-    return [{ from, to, wire, path }]
+    return edge.observed && from && to ? [{ from, to }] : []
   })
+  const cellSize = 2048
+  const cells = new Map()
+  const mountedCards = new Set(data.frames.length < 40 ? cards.values() : [])
+  const mountedHeadings = new Set(data.frames.length < 40 ? headings.values() : [])
+  const headingRects = new Map()
+  let lastView = null
+
+  function cellsIn(left, top, right, bottom, visit) {
+    for (let x = Math.floor(left / cellSize); x <= Math.floor(right / cellSize); x++) {
+      for (let y = Math.floor(top / cellSize); y <= Math.floor(bottom / cellSize); y++) visit(x + ',' + y)
+    }
+  }
+
+  function applyCardSrc(card) {
+    if (card.file && card.image.getAttribute('src') !== './' + card.file) card.image.src = './' + card.file
+    else if (!card.file) card.image.removeAttribute('src')
+    card.updatePreviewState()
+  }
+
+  function mountCard(card) {
+    if (mountedCards.has(card)) return
+    mountedCards.add(card)
+    applyCardSrc(card)
+    map.append(card.button)
+  }
+
+  function releaseCard(card) {
+    if (!mountedCards.has(card)) return
+    if (card.button.classList.contains('active') || card.button.getAttribute('aria-busy') === 'true' ||
+        card.button.getAttribute('aria-pressed') === 'true' || card.button.contains(document.activeElement)) return
+    mountedCards.delete(card)
+    restoreStandardPreview(card)
+    card.image.removeAttribute('src')
+    card.button.remove()
+  }
+
+  function drawWires(bounds) {
+    let minX = Infinity, minY = Infinity
+    const visible = []
+    for (const edge of wires) {
+      if (edge.from.y !== edge.to.y) continue
+      const x1 = edge.from.x + edge.from.width / 2
+      const x2 = edge.to.x + edge.to.width / 2
+      const y = edge.from.y - 52
+      const lo = Math.min(x1, x2), hi = Math.max(x1, x2)
+      if (bounds && (hi < bounds.left || lo > bounds.right || y + 52 < bounds.top || y - 16 > bounds.bottom)) continue
+      visible.push({ x1, x2, y })
+      if (lo < minX) minX = lo
+      if (y < minY) minY = y
+    }
+    if (!visible.length) { wirePath.removeAttribute('d'); wireLayer.style.display = 'none'; return }
+    wireLayer.style.display = ''
+    positionOnCanvas(wireLayer, minX, minY)
+    wirePath.setAttribute('d', visible.map(({ x1, x2, y }) => {
+      const sx = x1 - minX, sy = y - minY, dist = x2 - x1
+      return `M ${sx} ${sy + 48} V ${sy} H ${sx + dist} V ${sy + 46} m -13 -13 13 13 13 -13`
+    }).join(' '))
+  }
+
+  function updateVisible(expanded, view, width, height) {
+    lastView = expanded && view && width && height ? { view: { ...view }, width, height } : null
+    const windowing = data.frames.length >= 40 && expanded && lastView && !map.hasAttribute('data-read-all-sections')
+    if (!windowing) {
+      for (const heading of headings.values()) if (!mountedHeadings.has(heading)) { mountedHeadings.add(heading); map.append(heading) }
+      for (const card of cards.values()) mountCard(card)
+      drawWires(null)
+      return
+    }
+    const { scale, x: vx, y: vy } = view
+    const marginX = Math.min(1800, width / scale)
+    const marginY = Math.min(1200, height / scale)
+    const bounds = {
+      left: -vx / scale - marginX, top: -vy / scale - marginY,
+      right: (width - vx) / scale + marginX, bottom: (height - vy) / scale + marginY,
+    }
+    const wanted = new Set()
+    cellsIn(bounds.left, bounds.top, bounds.right, bounds.bottom, key => {
+      for (const card of cells.get(key) ?? []) {
+        if (card.x <= bounds.right && card.x + card.width >= bounds.left &&
+            card.y <= bounds.bottom && card.y + card.height + card.labelHeight >= bounds.top) wanted.add(card)
+      }
+    })
+    for (const card of [...mountedCards]) if (!wanted.has(card)) releaseCard(card)
+    for (const card of wanted) mountCard(card)
+    for (const [heading, rect] of headingRects) {
+      const show = rect.y + 80 >= bounds.top && rect.y <= bounds.bottom && rect.right >= bounds.left && rect.left <= bounds.right
+      if (show && !mountedHeadings.has(heading)) { mountedHeadings.add(heading); map.append(heading) }
+      else if (!show && mountedHeadings.has(heading)) { mountedHeadings.delete(heading); heading.remove() }
+    }
+    drawWires(bounds)
+  }
+
+  function ensureMounted(frameId) {
+    const card = cards.get(frameId)
+    if (card) mountCard(card)
+  }
 
   function layout(placeExtras) {
+    cells.clear()
+    headingRects.clear()
     let y = 0
     for (const group of groups) {
       const heading = headings.get(group)
+      const groupY = y
       if (heading) positionOnCanvas(heading, 0, y)
       y += flowHeadingSpace
       let x = 0
@@ -173,32 +271,31 @@ export function renderFrames(map, data, groups, activate, viewOf, previews, swit
         positionOnCanvas(card.button, x, y)
         card.button.style.width = width + 'px'
         const fittingHug = mode === 'hug' && saved?.height === height
-        const file = (fittingHug && saved.hug) || saved?.fixed || (preset === 'desktop' && card.desktop)
-        const imageFile = fittingHug && saved.hug ? saved.hugSharp : saved?.sharp
+        const file = (fittingHug && saved.hug) || saved?.fixed || (preset === 'desktop' && (card.thumb || card.desktop))
+        const imageFile = (fittingHug && saved.hug ? saved.hugSharp : saved?.sharp) || (!saved?.fixed && preset === 'desktop' && card.thumb ? card.desktop : undefined)
         if (card.sharpFile !== imageFile) restoreStandardPreview(card)
         card.sharpFile = imageFile
-        if (file && card.image.getAttribute('src') !== './' + file) card.image.src = './' + file
-        else if (!file) card.image.removeAttribute('src')
+        card.file = file || null
+        if (mountedCards.has(card)) applyCardSrc(card)
         card.image.width = width
         card.image.height = fittingHug || mode === 'fixed' ? height : fixedHeight
-        card.updatePreviewState()
         card.unavailable.style.height = cardHeight + 'px'
         card.button.style.minHeight = cardHeight + card.labelHeight + 'px'
+        cellsIn(x, y, x + width, y + cardHeight + card.labelHeight, key => {
+          let bucket = cells.get(key)
+          if (!bucket) cells.set(key, bucket = [])
+          bucket.push(card)
+        })
         const occupied = placeExtras?.(card)
         x += width + frameGap + ((occupied?.slotWidth ?? width) + frameGap) * (occupied?.columns ?? 0)
         rowHeight = Math.max(rowHeight, cardHeight + card.labelHeight + (occupied?.extraHeight ?? 0))
       }
+      if (heading) headingRects.set(heading, { left: 0, right: Math.max(x, 1200), y: groupY })
       y += rowHeight + 320
     }
-    for (const { from, to, wire, path } of wires) {
-      wire.style.display = from.y === to.y ? '' : 'none'
-      // Route alternate-state links above the row so they read as branches.
-      const start = from.x + from.width / 2
-      const distance = to.x + to.width / 2 - start
-      positionOnCanvas(wire, start, from.y - 52)
-      path.setAttribute('d', 'M 0 48 V 0 H ' + distance + ' V 46 m -13 -13 13 13 13 -13')
-    }
+    if (lastView) updateVisible(true, lastView.view, lastView.width, lastView.height)
+    else drawWires(null)
   }
   layout()
-  return { cards, headings, layout }
+  return { cards, headings, layout, updateVisible, ensureMounted }
 }

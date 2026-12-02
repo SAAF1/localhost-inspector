@@ -2,7 +2,7 @@ import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import { basename, resolve, join } from 'node:path'
 import { chromium } from 'playwright'
 import { locateTrigger, observePage, routeTopology } from './discover.mjs'
-import { captureContext, capturePreviews } from './capture-previews.mjs'
+import { captureContext, capturePreviews, encodeThumb } from './capture-previews.mjs'
 import { flowRoute } from './page-state.mjs'
 import { createAuditCapture, writeAudit } from './capture-variables.mjs'
 import { captureEdgeStates, captureThemeSweeps, resolveSessionOptions } from './map-sweeps.mjs'
@@ -84,10 +84,16 @@ function schedule(targetUrl) {
 const timings = { session: 0, open: 0, probe: 0, sweep: 0, screenshot: 0, audit: 0, previews: 0 }
 const timed = async (key, fn) => { const t = Date.now(); try { return await fn() } finally { timings[key] += Date.now() - t } }
 let frameCounter = 0
+let thumbEncoder = null
 async function capture(page, route, label, steps = [], checkpoint = [], heading, extra = {}) {
   const id = 'frame-' + (++frameCounter)
-  await timed('screenshot', () => page.screenshot({ path: join(output, id + '.png'), animations: 'disabled', timeout: 5000 }))
-  const frame = { id, route, label, steps, checkpoint, heading, image: id + '.png', ...extra }
+  const png = await timed('screenshot', () => page.screenshot({ animations: 'disabled', timeout: 5000 }))
+  const thumb = id + '-thumb.webp'
+  await Promise.all([
+    writeFile(join(output, id + '.png'), png),
+    thumbEncoder ? encodeThumb(thumbEncoder, png, join(output, thumb)).catch(() => {}) : Promise.resolve(),
+  ])
+  const frame = { id, route, label, steps, checkpoint, heading, image: id + '.png', ...(thumbEncoder ? { thumb } : {}), ...extra }
   frames.push(frame)
   return frame
 }
@@ -196,6 +202,7 @@ try {
   const audit = await createAuditCapture(context, appRoot)
   const scans = []
   const pages = await Promise.all(Array.from({ length: concurrency }, () => context.newPage()))
+  thumbEncoder = await context.newPage()
 
   async function processRoute(page, route) {
     try {

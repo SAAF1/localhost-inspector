@@ -37,6 +37,25 @@ export async function verifyCaptureState(page, frame, origin) {
     surfaces.some(surface => surface.role === check.role && surface.label === check.label))
 }
 
+export async function encodeThumb(encoder, png, path, maxWidth = 360) {
+  const encoded = await encoder.evaluate(async ({ base64, maxWidth }) => {
+    const image = new Image()
+    image.src = 'data:image/png;base64,' + base64
+    await image.decode()
+    const width = Math.min(maxWidth, image.naturalWidth || maxWidth)
+    const height = Math.max(1, Math.round((image.naturalHeight || width) * width / Math.max(1, image.naturalWidth || width)))
+    const canvas = document.createElement('canvas')
+    canvas.width = width
+    canvas.height = height
+    const ctx = canvas.getContext('2d')
+    ctx.imageSmoothingQuality = 'high'
+    ctx.drawImage(image, 0, 0, width, height)
+    return canvas.toDataURL('image/webp', .84).split(',')[1]
+  }, { base64: png.toString('base64'), maxWidth })
+  await writeFile(path + '.tmp', Buffer.from(encoded, 'base64'))
+  await rename(path + '.tmp', path)
+}
+
 export async function capture(page, encoder, output, file, overviewWidth) {
   await page.evaluate(settleVisuals)
   const { width, height } = page.viewportSize()

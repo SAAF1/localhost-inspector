@@ -199,7 +199,7 @@ async function serve(request, response) {
       return
     }
     if (await (mapRoot ? serveWorkspaceAsset(path, response, Boolean(editor)) : servePreviewAsset(path, response))) return
-    if (mapRoot && /^((map|previews|audit)\.json|frame-\d+(\.png|-(desktop|tablet|phone)(-hug)?(-2x)?\.webp))$/.test(relative)) {
+    if (mapRoot && /^((map|previews|audit)\.json|frame-\d+(\.png|-thumb\.webp|-(desktop|tablet|phone)(-hug)?(-2x)?\.webp))$/.test(relative)) {
       // Candidate screenshots and inventories must never come from the original.
       if (comparison?.role === 'proposal' && relative !== 'map.json') {
         response.writeHead(404).end()

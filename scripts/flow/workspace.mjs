@@ -73,7 +73,7 @@ let disclosureRequest
 let disclosureVersion = 0
 let focusedSection
 let focusedRoots = new Set()
-const { cards, headings, layout: layoutFrames } = renderFrames(map, data, groups, activate, viewOf, previewIndex,
+const { cards, headings, layout: layoutFrames, updateVisible: updateFlowWindow, ensureMounted: ensureFlowMounted } = renderFrames(map, data, groups, activate, viewOf, previewIndex,
   anchor => changeView({ preset: 'desktop', anchor }))
 function layout() {
   const extras = linkedFrame ? [linkedFrame, ...variantFrames.values()] : [...variantFrames.values()]
@@ -319,6 +319,7 @@ function schedulePreviewUpdate() {
       pictureViewportHeight = viewport.clientHeight
       updateSharpPreviews(expanded, camera, pictureViewportWidth, pictureViewportHeight)
     }
+    updateFlowWindow(expanded, displayedCamera, pictureViewportWidth, pictureViewportHeight)
     updateVariantPictures(pictureViewportWidth, pictureViewportHeight)
   })
 }
@@ -959,6 +960,7 @@ async function activate(frame, expectedState, hoverOnly = false) {
     if (!hoverOnly) message(frame.reopenReason || `${frame.label} is a screenshot-only preview.`)
     return false
   }
+  ensureFlowMounted(frame.id)
   if (!hoverOnly) pendingInspectTarget = null
   clearHoverTimers()
   navigationHover = null
@@ -1401,6 +1403,7 @@ dock.addEventListener('open-inspector-edit-route', event => {
 window.addEventListener('keydown', event => {
   if (event.key === 'Tab' || ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'f')) {
     map.toggleAttribute('data-read-all-sections', true)
+    updateFlowWindow(expanded, displayedCamera, pictureViewportWidth, pictureViewportHeight)
     if (variantWindow.overview.region) updateVariantPictures(pictureViewportWidth, pictureViewportHeight)
   }
 }, true)
