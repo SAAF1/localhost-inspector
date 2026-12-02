@@ -128,7 +128,8 @@
     const anchor = !key && !id ? scopedAnchor(node, text, useSection) : null
     const guarded = !key && (id || anchor)
     const rawSource = node.getAttribute('data-inspector-source')
-    const sourceLocation = rawSource && /^[^:\s][^:]*\.[jt]sx:\d+(?::\d+)?$/.test(rawSource) ? rawSource : undefined
+    const sourceLocation = rawSource && rawSource.length <= 260 && !rawSource.includes('..') &&
+      /^[^:\s][^:]*\.[jt]sx:\d+(?::\d+)?$/.test(rawSource) ? rawSource : undefined
     return {
       tag: node.localName, id, key, slot: node.getAttribute('data-slot'), text,
       ...(anchor ? { anchor } : {}),

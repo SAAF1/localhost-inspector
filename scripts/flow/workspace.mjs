@@ -1118,6 +1118,7 @@ async function trySpaReuse(frame, expectedState, hoverOnly, viewBeforeActivation
   }
   const signal = request
   const spaSignal = ++spaReuseRequest
+  const ownPreview = preview
   const current = () => signal === request && spaSignal === spaReuseRequest
   const prevFrame = active ? framesById.get(active) : currentFrame()
   const prevTheme = prevFrame?.theme || 'light'
@@ -1278,12 +1279,21 @@ async function trySpaReuse(frame, expectedState, hoverOnly, viewBeforeActivation
     }
     return null
   } finally {
-    if (!current() && active && prevFrame && active === prevFrame.id && routeOf(preview) !== prevRoute) {
-      const prevCard = cards.get(active)
-      prevCard?.button.classList.remove('active')
-      active = null
-      preview.style.visibility = 'hidden'
-      syncFrameSelected()
+    if (!current() && expanded && preview === ownPreview && active && prevFrame && active === prevFrame.id) {
+      const liveDoc = preview.contentDocument
+      const liveRoute = routeOf(preview)
+      const expectedTheme = prevFrame.theme || 'light'
+      const actualTheme = liveDoc?.documentElement?.classList.contains('dark') ? 'dark' : 'light'
+      const mismatch = !liveDoc || !routesEquivalent(liveRoute, prevRoute) ||
+        !matchesCheckpoint(liveDoc, prevFrame) || actualTheme !== expectedTheme ||
+        (!prevFrame.steps.length && hasUnrelatedSurfaces(liveDoc, allowedSurfacesFor(prevFrame)))
+      if (mismatch) {
+        const prevCard = cards.get(active)
+        prevCard?.button.classList.remove('active')
+        active = null
+        preview.style.visibility = 'hidden'
+        syncFrameSelected()
+      }
     }
     if (spaSignal === spaReuseRequest) viewport.removeAttribute('data-spa-switching')
     contextTransitions--

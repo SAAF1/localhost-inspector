@@ -82,6 +82,8 @@ test('parses nested CSS blocks, @theme inline aliases, and atomic typography sca
       --spacing-seam: 15px;
       --color-primary: var(--primary);
       --color-border: var(--contrast-border);
+      --color-override: var(--primary);
+      --color-override: #445566;
       @keyframes pulse { from { opacity: 1; } to { opacity: 0; } }
     }
     @layer base {
@@ -91,6 +93,7 @@ test('parses nested CSS blocks, @theme inline aliases, and atomic typography sca
       :root { --color-fake-layer: red; }
     }
     .escaped\\{ { --color-bad: red; }
+    .foo\\, :root { --color-escaped-comma: red; }
     :root[data-theme="dark"] {
       --accent-dark: var(--missing, rgb(1 2 3));
       --color-bad name: red;
@@ -98,7 +101,7 @@ test('parses nested CSS blocks, @theme inline aliases, and atomic typography sca
     .widget { --color-rogue: #ff0000; --space-rogue: 99px; }
   `)
   const catalog = await discoverVariablesCatalog(root)
-  assert.deepEqual(catalog.colorCatalog.names, ['--accent-dark', '--background', '--color-border', '--primary'])
+  assert.deepEqual(catalog.colorCatalog.names, ['--accent-dark', '--background', '--color-border', '--color-override', '--primary'])
   assert.deepEqual(catalog.colorCatalog.aliases, { '--primary': '--color-primary', '--color-border': '--contrast-border' })
   assert.deepEqual(catalog.spacingCatalog.names, ['--spacing-seam'])
   assert.deepEqual(catalog.typographyScale, {

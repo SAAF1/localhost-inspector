@@ -121,6 +121,7 @@ function splitTopLevelCommas(prelude) {
       continue
     }
     if (ch === '"' || ch === "'") { quote = ch; continue }
+    if (ch === '\\') { i++; continue }
     if (ch === '(' || ch === '[') { depth++; continue }
     if (ch === ')' || ch === ']') { if (depth > 0) depth--; continue }
     if (depth === 0 && ch === ',') {
@@ -236,7 +237,8 @@ export function extractCssTokens(css) {
   const aliasedTargets = new Set()
 
   for (const [name, values] of themeDecls) {
-    const alias = values.map(v => pureVarRef.exec(v.trim())?.[1]).find(Boolean) ?? null
+    const latest = values.at(-1)
+    const alias = latest ? pureVarRef.exec(latest.trim())?.[1] ?? null : null
     if (/^--color-/.test(name)) {
       if (alias && rootDecls.has(alias)) {
         colors.add(alias); themeColors.add(alias); aliasedTargets.add(alias)
