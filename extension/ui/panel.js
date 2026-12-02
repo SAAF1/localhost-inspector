@@ -74,13 +74,26 @@
     const status = ui.element('output', 'li-status')
     status.id = 'status'
     status.setAttribute('aria-live', 'polite')
-    const { element: tabs } = ui.inspectorTabs('inspector-tabs', 'Inspector view', [
+    const tabEntries = [
       ['design-tab', 'Design', 'design-view'], ['edits-tab', 'Edits', 'pending-view'],
-    ])
+      ...(workspaceToolbar ? [['feedback-tab', 'Feedback', 'feedback-view']] : []),
+    ]
+    const { element: tabs } = ui.inspectorTabs('inspector-tabs', 'Inspector view', tabEntries)
     const design = ui.element('div', 'li-design-view')
     design.id = 'design-view'
     design.setAttribute('role', 'tabpanel')
     design.setAttribute('aria-labelledby', 'design-tab')
+    let feedbackView = null
+    if (workspaceToolbar) {
+      feedbackView = ui.element('div', 'li-feedback-view')
+      feedbackView.id = 'feedback-view'
+      feedbackView.hidden = true
+      feedbackView.setAttribute('role', 'tabpanel')
+      feedbackView.setAttribute('aria-labelledby', 'feedback-tab')
+      const slot = document.createElement('slot')
+      slot.name = 'workspace-feedback'
+      feedbackView.append(slot)
+    }
     const selectedName = ui.element('span', 'li-selected-name')
     selectedName.id = 'selected-name'
     header.prepend(selectedName)
@@ -153,7 +166,7 @@
     pendingHeader.after(comparison)
     footer.append(status)
     design.append(header, properties)
-    panel.append(tabs, design, pending, footer, collapse)
+    panel.append(tabs, design, pending, ...(feedbackView ? [feedbackView] : []), footer, collapse)
     const related = ui.element('div')
     related.id = 'related-outlines'
     related.setAttribute('aria-hidden', 'true')

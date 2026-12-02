@@ -12,7 +12,7 @@ function place(items, dx, dy) {
   for (const { item, origin } of items) positionOnCanvas(item.node, origin.x + dx, origin.y + dy)
 }
 
-export function createSketchMove(roots, { regionHierarchy, layout, objects, add }) {
+export function createSketchMove(roots, { regionHierarchy, layout, objects, add, getNextCallsign }) {
   const members = new Set([...roots, ...regionContents(roots, regionHierarchy)])
   // A directly selected Auto layout child has stored coordinates from before grouping.
   const attached = [...members].find(item => layout.parent(item))
@@ -32,6 +32,11 @@ export function createSketchMove(roots, { regionHierarchy, layout, objects, add 
     for (const item of sources) {
       const record = structuredClone(item.record)
       record.id = ids.get(record.id)
+      if (record.callsign) {
+        const fresh = getNextCallsign?.()
+        if (fresh) record.callsign = fresh
+        else delete record.callsign
+      }
       if (record.children) record.children = record.children.map(id => ids.get(id))
       if (ids.has(record.parentId)) record.parentId = ids.get(record.parentId)
       if (item === attached) Object.assign(record, attachedPosition)

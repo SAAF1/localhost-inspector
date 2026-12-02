@@ -26,6 +26,7 @@ export function followVisibleViewport() {
 
 export function connectViewControls({ apply, read, presets }) {
   const toolbar = document.querySelector('#workspace-toolbar')
+  const viewport = toolbar.parentElement
   const dock = document.querySelector('#localhost-inspector-dock')
   const inspector = toolbar.querySelector('#inspector-toggle')
   const trigger = toolbar.querySelector('#frame-view-toggle')
@@ -33,10 +34,16 @@ export function connectViewControls({ apply, read, presets }) {
   const pending = toolbar.querySelector('#pending-toggle')
   const zoom = toolbar.querySelector('#zoom-control')
 
+  const syncToolbarWidth = () => {
+    if (toolbar.offsetWidth > 0) viewport.style.setProperty('--workspace-toolbar-width', toolbar.offsetWidth + 'px')
+  }
+  new ResizeObserver(syncToolbarWidth).observe(toolbar)
+  syncToolbarWidth()
+
   function syncInspector() {
     const variantOpen = dock.hasAttribute('data-variant-inspection')
-    const open = variantOpen || dock.hasAttribute('data-inspector-open')
     const floating = dock.hasAttribute('data-inspector-floating')
+    const open = dock.hasAttribute('data-inspector-open') || (variantOpen && !floating && !dock.firstElementChild)
     const host = dock.firstElementChild
     inspector.hidden = false
     inspector.disabled = !document.body.hasAttribute('data-workspace-ready') || (Boolean(host) && dock.inert && !open)
@@ -48,8 +55,8 @@ export function connectViewControls({ apply, read, presets }) {
     zoom.hidden = !open || (!variantOpen && dock.inert) || !document.body.hasAttribute('data-expanded')
     inspector.setAttribute('aria-expanded', String(open || floating))
     const closedLabel = host || document.body.hasAttribute('data-canvas-editor') ? 'Open Inspector' : 'Connect Inspector'
-    inspector.setAttribute('aria-label', open ? 'Collapse Inspector' : floating ? 'Dock Inspector' : closedLabel)
-    if (open && !variantOpen) document.documentElement.style.setProperty('--li-workspace-panel-width', dock.offsetWidth + 'px')
+    inspector.setAttribute('aria-label', open ? 'Collapse Inspector' : floating && host ? 'Dock Inspector' : closedLabel)
+    if (open && !variantOpen && dock.offsetWidth > 0) document.documentElement.style.setProperty('--li-workspace-panel-width', dock.offsetWidth + 'px')
   }
   const inspectorObserver = new MutationObserver(syncInspector)
   inspectorObserver.observe(dock, {

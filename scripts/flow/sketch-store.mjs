@@ -37,7 +37,12 @@ function validate(document) {
     if (Object.hasOwn(object, 'name') &&
         (!['frame', 'section', 'stack'].includes(kind) || typeof object.name !== 'string' ||
         !object.name.trim() || object.name.length > 120 || /[\r\n]/.test(object.name))) return false
-    const keys = Object.keys(object).length - Number(Object.hasOwn(object, 'name')) - Number(Object.hasOwn(object, 'parentId'))
+    if (Object.hasOwn(object, 'sectionKey') &&
+        (typeof object.sectionKey !== 'string' || !object.sectionKey.trim() || object.sectionKey.length > 240 || /[\r\n]/.test(object.sectionKey))) return false
+    if (Object.hasOwn(object, 'callsign') &&
+        (typeof object.callsign !== 'string' || !object.callsign.trim() || object.callsign.length > 40 || /[\r\n]/.test(object.callsign))) return false
+    const keys = Object.keys(object).length - Number(Object.hasOwn(object, 'name')) - Number(Object.hasOwn(object, 'parentId')) -
+      Number(Object.hasOwn(object, 'sectionKey')) - Number(Object.hasOwn(object, 'callsign'))
     if (kind === 'text') {
       const wide = Object.hasOwn(object, 'width')
       const tall = Object.hasOwn(object, 'height')

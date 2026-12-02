@@ -52,3 +52,19 @@ test('explicit ownership survives geometry changes and prevents a legacy inferen
   assert.deepEqual(children.get(parent), [child])
   assert.equal(children.has(child), false)
 })
+
+test('regions never capture or parent sketches belonging to a different sectionKey', () => {
+  const frameB = sketch('frame', 0, 0, 100, 100)
+  const rectA = sketch('rectangle', 10, 10, 20, 20)
+  const rectB = sketch('rectangle', 15, 15, 20, 20)
+  Object.assign(frameB.record, { id: 'frame-b', sectionKey: '["f1","B"]' })
+  Object.assign(rectA.record, { id: 'rect-a', sectionKey: '["f1","A"]', parentId: null })
+  Object.assign(rectB.record, { id: 'rect-b', sectionKey: '["f1","B"]', parentId: null })
+
+  const tree = sketchRegions([frameB, rectA, rectB])
+  assert.deepEqual(tree.containedSiblings(frameB), [rectB])
+  assert.equal(tree.containerFor(rectA), undefined)
+  assert.equal(tree.containerFor(rectB), frameB)
+  assert.equal(tree.regionAt(20, 20, '["f1","A"]'), undefined)
+  assert.equal(tree.regionAt(20, 20, '["f1","B"]'), frameB)
+})

@@ -99,21 +99,33 @@ async function resolveCanvasTarget(directory, activeUrl) {
   return { directory: canvas, context, origin: active.origin, id: randomUUID() }
 }
 
-async function publishProposal(directory, label, section, note) {
-  const record = readProposal(directory)
+export async function publishProposal(directory, label, section, note, contextFile) {
+  const proposalDir = realpathSync(directory)
+  const record = readProposal(proposalDir)
   const { canvasTarget } = record
   if (record.status !== 'draft' || !canvasTarget) throw Error('Expected a draft created with --canvas.')
   if (![label, section, note].every(value => value.trim())) throw Error('Give the variant a label, section, and short design note.')
+  const defaultContext = join(proposalDir, 'context.md')
+  const contextPath = contextFile ?? (existsSync(defaultContext) ? defaultContext : null)
+  let contextPayload
+  if (contextPath) {
+    const stat = lstatSync(contextPath, { throwIfNoEntry: false })
+    if (!stat || stat.isSymbolicLink() || !stat.isFile()) throw Error('Expected context file to be a regular file: ' + contextPath)
+    contextPayload = {
+      raw: readFileSync(contextPath, 'utf8'),
+      derivedFrom: record.refreshedFrom?.variantId,
+    }
+  }
   const map = JSON.parse(readFileSync(join(canvasTarget.directory, 'map.json'), 'utf8'))
   const context = proposalContext(map, undefined, canvasTarget.context)
   const { addSourceVariant } = await import('./flow/canvas.mjs')
   await addSourceVariant(canvasTarget.directory, canvasTarget.id, context.frame, label, context.page,
-    record.appRoot, section, note)
+    record.appRoot, section, note, contextPayload)
   const url = new URL(reviewUrl(canvasTarget.origin ?? map.origin, { ...context, expanded: true }))
   const hash = new URLSearchParams(url.hash.slice(1))
   hash.set('variant', canvasTarget.id)
   url.hash = hash.toString()
-  return { id: canvasTarget.id, url: url.href, appRoot: record.appRoot }
+  return { id: canvasTarget.id, url: url.href, appRoot: record.appRoot, hasContext: Boolean(contextPayload) }
 }
 
 export function readProposal(proposalDir) {
@@ -185,7 +197,11 @@ export async function refreshProposal(proposalDir, destination) {
         }
       }
       git(fresh.appRoot, ['read-tree', merged])
-      fresh.refreshedFrom = { proposalDir, basis: prior.basis }
+      fresh.refreshedFrom = {
+        proposalDir,
+        basis: prior.basis,
+        ...(prior.canvasTarget?.id ? { variantId: prior.canvasTarget.id } : {}),
+      }
       if (context !== undefined) fresh.context = context
       await checkRefresh(proposalDir)
       await checkSavedVariantEdits(prior.canvasTarget)
@@ -242,11 +258,13 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
       ])
       record = { ...proposal, screenSource, styles, authoringGuidance }
     }
-    else if (command === 'publish' && args.length === 4) record = await publishProposal(...args)
+    else if (command === 'publish' && (args.length === 4 || (args.length === 6 && args[4] === '--context'))) {
+      record = await publishProposal(args[0], args[1], args[2], args[3], args[5])
+    }
     else if (command === 'status' && args.length === 1) record = proposalStatus(...args)
     else if (command === 'refresh' && args.length === 2) record = await refreshProposal(...args)
     else if (command === 'accept' && args.length === 1) record = await acceptProposal(...args)
-    else throw Error('Usage: proposal.mjs create APP NEW_DIRECTORY [--canvas CANVAS ACTIVE_URL] | publish PROPOSAL LABEL SECTION NOTE | status PROPOSAL | refresh PROPOSAL NEW_DIRECTORY | accept PROPOSAL')
+    else throw Error('Usage: proposal.mjs create APP NEW_DIRECTORY [--canvas CANVAS ACTIVE_URL] | publish PROPOSAL LABEL SECTION NOTE [--context FILE] | status PROPOSAL | refresh PROPOSAL NEW_DIRECTORY | accept PROPOSAL')
     console.log(JSON.stringify(record, null, 2))
   } catch (error) {
     console.error(error.message)

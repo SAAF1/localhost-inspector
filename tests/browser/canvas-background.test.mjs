@@ -32,7 +32,7 @@ test('the blank Canvas uses shared color controls and keeps its background out o
     await panel.focus()
     await h.page.keyboard.press('Escape')
     await color.waitFor()
-    assert.deepEqual(await displayedColor(), [242, 241, 238, 255])
+    assert.deepEqual(await displayedColor(), [234, 236, 240, 255])
     assert.equal(await backgroundImage(), 'none')
     assert.equal(await visibility.getAttribute('aria-pressed'), 'true')
     assert.equal(await visibility.evaluate(button => getComputedStyle(button).backgroundColor), 'rgba(0, 0, 0, 0)')

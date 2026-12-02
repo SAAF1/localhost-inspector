@@ -15,7 +15,7 @@
     :host([data-docked]) .li-panel {
       position: var(--li-dock-position, relative); inset: var(--li-dock-inset, auto);
       height: var(--li-dock-height, 100vh); max-height: var(--li-dock-max-height, none);
-      width: min(var(--li-panel-width), var(--li-dock-max-width, 100vw));
+      width: min(var(--li-dock-width, var(--li-panel-width)), var(--li-dock-max-width, 100vw));
       border-radius: var(--li-dock-radius, 0); box-shadow: var(--li-dock-shadow, none);
       border: var(--li-dock-border-width, 0) solid var(--li-border); border-left-width: 1px;
     }
@@ -23,6 +23,8 @@
     :host([data-workspace-toolbar]) :is(.li-entry, #close-inspector) { display: none; }
     :host([data-workspace-toolbar]) .li-header { min-height: 32px; }
     :host([data-workspace-toolbar]) .li-header[data-no-selection] { display: none; }
+    :host([data-workspace-toolbar]) .li-inspector-tabs { gap: 2px; padding: var(--li-space-small) 10px; }
+    :host([data-workspace-toolbar]) .li-inspector-tabs button { padding-inline: 7px; }
     .li-panel-toolbar {
       min-height: 40px; flex: none; padding: 0 var(--li-inset);
       display: flex; align-items: center; justify-content: flex-end; gap: var(--li-gap);
@@ -43,7 +45,10 @@
       background: var(--li-field); color: var(--li-text);
     }
     .li-inspector-tabs button[aria-selected="true"] { font-weight: 600; }
-    .li-design-view, .li-pending-view { display: flex; flex: 1; flex-direction: column; min-height: 0; position: relative; }
+    .li-design-view, .li-pending-view, .li-feedback-view { display: flex; flex: 1; flex-direction: column; min-height: 0; position: relative; }
+    .li-feedback-view { overflow: hidden; }
+    .li-feedback-view[hidden] { display: none; }
+    .li-feedback-view ::slotted(*) { flex: 1; min-height: 0; }
     .li-pending-floating:focus { outline: none; }
     .li-pending-header {
       display: flex; justify-content: space-between; align-items: center; flex: none;

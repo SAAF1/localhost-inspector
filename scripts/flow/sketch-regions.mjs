@@ -8,6 +8,7 @@ function contains(parent, child) {
 
 const boundsOf = item => objectBounds(item.record, item.node)
 const area = bounds => bounds.width * bounds.height
+const sameScope = (a, b) => (a.record.sectionKey ?? null) === (b.record.sectionKey ?? null)
 
 export function regionContents(items, regionHierarchy) {
   const members = new Set()
@@ -34,7 +35,7 @@ export function sketchRegions(items) {
     if (!regions.length) return undefined
     const bounds = boundsOf(item)
     return rankedRegions().find(candidate => {
-      if (candidate.item === item || excluded.has(candidate.item)) return false
+      if (candidate.item === item || excluded.has(candidate.item) || !sameScope(candidate.item, item)) return false
       if (isRegion(item.record.kind) && area(candidate.bounds) <= area(bounds)) return false
       return contains(candidate.bounds, bounds)
     })?.item
@@ -42,7 +43,7 @@ export function sketchRegions(items) {
 
   for (const item of items) {
     const parent = byId.get(item.record.parentId)
-    if (parent && isRegion(parent.record.kind)) parents.set(item, parent)
+    if (parent && isRegion(parent.record.kind) && sameScope(parent, item)) parents.set(item, parent)
   }
   for (const item of items) {
     if (item.record.parentId !== undefined) continue
@@ -67,14 +68,17 @@ export function sketchRegions(items) {
     const parent = parents.get(item)
     const siblings = parent ? children.get(parent) : roots
     return siblings.filter(sibling => {
-      if (sibling === item) return false
+      if (sibling === item || !sameScope(sibling, item)) return false
       const other = boundsOf(sibling)
       return (!isRegion(sibling.record.kind) || area(other) < area(bounds)) && contains(bounds, other)
     })
   }
 
-  function regionAt(x, y) {
-    return rankedRegions().find(region => contains(region.bounds, { x, y, width: 0, height: 0 }))?.item
+  function regionAt(x, y, sectionKey) {
+    return rankedRegions().find(region =>
+      (sectionKey === undefined || (region.item.record.sectionKey ?? null) === (sectionKey ?? null)) &&
+      contains(region.bounds, { x, y, width: 0, height: 0 }),
+    )?.item
   }
   return { roots, children, parents, containerFor, containedSiblings, regionAt }
 }

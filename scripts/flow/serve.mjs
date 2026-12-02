@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { watch } from 'node:fs'
+import { createReviewApi } from './review-api.mjs'
 import { sketchAssetStore, sketchStore } from './sketch-store.mjs'
 import { queueVariantCapture } from './variant-capture-queue.mjs'
 import { createServer } from 'node:http'
@@ -67,6 +68,7 @@ const editor = durableCanvas && comparison?.role !== 'proposal' && (await canvas
 
 const sketches = editor && sketchStore(mapRoot)
 const sketchAssets = editor && sketchAssetStore(mapRoot)
+const reviewApi = durableCanvas && comparison?.role !== 'proposal' && createReviewApi(mapRoot)
 
 async function comparisonForOriginal(origin) {
   try {
@@ -165,6 +167,12 @@ async function serve(request, response) {
   if (sketches && path === flowPath + 'sketches.json') return sketches(request, response, origin)
   if (sketchAssets && path === flowPath + 'sketch-assets') return sketchAssets(request, response, origin)
   if (sketchAssets && path.startsWith(flowPath + 'sketch-assets/')) return sketchAssets(request, response, origin, path.slice((flowPath + 'sketch-assets/').length))
+  if (reviewApi && (path === flowPath + 'review-context' || path === flowPath + 'marks-trail')) {
+    return reviewApi(request, response, origin, path.slice(flowPath.length), url)
+  }
+  if (editor && reviewApi && path === flowPath + 'marks') {
+    return reviewApi(request, response, origin, 'marks', url)
+  }
   if (editor && path === flowPath + 'workspace-inspector') return handleVariantInspector(request, response, new URL(origin), editor)
   if (editor && mapRoot && path === flowPath + 'recapture-frame' && request.method === 'POST') {
     if (request.headers.origin !== origin) { response.writeHead(403).end(); return }

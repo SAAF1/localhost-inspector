@@ -1,4 +1,5 @@
 import { connectSketch } from './sketch.mjs'
+import { createCanvasScreenMarks } from './canvas-screen-marks.mjs'
 import { VariantOverview } from './variant-overview.mjs'
 import { createVariantReview } from './variant-review.mjs'
 import './dom.js'
@@ -155,20 +156,79 @@ function layout() {
 }
 const updateSharpPreviews = createSharpPreviews(cards)
 const framesById = new Map(data.frames.map(frame => [frame.id, frame]))
+let canvasMarks
 const review = createVariantReview(viewport, framesById, {
-  onBrowse: openReview,
-  onLocate: key => showReviewSection(key, false),
+  dock,
+  onSelectSection: key => toggleFilterSection(key),
+  onChooseLens: lens => setFilterLens(lens),
+  onFocusCanvasVariant: variantId => {
+    const frame = variantFrames.get(variantId)
+    if (!frame || frame.hidden) return
+    const panelWidth = document.querySelector('#variant-properties')?.offsetWidth || dock.offsetWidth
+    fitCards([frame.bounds], Math.max(240, viewport.clientWidth - panelWidth), viewport.clientHeight)
+  },
+  onHoverCanvasVariant: variantId => {
+    for (const node of map.querySelectorAll('[data-variant]')) {
+      node.toggleAttribute('data-fb-hover', Boolean(variantId) && node.dataset.variant === variantId)
+    }
+  },
+  onSelectSketch: id => {
+    if (review.visible) setFilterLens('canvas')
+    void onOpenOutline('sketch:' + id)
+  },
+  onHoverSketch: id => sketches?.hoverOutline(id),
+  onMarksChange: variantId => {
+    if (!canvasMarks) return
+    if (variantId) canvasMarks.renderVariant(variantId)
+    else canvasMarks.syncFrames(variantFrames)
+  },
+  onAnnotationsChange: visible => sketches?.setAnnotationsVisible(visible),
+  onActiveMarkChange: () => canvasMarks?.syncActive(),
+  onHoverMarkChange: markId => canvasMarks?.syncHover(markId),
+  getSketchCallsigns: () => sketches?.callsigns() ?? [],
+})
+canvasMarks = createCanvasScreenMarks({
+  map, store: review.store, editable: document.body.hasAttribute('data-canvas-editor'),
+  getActiveMarkId: () => review.activeMarkId,
+  getActiveTool: () => sketches?.activeTool ?? null,
+  onEnsureVisible: () => review.setAnnotationsVisible(true),
+  onSelectMark: (variantId, markId) => {
+    review.openFloatingFeedback()
+    review.focusVariant(variantId, { scrollRail: true })
+    review.setActiveMark(markId)
+  },
+  onHoverMark: (_, markId) => review.setHoverMark(markId),
+  onSaveMark: (variantId, payload) => {
+    sketches?.setTool(null)
+    return review.addMark(variantId, payload)
+  },
+  onUpdateMark: (variantId, markId, patch) => review.updateMark(variantId, markId, patch),
+  onDeleteMark: (variantId, markId) => review.deleteMark(variantId, markId),
+  onClickPageComments: variantId => {
+    review.setActiveMark(null)
+    review.openFloatingFeedback()
+    review.focusVariant(variantId, { scrollRail: true })
+  },
+  onHoverPageComments: variantId => {
+    for (const node of map.querySelectorAll('[data-variant]')) {
+      node.toggleAttribute('data-fb-hover', Boolean(variantId) && node.dataset.variant === variantId)
+    }
+  },
+  onError: () => {},
 })
 review.update(data.variants, data.activity)
+void review.refreshContext()
 const canvasUI = window.LocalhostInspector
 const focusBar = canvasUI.element('div', 'variant-focus-bar')
 focusBar.hidden = true
-const focusTitle = canvasUI.element('span')
-const returnToReview = canvasUI.action('Return to review', 'arrowRight', () => openReview(true))
-returnToReview.classList.add('variant-focus-back')
-const showFullCanvas = canvasUI.action('Show section on full canvas', 'openOccurrences', () => showReviewSection(focusedSection?.key, false))
-for (const button of [returnToReview, showFullCanvas]) button.title = button.getAttribute('aria-label')
-focusBar.append(returnToReview, focusTitle, showFullCanvas)
+const focusTitle = canvasUI.element('span', 'vf-title')
+const clearFilterBtn = canvasUI.element('button', 'vf-clear')
+clearFilterBtn.type = 'button'
+clearFilterBtn.setAttribute('aria-label', 'Clear filter')
+clearFilterBtn.title = 'Clear filter (Esc)'
+clearFilterBtn.innerHTML = '<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3.5 3.5l7 7m0-7-7 7"/></svg>'
+clearFilterBtn.addEventListener('click', () => clearFilter())
+focusBar.append(focusTitle, clearFilterBtn)
 viewport.append(focusBar)
 const scenarioRoutes = new Set(data.frames.filter(frame => frame.steps.length).map(frame => frame.route))
 function mappedRoute(route) {
@@ -470,6 +530,7 @@ function syncZoomPreset(scale) {
 
 function drawCamera(view, fromWheel = false) {
   Object.assign(displayedCamera, view)
+  map.style.setProperty('--map-scale', String(view.scale))
   updateMapLayer(view.scale)
   projectCamera(view, !fromWheel)
   sketches?.project(view)
@@ -550,7 +611,7 @@ function getOutline() {
   const items = visibleRoots ? (scope?.items ?? []).filter(item => visibleRoots.has(item.key)) : scope?.items ?? []
   const flows = visibleRoots && scope ? [{ key: scope.key, label: scope.label, items }] :
     [...outlinesByFlow.values()].map(({ key, label, items }) => ({ key, label, items }))
-  return { sketchItems: focusedSection ? [] : sketches?.outline(), primarySketch: sketches?.primaryKey, sketchSelection: sketches?.selectedKeys, large, pathKeys: [...pathKeys], items, flows, flowKey, flowFrameId, activeKey, sourceKey, disclosureRequest,
+  return { sketchItems: sketches?.outline(focusedSection?.key ?? null), primarySketch: sketches?.primaryKey, sketchSelection: sketches?.selectedKeys, large, pathKeys: [...pathKeys], items, flows, flowKey, flowFrameId, activeKey, sourceKey, disclosureRequest,
     hoverKey: scope?.keys.has(hoverKey) || isFlowKey(hoverKey) ? hoverKey : null,
     selectedKey: scope?.keys.has(selectedKey) || isFlowKey(selectedKey) ? selectedKey : null }
 }
@@ -603,9 +664,9 @@ function selectSection(key) {
 
 async function onOpenOutline(key, options) {
   if (!expanded || typeof key !== 'string') return
-  setReview(false)
-  if (focusedSection && !key.startsWith('section:') && !focusedSection.ids.has(key.slice('variant:'.length))) clearFocusedSection()
   if (key.startsWith('sketch:')) {
+    if (review.visible && focusedSection) setFilterLens('canvas')
+    else setReview(false)
     const id = key.slice(7)
     if (typeof options?.name === 'string') {
       sketches?.renameOutline(id, options.name)
@@ -620,6 +681,12 @@ async function onOpenOutline(key, options) {
         (point.y - box.top - displayedCamera.y) / displayedCamera.scale)
     return
   }
+  if (review.visible && focusedSection && key.startsWith('variant:') && focusedSection.ids.has(key.slice(8))) {
+    review.focusVariant(key.slice(8), { scrollCard: true, scrollRail: true })
+    return
+  }
+  if (focusedSection && !key.startsWith('section:') && !focusedSection.ids.has(key.slice('variant:'.length))) clearFilter()
+  else setReview(false)
   if (key.startsWith('flow:')) {
     const group = groups.find(group => group.key === key.slice(5) && (groups.length > 1 || group.recorded))
     if (!group || !clearCanvasSelection()) return
@@ -669,7 +736,10 @@ async function onOpenOutline(key, options) {
 
 document.addEventListener('pointerdown', event => {
   pendingInspectTarget = null
-  if (!event.metaKey && !event.composedPath().includes(dock)) dismissInspectorPopover()
+  if (!event.metaKey && !event.composedPath().includes(dock) &&
+      !event.target.closest?.('#variant-properties, #inspector-toggle, .vr-reaction-strip, .variant-review-box, .vr-vector-mark, .vr-vector-tag, .vr-text-mark, .vr-text-input, .vr-page-comment-badge')) {
+    dismissInspectorPopover()
+  }
 }, true)
 
 function setFrameSelected(selected) {
@@ -720,6 +790,7 @@ function inspectVariant(frame, action, details) {
     flowFrameId = selectedFrameSurface.id
     selectedFrameSurface.markSurface(true)
     background.select(selectedFrameSurface.paintSurface)
+    if (focusedSection?.ids.has(frame.variant)) review.focusCanvasVariant(frame.variant)
     sidebar?.refreshOutline()
     return
   }
@@ -730,25 +801,48 @@ function inspectVariant(frame, action, details) {
     }
     return
   }
+  if (action === 'blur-floating' && inspectedVariant === frame.variant) {
+    if (dock.hasAttribute('data-inspector-floating')) {
+      dock.firstElementChild?.dispatchEvent(new Event('hide-workspace-inspector'))
+      dock.removeAttribute('data-inspector-floating')
+    }
+    return
+  }
   if (action === 'selection' && inspectedVariant === frame.variant) {
     dock.toggleAttribute('data-frame-properties', !details)
     background.select(details ? null : variantFrames.get(frame.variant)?.paintSurface)
+    if (details && !dock.hasAttribute('data-inspector-open') && !dock.hasAttribute('data-inspector-floating')) {
+      if (dock.firstElementChild) {
+        dock.firstElementChild.dispatchEvent(new CustomEvent('open-workspace-inspector', { detail: { design: true, floating: true } }))
+      } else {
+        dock.setAttribute('data-inspector-floating', '')
+      }
+    }
   }
   if (action !== 'start') {
     if (action === 'stop' && inspectedVariant === frame.variant) {
       inspectedVariant = null
       dock.removeAttribute('data-frame-properties')
       background.select(null)
+      if (dock.hasAttribute('data-inspector-floating')) {
+        dock.firstElementChild?.dispatchEvent(new Event('hide-workspace-inspector'))
+        dock.removeAttribute('data-inspector-floating')
+      } else if (focusedSection) {
+        review.showFeedbackTab()
+      }
     }
     sidebar.inspectVariant(frame, action, details)
     if (action === 'stop') sidebar.refreshOutline()
     return
   }
+  const docked = dock.hasAttribute('data-inspector-open')
+  const openFloating = !docked && Boolean(details?.command)
   markSection(null)
   markFlow(null)
   selectedComparison = false
   inspectedVariant = frame.variant
   flowFrameId = variantFrames.get(frame.variant).id
+  if (focusedSection?.ids.has(frame.variant)) review.focusCanvasVariant(frame.variant)
   setFrameSelected(false)
   const before = frame.app.getBoundingClientRect()
   const board = viewport.getBoundingClientRect()
@@ -756,10 +850,17 @@ function inspectVariant(frame, action, details) {
   sidebar.inspectVariant(frame, action, details)
   if (dock.firstElementChild) {
     dock.firstElementChild.dispatchEvent(new Event('clear-workspace-selection', { cancelable: true }))
-    dock.firstElementChild.dispatchEvent(new Event('open-workspace-inspector'))
+    if (docked || openFloating) {
+      dock.firstElementChild.dispatchEvent(new CustomEvent('open-workspace-inspector', {
+        detail: { design: true, floating: openFloating },
+      }))
+    }
     background.select(variantFrames.get(frame.variant).paintSurface)
     dock.setAttribute('data-frame-properties', '')
+  } else if (openFloating) {
+    dock.setAttribute('data-inspector-floating', '')
   }
+  if (!docked) return
   const left = viewport.getBoundingClientRect().left
   const width = viewport.clientWidth - (document.querySelector('#variant-properties').offsetWidth || dock.offsetWidth)
   if (width <= 0) return
@@ -780,6 +881,7 @@ function inspectVariant(frame, action, details) {
 
 function dismissInspectorPopover() {
   if (!dock.hasAttribute('data-inspector-floating')) return
+  if (inspectedVariant) sidebar?.leaveVariant()
   dock.firstElementChild?.dispatchEvent(new Event('hide-workspace-inspector'))
   dock.removeAttribute('data-inspector-floating')
 }
@@ -808,6 +910,7 @@ function clearCanvasSelection(destinationId) {
 }
 
 function clearCanvasInspection() {
+  if (!expanded) { dismissInspectorPopover(); return }
   if (clearCanvasSelection()) dismissInspectorPopover()
 }
 
@@ -1444,10 +1547,20 @@ function refreshVariants() {
   }
   const windowPictures = definitions.length >= 100
   const savedSurfaces = background.savedSurfaceKeys()
-  const createFrame = (parent, item) => addVariantFrame(parent, item, frameGap, inspectVariant, layout, () => {
-    const current = data.variants.find(variant => variant.id === item.id)
-    if (current) focusVariantSection(JSON.stringify([item.anchor, variantSectionName(current, framesById.get(item.anchor))]))
-  })
+  let marksSyncQueued = false
+  const scheduleCanvasMarksSync = () => {
+    if (marksSyncQueued || !canvasMarks) return
+    marksSyncQueued = true
+    queueMicrotask(() => { marksSyncQueued = false; canvasMarks?.syncFrames(variantFrames) })
+  }
+  const createFrame = (parent, item) => {
+    const created = addVariantFrame(parent, item, frameGap, inspectVariant, layout, () => {
+      const current = data.variants.find(variant => variant.id === item.id)
+      if (current) focusVariantSection(JSON.stringify([item.anchor, variantSectionName(current, framesById.get(item.anchor))]))
+    })
+    scheduleCanvasMarksSync()
+    return created
+  }
   const ids = new Set(definitions.map(item => item.id))
   for (const [id, frame] of variantFrames) {
     if (!ids.has(id)) {
@@ -1486,11 +1599,16 @@ function refreshVariants() {
   }
   outlinesByFlow = null
   layout()
+  canvasMarks?.syncFrames(variantFrames)
   sidebar?.refreshOutline()
 }
 
 function focusedFrames() {
   return focusedSection ? [...focusedSection.ids].map(id => variantFrames.get(id)).filter(Boolean) : []
+}
+
+function syncCanvasSketches() {
+  review.setCanvasSketches(focusedSection ? sketches?.forSection(focusedSection.key) ?? [] : [])
 }
 
 function syncFocusedRoots(frames) {
@@ -1508,51 +1626,88 @@ function syncFocusedRoots(frames) {
   focusedRoots = roots
 }
 
-function setFocusedSection(section) {
-  focusedSection = section && { key: section.key, ids: new Set(section.entries.map(item => item.id)) }
+function setFocusedSection(section, { syncCanvas = true } = {}) {
+  focusedSection = section && { key: section.key, name: section.name, ids: new Set(section.entries.map(item => item.id)) }
   document.body.toggleAttribute('data-variant-focus', Boolean(focusedSection))
   focusBar.hidden = !focusedSection
+  review.lensPill.setVisible(Boolean(focusedSection))
+  review.setActiveFilter(section?.key ?? null)
   if (section) focusTitle.textContent = section.name
+  sketches?.setFilter(section?.key ?? null)
+  syncCanvasSketches()
+  if (syncCanvas) review.setCanvasFocus(section ?? null)
 }
 
-function clearFocusedSection() {
-  if (!focusedSection) return
-  setFocusedSection()
-  layout()
-  sidebar?.refreshOutline()
+function clearFilter() {
+  if (!focusedSection && !review.visible) return
+  setReview(false)
+  if (focusedSection) {
+    setFocusedSection(null)
+    layout()
+    canvasMarks?.syncFrames(variantFrames)
+    sidebar?.refreshOutline()
+  }
 }
 
-function openReview(restoreFocus = false) {
+function clearFocusedSection() { clearFilter() }
+
+function toggleFilterSection(key) {
   if (resizing) return
+  if (focusedSection?.key === key) {
+    clearFilter()
+    return
+  }
+  applyFilter(key, 'canvas')
+}
+
+function applyFilter(key, lens = 'canvas', anchorCard = null) {
+  if (resizing) return false
   if (!expanded) toggleView()
-  clearFocusedSection()
-  setReview(true)
-  if (restoreFocus) review.focusSection()
+  const section = review.section(key)
+  if (!section || !clearCanvasSelection()) return false
+  const frames = section.entries.map(item => variantFrames.get(item.id)).filter(Boolean)
+  if (!frames.length) return false
+  review.select(key)
+  setFocusedSection(section, { syncCanvas: false })
+  flowFrameId = frames[0].id
+  return setFilterLens(lens, anchorCard)
+}
+
+function setFilterLens(lens, anchorCard = null) {
+  if (!focusedSection) return false
+  const section = review.section(focusedSection.key)
+  if (!section) return false
+  review.lensPill.setLens(lens)
+  if (lens === 'grid') {
+    sketches?.leave()
+    setReview(true)
+    layout()
+    sidebar?.refreshOutline()
+    return true
+  }
+  setReview(false)
+  review.setCanvasFocus(section)
+  layout()
+  canvasMarks?.syncFrames(variantFrames)
+  const frames = focusedFrames()
+  const anchored = anchorCard && variantFrames.get(anchorCard.variantId)
+  if (anchored && !anchored.hidden && anchored.bounds.width > 0 && anchorCard.previewRect?.width > 0) {
+    const vp = viewport.getBoundingClientRect()
+    const b = anchored.bounds
+    camera.scale = Math.min(1, Math.max(minZoom, anchorCard.previewRect.width / b.width))
+    camera.x = (anchorCard.previewRect.left - vp.left) - b.x * camera.scale
+    camera.y = (anchorCard.previewRect.top - vp.top) - (b.y + b.labelHeight) * camera.scale
+    position()
+  } else {
+    const width = viewport.clientWidth - (document.querySelector('#variant-properties')?.offsetWidth || dock.offsetWidth)
+    fitCards(frames.filter(frame => !frame.hidden).map(frame => frame.bounds), width, viewport.clientHeight)
+  }
+  sidebar?.refreshOutline()
+  return true
 }
 
 function focusVariantSection(key) {
-  if (showReviewSection(key, true)) review.select(key)
-}
-
-function showReviewSection(key, isolate) {
-  const section = review.section(key)
-  if (!expanded || !section || !clearCanvasSelection()) return false
-  const frames = section.entries.map(item => variantFrames.get(item.id)).filter(Boolean)
-  if (!frames.length) return false
-  setReview(false)
-  if (isolate) {
-    setFocusedSection(section)
-    layout()
-  } else clearFocusedSection()
-  const root = frames.find(frame => frame.section)?.section.closest('#map > .variant-section')
-  flowFrameId = frames[0].id
-  if (root) markSection(root)
-  const width = viewport.clientWidth - (document.querySelector('#variant-properties')?.offsetWidth || dock.offsetWidth)
-  fitCards(frames.filter(frame => !frame.hidden).map(frame => frame.bounds), width, viewport.clientHeight)
-  sidebar?.refreshOutline()
-  if (isolate) returnToReview.focus({ preventScroll: true })
-  else root?.querySelector('.variant-section-surface button')?.focus({ preventScroll: true })
-  return true
+  applyFilter(key, 'canvas')
 }
 
 let reviewPinch = 0
@@ -1563,6 +1718,7 @@ function setReview(open) {
     reviewPinch = 0
     lastReviewPinch = -Infinity
     clearHover()
+    if (inspectedVariant) sidebar?.leaveVariant()
   }
   document.body.toggleAttribute('data-variant-review', open)
   review.show(open)
@@ -1780,7 +1936,10 @@ function setSourceApplyingFrame(id) {
   if (previous && previous !== id) cards.get(previous)?.button.removeAttribute('data-source-applying')
   sourceApplyingFrameId = id ?? null
   sourceRecapturingFrameId = null
-  if (id) cards.get(id)?.button.setAttribute('data-source-applying', '')
+  if (id) {
+    cards.get(id)?.button.setAttribute('data-source-applying', '')
+    review.setWorking([{ name: framesById.get(id)?.label || 'Applying change', label: 'Working' }])
+  }
   syncSourceApplyingPreview()
 }
 
@@ -1790,6 +1949,7 @@ function clearSourceApplyingFrame(id, token) {
   if (current) cards.get(current)?.button.removeAttribute('data-source-applying')
   if (!id || sourceApplyingFrameId === id) sourceApplyingFrameId = null
   if (!id || sourceRecapturingFrameId === id) sourceRecapturingFrameId = null
+  if (!activeSourceApplyingId()) review.setWorking([])
   syncSourceApplyingPreview()
 }
 
@@ -1979,7 +2139,13 @@ viewport.addEventListener('wheel', event => {
     if (now - lastReviewPinch > 160 || event.deltaY <= 0) reviewPinch = 0
     lastReviewPinch = now
     reviewPinch += Math.max(0, event.deltaY) * (event.deltaMode === 1 ? 16 : 1)
-    if (reviewPinch >= 8 && showReviewSection(review.sectionAt(event.clientX, event.clientY), true)) lastTransitionWheel = now
+    if (reviewPinch >= 8) {
+      const anchorCard = review.cardAt(event.clientX, event.clientY)
+      if (setFilterLens('canvas', anchorCard)) {
+        const rect = viewport.getBoundingClientRect()
+        zoomAt(event, event.clientX - rect.x, event.clientY - rect.y, null)
+      }
+    }
     return
   }
   if (sketches?.dragging) { event.preventDefault(); return }
@@ -2144,14 +2310,17 @@ window.addEventListener('keydown', event => {
   if (review.visible) {
     if (event.isTrusted && !event.defaultPrevented && event.key === 'Escape') {
       event.preventDefault()
-      setReview(false)
+      clearFilter()
       review.focusSection()
     }
     return
   }
   if (focusedSection && event.isTrusted && !event.defaultPrevented && event.key === 'Escape') {
     event.preventDefault()
-    openReview(true)
+    if (canvasMarks?.hasDraft()) { canvasMarks.clearDrafts(); return }
+    if (review.activeMarkId) { review.setActiveMark(null); return }
+    if (sketches?.hasSelection) { sketches.clearSelection(); return }
+    clearFilter()
     return
   }
   updateInspectModifier(event)
@@ -2180,6 +2349,9 @@ viewport.addEventListener('pointerleave', () => {
 })
 viewport.addEventListener('pointerdown', event => {
   if (event.isTrusted && hoverTargetKey(event.target)) disclosureRequest = undefined
+  if (!review.visible && review.activeMarkId && !event.target.closest('.vr-reaction-strip, .variant-review-box, .vr-vector-mark, .vr-vector-tag, .vr-text-mark, .vr-text-input, .vr-feedback-rail')) {
+    review.setActiveMark(null)
+  }
 }, true)
 map.addEventListener('pointerover', event => {
   const card = event.target.closest('.flow-frame')
@@ -2322,6 +2494,10 @@ function watchLiveFrame(frame) {
       if (event.target?.id === 'localhost-inspector-text-editor') return
       if (event.type === 'keydown' && candidate && event.key !== 'Meta') cancelCandidate()
       updateInspectModifier(event)
+      if (event.type === 'keydown' && event.key === 'Escape' && !expanded && dock.hasAttribute('data-inspector-floating')) {
+        dismissInspectorPopover()
+        return
+      }
       if (!expanded || event.key === 'Tab' || event.key === 'Meta') return
       if (event.type === 'keydown' && event.key === 'Escape') clearCanvasInspection()
       event.preventDefault()
@@ -2404,7 +2580,14 @@ sidebar = connectSidebar({
   data, dock, getOutline, onOpenOutline, warmNavigation,
   onHoverSketch: id => sketches?.hoverOutline(id),
   reviewNavigation: review.navigation,
-  isReviewOpen: () => review.visible, onCloseReview: () => setReview(false), getFrame: () => preview, livePage: auditPage,
+  isReviewOpen: () => review.visible, onCloseReview: () => { if (focusedSection) setFilterLens('canvas'); else setReview(false) },
+  onOpenFeedback: () => {
+    const wasFloating = dock.hasAttribute('data-inspector-floating')
+    sidebar?.leaveVariant()
+    if (wasFloating) review.openFloatingFeedback()
+    else review.showFeedbackTab()
+  },
+  getFrame: () => preview, livePage: auditPage,
   selectedRoute: () => expanded && !preview.hasAttribute('data-frame-selected') ? null : routeOf(preview),
   navigate: navigateToFrame,
   focusResult: node => {
@@ -2422,6 +2605,16 @@ sidebar = connectSidebar({
 if (document.body.hasAttribute('data-canvas-editor')) {
   sketches = connectSketch({ viewport, dock, background, getCamera: () => displayedCamera, onOutline: () => sidebar?.refreshOutline(),
     onHover: key => sidebar?.hoverSketch(key), sketchesPromise,
+    onToggleAnnotations: () => review.toggleAnnotations(),
+    onScreenToolPointerDown: (tool, event) => canvasMarks?.handleToolPointerDown(tool, event) ?? false,
+    getActiveFilter: () => focusedSection?.key ?? null,
+    getNextCallsign: () => review.store.nextCallsign(),
+    onSelectionChange: has => {
+      document.body.toggleAttribute('data-sketch-selected', has)
+      if (has) dock.firstElementChild?.dispatchEvent(new CustomEvent('select-workspace-tab', { detail: { tab: 'design' } }))
+      else if (focusedSection && !inspectedVariant) review.showFeedbackTab()
+    },
+    onChange: syncCanvasSketches,
     selectCanvas: () => {
       if (!clearCanvasSelection()) return false
       Object.assign(camera, displayedCamera)

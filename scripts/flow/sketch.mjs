@@ -17,7 +17,10 @@ function sketchColor(value) {
   if (isStoredSketchColor(color)) return color
 }
 
-export function connectSketch({ viewport, dock, background, getCamera, selectCanvas, onOutline, onHover, sketchesPromise }) {
+export function connectSketch({
+  viewport, dock, background, getCamera, selectCanvas, onOutline, onHover, sketchesPromise,
+  onToggleAnnotations, onScreenToolPointerDown, getActiveFilter, getNextCallsign, onSelectionChange, onChange,
+}) {
   const layer = document.createElement('div')
   layer.id = 'canvas-sketch'
   layer.setAttribute('aria-label', 'Canvas sketch')
@@ -41,7 +44,7 @@ export function connectSketch({ viewport, dock, background, getCamera, selectCan
     const next = tool === kind ? null : kind
     if (next && !selectCanvas()) return
     setTool(next)
-  })
+  }, { onToggleAnnotations })
   const saveNotice = document.createElement('div')
   saveNotice.id = 'sketch-save'
   saveNotice.hidden = true
@@ -55,7 +58,9 @@ export function connectSketch({ viewport, dock, background, getCamera, selectCan
 
   const objects = new Map()
   const layout = connectSketchLayout(layer, objects, getCamera)
-  const selectableObjects = () => [...objects.values()].filter(item => !item.pending && !layout.parent(item))
+  let activeFilter = null
+  const visibleInFilter = item => !activeFilter || item.record.sectionKey === activeFilter
+  const selectableObjects = () => [...objects.values()].filter(item => !item.pending && !layout.parent(item) && visibleInFilter(item))
   let hierarchy
   const regionHierarchy = () => hierarchy ??= sketchRegions(selectableObjects())
   const marquee = createMarquee(viewport, selectableObjects)
@@ -63,6 +68,12 @@ export function connectSketch({ viewport, dock, background, getCamera, selectCan
   let picked = new Set()
   let grouping
   let outlineRows
+  function syncFilterVisibility() {
+    for (const item of objects.values()) {
+      item.node.hidden = Boolean(activeFilter && item.record.sectionKey !== activeFilter)
+    }
+    if (selected && selected.node.hidden) clearSelection()
+  }
   function refreshStructure() {
     hierarchy = outlineRows = undefined
     const { roots, children } = regionHierarchy()
@@ -78,8 +89,10 @@ export function connectSketch({ viewport, dock, background, getCamera, selectCan
       for (let i = members.length - 1; i >= 0; i--) queue.push({ item: members[i], inFrame: inFrame || frame })
     }
     layer.style.setProperty('--sketch-draft-order', order + 1)
+    syncFilterVisibility()
     if (selected && picked.size === 1) paintSelection(selected)
     onOutline()
+    onChange?.()
   }
 
   function placeObjects(items, { capture = false } = {}) {
@@ -211,6 +224,13 @@ export function connectSketch({ viewport, dock, background, getCamera, selectCan
     }
     objects.set(record.id, item)
     draw(record, node)
+    if (record.callsign) {
+      const tag = document.createElement('span')
+      tag.className = 'sketch-callsign-tag'
+      tag.textContent = record.callsign
+      node.append(tag)
+    }
+    if (activeFilter && record.sectionKey !== activeFilter) node.hidden = true
     layer.append(node)
     return item
   }
@@ -248,6 +268,7 @@ export function connectSketch({ viewport, dock, background, getCamera, selectCan
       paintSelection(selected)
     }
     if (picked.size > 1) showSelectionBounds(selectionBounds, layer, picked)
+    onSelectionChange?.(picked.size > 0)
   }
 
   function clearSelection() {
@@ -462,7 +483,7 @@ export function connectSketch({ viewport, dock, background, getCamera, selectCan
   }
 
   function updateHover(event) {
-    if (tool || gesture || event.pointerType === 'touch' || !document.body.matches('[data-expanded]:not([data-variant-review], [data-variant-focus])')) return
+    if (tool || gesture || event.pointerType === 'touch' || !document.body.matches('[data-expanded]:not([data-variant-review])')) return
     cursor = event
     markHover(canvasHit(event))
   }
@@ -477,8 +498,13 @@ export function connectSketch({ viewport, dock, background, getCamera, selectCan
 
   function pointer(event) {
     suppressClick = false
-    if (gesture || event.button !== 0 || !document.body.matches('[data-expanded]:not([data-variant-review], [data-variant-focus])') ||
-        event.target.closest('#workspace-toolbar, #sketch-toolbar, #localhost-inspector-dock, #variant-properties, #sketch-save, .variant-section-focus, textarea, input')) return
+    if (gesture || event.button !== 0 || !document.body.matches('[data-expanded]:not([data-variant-review])') ||
+        event.target.closest('#workspace-toolbar, #sketch-toolbar, #localhost-inspector-dock, #variant-properties, #sketch-save, .variant-section-focus, .variant-focus-bar, .vr-lens-pill, .vr-feedback-rail, .vr-reaction-strip, .vr-page-comment-badge, .canvas-mark-host .variant-review-box, .canvas-mark-host .vr-vector-mark, .canvas-mark-host .vr-vector-tag, .canvas-mark-host .vr-text-mark, textarea, input')) return
+    if (tool && onScreenToolPointerDown?.(tool, event)) {
+      event.preventDefault()
+      event.stopPropagation()
+      return
+    }
     const hit = tool ? undefined : canvasHit(event)
     if ((event.metaKey || event.ctrlKey) && !hit) return
     const inspect = !tool && event.metaKey && !event.shiftKey && !event.altKey
@@ -506,7 +532,17 @@ export function connectSketch({ viewport, dock, background, getCamera, selectCan
     const x = Math.round((event.clientX - box.left - view.x) / view.scale)
     const y = Math.round((event.clientY - box.top - view.y) / view.scale)
     const creating = Boolean(tool)
-    const target = creating ? add(createRecord(tool, x, y), true) : item
+    let nextRecord = null
+    if (creating) {
+      nextRecord = createRecord(tool, x, y)
+      const filterKey = getActiveFilter?.() ?? activeFilter
+      if (filterKey) {
+        nextRecord.sectionKey = filterKey
+        const callsign = getNextCallsign?.()
+        if (callsign) nextRecord.callsign = callsign
+      }
+    }
+    const target = creating ? add(nextRecord, true) : item
     if (!picked.has(target) && !select(target)) { if (creating) remove(target); return }
     if (creating) {
       target.node.setAttribute('data-drawing', '')
@@ -551,7 +587,7 @@ export function connectSketch({ viewport, dock, background, getCamera, selectCan
       const duplicate = gesture.duplicateRequested || event.altKey
       if (!gesture.movement) {
         if (layout.parent(item) && !duplicate) return
-        gesture.movement = createSketchMove(picked, { regionHierarchy, layout, objects, add })
+        gesture.movement = createSketchMove(picked, { regionHierarchy, layout, objects, add, getNextCallsign })
         if (event.type === 'pointermove') viewport.setPointerCapture(event.pointerId)
       }
       gesture.moved = true
@@ -648,8 +684,8 @@ export function connectSketch({ viewport, dock, background, getCamera, selectCan
   viewport.addEventListener('lostpointercapture', event => { if (event.pointerId === gesture?.id) finish(true) })
   viewport.addEventListener('pointercancel', event => { if (event.pointerId === gesture?.id) finish(true) })
   viewport.addEventListener('dblclick', event => {
-    if (!document.body.matches('[data-expanded]:not([data-variant-review], [data-variant-focus])') || tool || gesture || event.metaKey ||
-        event.target.closest('input, textarea, #workspace-toolbar, #sketch-toolbar, #localhost-inspector-dock, #variant-properties, #sketch-save')) return
+    if (!document.body.matches('[data-expanded]:not([data-variant-review])') || tool || gesture || event.metaKey ||
+        event.target.closest('input, textarea, #workspace-toolbar, #sketch-toolbar, #localhost-inspector-dock, #variant-properties, #sketch-save, .variant-focus-bar, .vr-lens-pill, .vr-feedback-rail')) return
     const item = objects.get(event.target.closest('[data-sketch-id]')?.dataset.sketchId)
     if (item) {
       const child = childUnder(item, selected, regionHierarchy().parents)
@@ -684,7 +720,7 @@ export function connectSketch({ viewport, dock, background, getCamera, selectCan
     finish(true)
   })
   window.addEventListener('keydown', event => {
-    if (!document.body.matches('[data-expanded]:not([data-variant-review], [data-variant-focus])') || isSketchShortcutExcluded(event)) return
+    if (!document.body.matches('[data-expanded]:not([data-variant-review])') || isSketchShortcutExcluded(event)) return
     if (event.key === 'Escape' && !toolbar.menuOpen && (gesture || tool)) {
       event.preventDefault()
       finish(true)
@@ -768,13 +804,19 @@ export function connectSketch({ viewport, dock, background, getCamera, selectCan
       const clientY = pt?.clientY ?? (box.top + box.height / 2)
       const worldX = (clientX - box.left - view.x) / view.scale
       const worldY = (clientY - box.top - view.y) / view.scale
-      const parent = regionHierarchy().regionAt(worldX, worldY)
+      const filterKey = getActiveFilter?.() ?? activeFilter
+      const parent = regionHierarchy().regionAt(worldX, worldY, filterKey)
       const record = {
         id: crypto.randomUUID(), kind: 'image',
         x: Math.round(worldX - width / 2), y: Math.round(worldY - height / 2),
         width, height, radius: 0, stroke: '#23252D', weight: 0, asset,
         parentId: parent?.record.id ?? null,
         paint: { color: '#FFFFFF', opacity: 0, visible: false },
+      }
+      if (filterKey) {
+        record.sectionKey = filterKey
+        const callsign = getNextCallsign?.()
+        if (callsign) record.callsign = callsign
       }
       const item = add(record)
       select(item)
@@ -791,7 +833,7 @@ export function connectSketch({ viewport, dock, background, getCamera, selectCan
       event.preventDefault()
       pasteCatcher.replaceChildren()
     }
-    if (!document.body.matches('[data-expanded]:not([data-variant-review], [data-variant-focus])')) return
+    if (!document.body.matches('[data-expanded]:not([data-variant-review])')) return
     if (!fromCatcher && isTextInputEvent(event)) return
     const items = Array.from(event.clipboardData?.items ?? [])
     const imageItem = items.find(item => item.kind === 'file' && item.type.startsWith('image/'))
@@ -804,7 +846,7 @@ export function connectSketch({ viewport, dock, background, getCamera, selectCan
   }
   window.addEventListener('paste', handlePaste, true)
   function armPasteCatcher(event) {
-    if (!document.body.matches('[data-expanded]:not([data-variant-review], [data-variant-focus])') || isTextInputEvent(event)) return
+    if (!document.body.matches('[data-expanded]:not([data-variant-review])') || isTextInputEvent(event)) return
     if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'v') return
     const prior = document.activeElement
     pasteCatcher.replaceChildren()
@@ -857,6 +899,28 @@ export function connectSketch({ viewport, dock, background, getCamera, selectCan
 
   return {
     clearSelection,
+    setTool,
+    setAnnotationsVisible: visible => toolbar.setAnnotationsVisible(visible),
+    get activeTool() { return tool },
+    get hasSelection() { return picked.size > 0 },
+    setFilter(sectionKey) {
+      const next = sectionKey ?? null
+      if (next === activeFilter) return
+      activeFilter = next
+      refreshStructure()
+    },
+    callsigns() {
+      return [...objects.values()].filter(item => !item.pending && item.record.callsign).map(item => item.record.callsign)
+    },
+    forSection(sectionKey) {
+      if (!sectionKey) return []
+      return [...objects.values()]
+        .filter(item => !item.pending && item.record.sectionKey === sectionKey && !layout.parent(item))
+        .map(({ record }) => ({
+          id: record.id, callsign: record.callsign ?? null, kind: record.kind,
+          label: sketchLabel(record), text: record.kind === 'text' ? record.text : '',
+        }))
+    },
     pasteImage: handlePaste,
     armPaste: armPasteCatcher,
     setPointer(clientX, clientY) { lastPointer = { clientX, clientY } },
@@ -866,16 +930,21 @@ export function connectSketch({ viewport, dock, background, getCamera, selectCan
       if (!tool && !gesture) markHover(objects.get(id), true)
     },
     renameOutline(id, name) { saveName(objects.get(id), name) },
-    outline() {
-      if (outlineRows) return outlineRows
+    outline(filterKey = activeFilter) {
+      if (!filterKey && outlineRows) return outlineRows
       const { roots, children } = regionHierarchy()
       function row(item) {
         const { record } = item
         const members = record.children ? record.children.map(id => objects.get(id)) : children.get(item) ?? []
-        return { key: 'sketch:' + record.id, label: sketchLabel(record), kind: record.kind,
+        const base = sketchLabel(record)
+        const label = record.callsign && base !== record.callsign ? `${record.callsign} · ${base}` : base
+        return { key: 'sketch:' + record.id, label, kind: record.kind,
           rename: namedSketch(record.kind), children: members.map(row) }
       }
-      return outlineRows = roots.map(row)
+      const matching = filterKey ? roots.filter(item => item.record.sectionKey === filterKey) : roots
+      const rows = matching.map(row)
+      if (!filterKey) outlineRows = rows
+      return rows
     },
     get primaryKey() { return selected?.pending ? undefined : selected?.surface.key },
     get selectedKeys() { return new Set([...picked].map(item => item.surface.key)) },

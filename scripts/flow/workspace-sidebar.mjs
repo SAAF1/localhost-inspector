@@ -9,7 +9,7 @@ import './inventory-ui.mjs'
 const ui = window.LocalhostInspector
 
 export function connectSidebar({ data, dock, getFrame, selectedRoute, livePage, navigate, warmNavigation, reviewNavigation,
-  isReviewOpen, onCloseReview, focusResult, showConnectionHelp, getOutline, onOpenOutline, onHoverSketch }) {
+  isReviewOpen, onCloseReview, onOpenFeedback, focusResult, showConnectionHelp, getOutline, onOpenOutline, onHoverSketch }) {
   const host = document.querySelector('#workspace-sidebar')
   const root = host.attachShadow({ mode: 'open' })
   const styles = ui.element('style')
@@ -399,7 +399,7 @@ export function connectSidebar({ data, dock, getFrame, selectedRoute, livePage, 
       cancelScan()
     }
   }
-  const variantPanels = createVariantPanels(pane, dock, syncDock, { getOutline, onOpenOutline: openLayerOutline })
+  const variantPanels = createVariantPanels(pane, dock, syncDock, { getOutline, onOpenOutline: openLayerOutline, onOpenFeedback })
   async function openLayerOutline(key, expanded, flowMenu) {
     const source = variantPanels.active
     await onOpenOutline(key, expanded)
@@ -423,7 +423,7 @@ export function connectSidebar({ data, dock, getFrame, selectedRoute, livePage, 
     try { (data.canvasId ? localStorage : sessionStorage).setItem(preferenceKey, String(value)) } catch {}
   }
   function syncDock() {
-    const visible = Boolean(variantPanels.active) || Boolean(dock.firstElementChild) && dock.hasAttribute('data-inspector-open')
+    const visible = Boolean(dock.firstElementChild) && dock.hasAttribute('data-inspector-open')
     if (open === visible) return
     open = visible
     if (open) header.append(inspectorToggle)
@@ -434,17 +434,14 @@ export function connectSidebar({ data, dock, getFrame, selectedRoute, livePage, 
     if (!variantPanels.active && dock.firstElementChild && !dock.inert) remember(open)
   }
   inspectorToggle.addEventListener('click', () => {
-    if (variantPanels.active) {
-      variantPanels.leave()
-      if (!isReviewOpen() || !open) return
-    }
+    const closing = dock.hasAttribute('data-inspector-open')
+    if (variantPanels.active && closing) variantPanels.leave()
     if (!dock.firstElementChild) {
       restoreOpen = true
       remember(true)
       showConnectionHelp(true)
       return
     }
-    const closing = dock.hasAttribute('data-inspector-open')
     remember(!closing)
     dock.firstElementChild?.dispatchEvent(new Event(closing ? 'hide-workspace-inspector' : 'open-workspace-inspector'))
     if (closing && dock.inert) dock.removeAttribute('data-inspector-open')

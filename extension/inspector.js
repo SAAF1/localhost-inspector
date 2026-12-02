@@ -10,7 +10,7 @@
     if (dock.firstElementChild === host && host.isConnected) event.preventDefault()
   })
   const isCanvasExpanded = window.localhostInspectorIsCanvasExpanded
-  const usePopover = () => isCanvasExpanded?.() && !dock?.hasAttribute('data-inspector-open')
+  const usePopover = () => Boolean(dock?.hasAttribute('data-workspace-toolbar')) && !dock.hasAttribute('data-inspector-open')
   const selection = ui.createSelection({
     host, panel, get,
     relatedPadding: () => paddingOutlineMembers,
@@ -905,7 +905,8 @@
       selection.syncOutlines()
     }
     host.addEventListener('open-workspace-inspector', event => {
-      if (event.detail?.design) editsUI.showDesign()
+      if (event.detail?.feedback) editsUI.showFeedback()
+      else if (event.detail?.design) editsUI.showDesign()
       setWorkspaceOpen(true, event.detail?.floating && usePopover())
     })
     host.addEventListener('hide-workspace-inspector', () => { closeVariablesForm(); setWorkspaceOpen(false) })

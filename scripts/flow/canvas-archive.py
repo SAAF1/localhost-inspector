@@ -190,6 +190,13 @@ def export(directory, output, app, inspector_state=None):
             for file in sorted(canvas.iterdir()):
                 if file.name != 'map.json' and CAPTURE.fullmatch(file.name):
                     write_file(z, file, file.name)
+            sections_dir = canvas / 'sections'
+            if sections_dir.is_symlink():
+                raise ValueError('Unexpected sections directory link')
+            if sections_dir.is_dir():
+                for sec in sorted(sections_dir.iterdir()):
+                    if sec.suffix == '.md' or sec.name == 'queue-state.json':
+                        write_file(z, sec, 'sections/' + sec.name)
             responses = {}
             activity_file = canvas / 'variant-activity.sqlite'
             if activity_file.is_symlink():
@@ -213,6 +220,22 @@ def export(directory, output, app, inspector_state=None):
                     edits = saved_edits(store)
                     if edits is not None:
                         z.writestr((store.relative_to(canvas) / 'edits.json').as_posix(), json.dumps(edits))
+                    context = store / 'context.md'
+                    if context.is_symlink():
+                        raise ValueError('Unexpected variant context link')
+                    if context.exists():
+                        write_file(z, context, (store.relative_to(canvas) / 'context.md').as_posix())
+                    marks = store / 'marks.json'
+                    if marks.is_symlink():
+                        raise ValueError('Unexpected variant marks link')
+                    if marks.exists():
+                        write_file(z, marks, (store.relative_to(canvas) / 'marks.json').as_posix())
+                if 'steps' in frame:
+                    flow_context = folder / 'context.md'
+                    if flow_context.is_symlink():
+                        raise ValueError('Unexpected flow context link')
+                    if flow_context.exists():
+                        write_file(z, flow_context, prefix + '/context.md')
                 data = json.dumps(frame).encode('utf8')
                 if SENSITIVE.search(data):
                     raise ValueError('Possible credential in frame metadata')
@@ -240,9 +263,11 @@ def unpack(archive, destination):
                 if folded in names or stat.S_ISLNK(entry.external_attr >> 16) or excluded(rel):
                     raise ValueError('Unsafe or duplicate package entry: ' + str(rel))
                 names.add(folded)
-                if not (rel.parts[0] in {'variants', 'original', 'sources'} or
+                if not (rel.parts[0] in {'variants', 'original', 'sources', 'sections'} or
                         str(rel) in ('package.json', 'canvas-project.json', 'inspector-state.json') or CAPTURE.fullmatch(str(rel))):
                     raise ValueError('Unexpected package file: ' + str(rel))
+                if rel.parts[0] == 'sections' and (len(rel.parts) != 2 or not (rel.name.endswith('.md') or rel.name == 'queue-state.json')):
+                    raise ValueError('Invalid section doc path: ' + str(rel))
                 path = root / rel
                 path.parent.mkdir(parents=True, exist_ok=True)
                 with z.open(entry) as src, path.open('xb') as dest:
@@ -266,10 +291,42 @@ def unpack(archive, destination):
                     edits = read_json(store / 'edits.json')
                     if edits.get('version') != 1 or not isinstance(edits.get('edits'), list) or type(edits.get('revision')) is not int or edits['revision'] < 0:
                         raise ValueError('Unknown variant edit format')
+                context = store / 'context.md'
+                if context.exists():
+                    if context.is_symlink() or not context.is_file() or context.stat().st_size > 16384:
+                        raise ValueError('Invalid packaged variant context')
+                    context.read_text('utf8')
+                marks = store / 'marks.json'
+                if marks.exists():
+                    if marks.is_symlink() or not marks.is_file() or marks.stat().st_size > 65536:
+                        raise ValueError('Invalid packaged variant marks')
+                    parsed_marks = read_json(marks)
+                    if parsed_marks.get('version') != 1 or not isinstance(parsed_marks.get('marks'), list) or type(parsed_marks.get('revision')) is not int or parsed_marks['revision'] < 0:
+                        raise ValueError('Unknown variant marks format')
+            if (frame / 'context.md').exists():
+                fc = frame / 'context.md'
+                if fc.is_symlink() or not fc.is_file() or fc.stat().st_size > 16384:
+                    raise ValueError('Invalid packaged flow context')
+                fc.read_text('utf8')
             if (frame / 'source.json').exists():
                 source = safe_name(read_json(frame / 'source.json')['path'])
                 if not (root / source).exists():
                     raise ValueError('Missing packaged editable source')
+        sections_dir = root / 'sections'
+        if sections_dir.exists():
+            for sec in sections_dir.iterdir():
+                if sec.is_symlink() or not sec.is_file():
+                    raise ValueError('Invalid packaged section doc')
+                if sec.name == 'queue-state.json':
+                    if sec.stat().st_size > 65536:
+                        raise ValueError('Invalid packaged queue state')
+                    parsed_queue = read_json(sec)
+                    if parsed_queue.get('version') != 1 or not isinstance(parsed_queue.get('sections'), dict):
+                        raise ValueError('Unknown queue state format')
+                elif sec.suffix != '.md' or sec.stat().st_size > 8192:
+                    raise ValueError('Invalid packaged section doc')
+                else:
+                    sec.read_text('utf8')
         mapped = read_json(root / 'map.json')
         if not isinstance(mapped['frames'], list) or any(v['id'] not in registered for v in mapped.get('variants', [])):
             raise ValueError('Missing packaged canvas frame')

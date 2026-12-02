@@ -1,14 +1,14 @@
 import { createVariantEditorDocks } from './variant-editor-docks.mjs'
 // The Layers viewer shares the preview's origin. The canvas selects its source
 // frame, but never reads a foreign document or sends edits to the original.
-export function createVariantPanels(pane, dock, changed, { getOutline, onOpenOutline }) {
+export function createVariantPanels(pane, dock, changed, { getOutline, onOpenOutline, onOpenFeedback }) {
   const layers = document.createElement('iframe')
   layers.title = 'Variant layers'
   layers.className = 'variant-layers'
   const details = document.createElement('aside')
   details.id = 'variant-properties'
   details.setAttribute('aria-label', 'Variant properties')
-  const editors = createVariantEditorDocks(dock)
+  const editors = createVariantEditorDocks(dock, { onOpenFeedback })
   let active
   let layersReady = false
   let sentItems

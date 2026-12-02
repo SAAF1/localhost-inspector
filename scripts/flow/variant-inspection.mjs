@@ -127,7 +127,10 @@ export function connectVariantSelection(receiver, origin) {
     if (selected && !selected.isConnected) select(null)
   })
   function commandClick(event) {
-    if (event.isTrusted && event.type === 'pointerdown') cancelReplay?.()
+    if (event.isTrusted && event.type === 'pointerdown') {
+      cancelReplay?.()
+      if (active && !event.metaKey) receiver.postMessage({ type: 'variant-pointerdown', metaKey: false }, origin)
+    }
     if (!active || !event.isTrusted || !event.metaKey || event.button !== 0) return
     event.preventDefault()
     event.stopImmediatePropagation()

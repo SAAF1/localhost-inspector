@@ -53,13 +53,14 @@
       return tab
     })
     element.addEventListener('keydown', event => {
-      const index = buttons.indexOf(event.target)
+      const visible = buttons.filter(tab => !tab.hidden)
+      const index = visible.indexOf(event.target)
       if (index === -1 || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
       event.preventDefault()
-      const next = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 :
-        (index + (event.key === 'ArrowLeft' ? -1 : 1) + buttons.length) % buttons.length
-      buttons[next].click()
-      buttons[next].focus()
+      const next = event.key === 'Home' ? 0 : event.key === 'End' ? visible.length - 1 :
+        (index + (event.key === 'ArrowLeft' ? -1 : 1) + visible.length) % visible.length
+      visible[next].click()
+      visible[next].focus()
     })
     return { element, buttons }
   }

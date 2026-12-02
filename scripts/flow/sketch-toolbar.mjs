@@ -23,10 +23,205 @@ export function isSketchShortcutExcluded(event) {
     node.matches?.('input, textarea, select, [role="textbox"], #localhost-inspector-dock, #variant-properties'))
 }
 
-export function connectSketchToolbar(toolbar, onChoose) {
+function createToolGroup({
+  label, choices, idPrefix = 'sketch-tools-', below = false, overrides = {},
+  getActive, onChoose, onOpenMenu, onCloseMenu, isMenuOpen, onSelectPrimary,
+}) {
+  const group = document.createElement('div')
+  group.className = 'sketch-tool-group'
+  const primary = document.createElement('button')
+  primary.type = 'button'
+  primary.className = 'sketch-tool-primary'
+  let current
+  const rows = []
+
+  function describe(kind) {
+    const [baseName, baseAction, key, glyph] = settings[kind]
+    const [name = baseName, action = baseAction] = overrides[kind] ?? []
+    return [name, action, key, glyph]
+  }
+
+  function select(kind) {
+    current = kind
+    const [, action, key, glyph] = describe(kind)
+    primary.innerHTML = icon(glyph)
+    primary.setAttribute('aria-label', action)
+    if (key) primary.setAttribute('aria-keyshortcuts', key)
+    else primary.removeAttribute('aria-keyshortcuts')
+    primary.title = key ? action + ' (' + key + ')' : action
+    onSelectPrimary(primary, kind)
+    primary.setAttribute('aria-pressed', String(getActive() === kind))
+    for (const row of rows) row.setAttribute('aria-checked', String(row.dataset.tool === kind))
+  }
+
+  primary.onclick = () => {
+    onCloseMenu()
+    onChoose(current)
+  }
+  group.append(primary)
+
+  if (label) {
+    const toggle = document.createElement('button')
+    toggle.type = 'button'
+    toggle.className = 'sketch-tool-chevron'
+    toggle.innerHTML = chevron
+    toggle.setAttribute('aria-label', label)
+    toggle.setAttribute('aria-haspopup', 'menu')
+    toggle.setAttribute('aria-expanded', 'false')
+    toggle.title = label
+
+    const menu = document.createElement('div')
+    menu.className = 'sketch-tool-menu'
+    if (below) menu.dataset.below = ''
+    menu.id = idPrefix + choices[0]
+    menu.setAttribute('role', 'menu')
+    menu.setAttribute('aria-label', label)
+    toggle.setAttribute('aria-controls', menu.id)
+    menu.hidden = true
+
+    for (const kind of choices) {
+      const [name, , key, glyph] = describe(kind)
+      const row = document.createElement('button')
+      row.type = 'button'
+      row.tabIndex = -1
+      row.dataset.tool = kind
+      row.setAttribute('role', 'menuitemradio')
+      if (key) row.setAttribute('aria-keyshortcuts', key)
+      row.innerHTML = icon(glyph) + '<span>' + name + '</span>' + (key ? '<kbd aria-hidden="true">' + key.replace('Shift+', '⇧') + '</kbd>' : '')
+      row.onclick = () => {
+        onCloseMenu()
+        select(kind)
+        primary.focus()
+        onChoose(kind)
+      }
+      rows.push(row)
+      menu.append(row)
+    }
+
+    function open(last = false) {
+      onOpenMenu(menu, toggle)
+      const first = last ? rows.at(-1) : rows.find(row => row.dataset.tool === current)
+      first?.focus()
+    }
+    toggle.onclick = () => (isMenuOpen(toggle) ? onCloseMenu(true) : open())
+    toggle.onkeydown = event => {
+      if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+      event.preventDefault()
+      open(event.key === 'ArrowUp')
+    }
+    menu.onkeydown = event => {
+      const index = rows.indexOf(document.activeElement)
+      const target = {
+        ArrowDown: (index + 1) % rows.length,
+        ArrowUp: (index + rows.length - 1) % rows.length,
+        Home: 0,
+        End: rows.length - 1,
+      }[event.key]
+      if (target !== undefined) {
+        event.preventDefault()
+        rows[target].focus()
+      }
+    }
+    group.append(toggle, menu)
+  }
+
+  select(choices[0])
+  return { group, select, current: () => current }
+}
+
+export function createSplitToolControl(host, {
+  label = 'Annotation tools',
+  choices = ['rectangle', 'arrow', 'line'],
+  idPrefix = 'vr-annotate-',
+  overrides = { rectangle: ['Box', 'Draw box'] },
+  below = true,
+  onChoose,
+}) {
+  let active = null
+  let opened = null
+  const primaries = new Map()
+
+  function close(restoreFocus = false) {
+    if (!opened) return
+    const { menu, toggle } = opened
+    opened = null
+    menu.hidden = true
+    toggle.setAttribute('aria-expanded', 'false')
+    if (restoreFocus) toggle.focus()
+  }
+
+  function setActive(kind) {
+    active = kind
+    if (kind && choices.includes(kind)) built.select(kind)
+    for (const [button, current] of primaries) button.setAttribute('aria-pressed', String(current === active))
+  }
+
+  const built = createToolGroup({
+    label,
+    choices,
+    idPrefix,
+    below,
+    overrides,
+    getActive: () => active,
+    onChoose: kind => onChoose(active === kind ? null : kind),
+    onOpenMenu: (menu, toggle) => {
+      close()
+      opened = { menu, toggle }
+      menu.hidden = false
+      toggle.setAttribute('aria-expanded', 'true')
+    },
+    onCloseMenu: close,
+    isMenuOpen: toggle => opened?.toggle === toggle,
+    onSelectPrimary: (button, kind) => primaries.set(button, kind),
+  })
+  host.append(built.group)
+
+  document.addEventListener('pointerdown', event => {
+    if (opened && !opened.menu.contains(event.target) && !opened.toggle.contains(event.target)) close()
+  }, true)
+  document.addEventListener('focusin', event => {
+    if (opened && !opened.menu.contains(event.target) && opened.toggle !== event.target) close()
+  })
+  document.addEventListener('keydown', event => {
+    if (!opened) return
+    if (event.key === 'Escape' || event.key === 'Tab') {
+      if (event.key === 'Escape') event.preventDefault()
+      close(true)
+    }
+  })
+
+  return {
+    close,
+    setActive,
+    select: kind => built.select(kind),
+    get active() { return active },
+    get menuOpen() { return Boolean(opened) },
+  }
+}
+
+export function connectSketchToolbar(toolbar, onChoose, { onToggleAnnotations } = {}) {
   let active
   let opened
   const primaries = new Map()
+  const ui = window.LocalhostInspector
+  let eyeBtn = null
+
+  function setAnnotationsVisible(visible) {
+    if (!eyeBtn) return
+    const label = visible ? 'Hide annotations' : 'Show annotations'
+    eyeBtn.setAttribute('aria-pressed', String(visible))
+    eyeBtn.setAttribute('aria-label', label)
+    eyeBtn.title = label
+    eyeBtn.replaceChildren(ui.icon(visible ? 'eye' : 'eyeClosed'))
+  }
+
+  if (onToggleAnnotations && ui) {
+    eyeBtn = ui.element('button', 'vr-dock-icon-btn vr-marks-eye')
+    eyeBtn.type = 'button'
+    setAnnotationsVisible(true)
+    eyeBtn.addEventListener('click', () => onToggleAnnotations())
+    toolbar.append(eyeBtn, ui.element('span', 'vr-dock-sep'))
+  }
 
   function close(restoreFocus = false) {
     if (!opened) return
@@ -42,95 +237,22 @@ export function connectSketchToolbar(toolbar, onChoose) {
   }
 
   for (const [label, choices] of groups) {
-    const group = document.createElement('div')
-    group.className = 'sketch-tool-group'
-    const primary = document.createElement('button')
-    primary.type = 'button'
-    primary.className = 'sketch-tool-primary'
-    let current
-    const rows = []
-    function select(kind) {
-      current = kind
-      const [, action, key, glyph] = settings[kind]
-      primary.innerHTML = icon(glyph)
-      primary.setAttribute('aria-label', action)
-      if (key) primary.setAttribute('aria-keyshortcuts', key)
-      else primary.removeAttribute('aria-keyshortcuts')
-      primary.title = key ? action + ' (' + key + ')' : action
-      primaries.set(primary, kind)
-      primary.setAttribute('aria-pressed', String(active === kind))
-      for (const row of rows) row.setAttribute('aria-checked', String(row.dataset.tool === kind))
-    }
-    primary.onclick = () => {
-      close()
-      onChoose(current)
-    }
-    group.append(primary)
-    if (label) {
-      const toggle = document.createElement('button')
-      toggle.type = 'button'
-      toggle.className = 'sketch-tool-chevron'
-      toggle.innerHTML = chevron
-      toggle.setAttribute('aria-label', label)
-      toggle.setAttribute('aria-haspopup', 'menu')
-      toggle.setAttribute('aria-expanded', 'false')
-      toggle.title = label
-      const menu = document.createElement('div')
-      menu.className = 'sketch-tool-menu'
-      menu.id = 'sketch-tools-' + choices[0]
-      menu.setAttribute('role', 'menu')
-      menu.setAttribute('aria-label', label)
-      toggle.setAttribute('aria-controls', menu.id)
-      menu.hidden = true
-      for (const kind of choices) {
-        const [name, , key, glyph] = settings[kind]
-        const row = document.createElement('button')
-        row.type = 'button'
-        row.tabIndex = -1
-        row.dataset.tool = kind
-        row.setAttribute('role', 'menuitemradio')
-        if (key) row.setAttribute('aria-keyshortcuts', key)
-        row.innerHTML = icon(glyph) + '<span>' + name + '</span>' + (key ? '<kbd aria-hidden="true">' + key.replace('Shift+', '⇧') + '</kbd>' : '')
-        row.onclick = () => {
-          close()
-          select(kind)
-          primary.focus()
-          onChoose(kind)
-        }
-        rows.push(row)
-        menu.append(row)
-      }
-      function open(last = false) {
+    const built = createToolGroup({
+      label,
+      choices,
+      getActive: () => active,
+      onChoose,
+      onOpenMenu: (menu, toggle) => {
         close()
         opened = { menu, toggle }
         menu.hidden = false
         toggle.setAttribute('aria-expanded', 'true')
-        const first = last ? rows.at(-1) : rows.find(row => row.dataset.tool === current)
-        first.focus()
-      }
-      toggle.onclick = () => opened?.toggle === toggle ? close(true) : open()
-      toggle.onkeydown = event => {
-        if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
-        event.preventDefault()
-        open(event.key === 'ArrowUp')
-      }
-      menu.onkeydown = event => {
-        const index = rows.indexOf(document.activeElement)
-        const target = {
-          ArrowDown: (index + 1) % rows.length,
-          ArrowUp: (index + rows.length - 1) % rows.length,
-          Home: 0,
-          End: rows.length - 1,
-        }[event.key]
-        if (target !== undefined) {
-          event.preventDefault()
-          rows[target].focus()
-        }
-      }
-      group.append(toggle, menu)
-    }
-    select(choices[0])
-    toolbar.append(group)
+      },
+      onCloseMenu: close,
+      isMenuOpen: toggle => opened?.toggle === toggle,
+      onSelectPrimary: (button, kind) => primaries.set(button, kind),
+    })
+    toolbar.append(built.group)
   }
 
   document.addEventListener('pointerdown', event => {
@@ -146,7 +268,7 @@ export function connectSketchToolbar(toolbar, onChoose) {
       close(true)
       return
     }
-    if (event.defaultPrevented || opened || toolbar.hidden || !document.body.matches('[data-expanded]:not([data-variant-review], [data-variant-focus])') ||
+    if (event.defaultPrevented || opened || toolbar.hidden || !document.body.matches('[data-expanded]:not([data-variant-review])') ||
         event.repeat || event.isComposing || event.metaKey || event.ctrlKey || event.altKey) return
     const key = (event.shiftKey ? 'Shift+' : '') + event.key.toUpperCase()
     if (key === 'V') {
@@ -162,5 +284,5 @@ export function connectSketchToolbar(toolbar, onChoose) {
       else onChoose(kind)
     }
   })
-  return { close, setActive, get menuOpen() { return Boolean(opened) }, show() { toolbar.hidden = false } }
+  return { close, setActive, setAnnotationsVisible, get menuOpen() { return Boolean(opened) }, show() { toolbar.hidden = false } }
 }

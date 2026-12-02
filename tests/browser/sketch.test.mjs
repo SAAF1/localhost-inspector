@@ -244,9 +244,14 @@ test('use the bottom sketch toolbar, switch tools, and save the new shapes and r
   async function assertDocked() {
     const bar = await toolbar.boundingBox()
     const { width, height } = page.viewportSize()
+    const { leftInset, rightInset } = await page.evaluate(() => {
+      const sb = document.body.hasAttribute('data-sidebar-open') ? document.querySelector('#workspace-sidebar')?.getBoundingClientRect().width || 0 : 0
+      const dk = document.querySelector('#localhost-inspector-dock[data-inspector-open]')?.getBoundingClientRect().width || 0
+      return { leftInset: sb, rightInset: dk }
+    })
     assert.equal(bar.height, 48)
     assert.ok(Math.abs(height - bar.y - bar.height - 12) < 1)
-    assert.ok(Math.abs(bar.x + bar.width / 2 - width / 2) < 1)
+    assert.ok(Math.abs(bar.x + bar.width / 2 - (leftInset + (width - leftInset - rightInset) / 2)) < 2)
   }
 
   await toolbar.waitFor()

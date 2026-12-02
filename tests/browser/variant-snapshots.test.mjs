@@ -112,6 +112,9 @@ test('a saved variant opens from its image at the clicked layer and keeps live w
   })
   await clickPicturedReview('draft')
   await finishMount('draft')
+  await properties.getByRole('textbox', { name: 'Corner radius', exact: true }).waitFor()
+  assert.equal(await page.locator('#workspace-sidebar').isVisible(), false)
+  await page.getByRole('button', { name: 'Dock Inspector', exact: true }).click()
   const review = tree.getByRole('treeitem', { name: 'Review', exact: true })
   await tree.getByRole('treeitem', { name: 'Review', exact: true, selected: true }).waitFor()
   await tree.getByRole('treeitem', { name: 'Overview', exact: true }).last().press('Enter')
@@ -182,6 +185,9 @@ test('a saved variant opens from its image at the clicked layer and keeps live w
     await reopened.keyboard.down('Meta')
     try { await reopened.mouse.click(box.x + 360 * box.width / 900, box.y + 92 * box.height / 600) }
     finally { await reopened.keyboard.up('Meta') }
+    await reopened.locator('iframe[title="Variant properties"]').waitFor()
+    assert.equal(await reopened.locator('#workspace-sidebar').isVisible(), false)
+    await reopened.getByRole('button', { name: 'Dock Inspector', exact: true }).click()
     await reopened.frameLocator('iframe[title="Variant layers"]').getByRole('treeitem',
       { name: 'Review', selected: true, exact: true }).waitFor()
     assert.equal(await tile.frameLocator('iframe').locator('#review').evaluate(n => getComputedStyle(n).left), '300px')

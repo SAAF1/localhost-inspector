@@ -55,18 +55,17 @@ test('the variant Inspector edits, restores, undoes and reverts only the selecte
   const tree = page.frameLocator('iframe[title="Variant layers"]').getByRole('tree', { name: 'Layers' })
   const radius = target => target.locator('#report-action').evaluate(node => getComputedStyle(node).borderTopLeftRadius)
   const original = page.frameLocator('#app-preview')
-  async function activate(id) {
+  async function activate(id, { dock = true } = {}) {
     await page.goto(url + id)
     await page.getByRole('region', { name: 'Review alternatives' }).locator('[data-variant="' + id + '"]').waitFor()
     const control = frame(id).getByRole('button', { name: 'Review' })
     await control.waitFor()
     // The app can render before the canvas finishes centering a deep link.
     // Aim through the cover once the actual control is under it.
-    const cover = page.getByRole('button', { name: 'Interact with ' + id, exact: true })
-    const box = await control.boundingBox()
-    const wrapperBox = await cover.boundingBox()
-    const position = { x: (box.x + box.width / 2 - wrapperBox.x) / wrapperBox.width,
-      y: (box.y + box.height / 2 - wrapperBox.y) / wrapperBox.height }
+    const position = await control.evaluate(node => {
+      const rect = node.getBoundingClientRect()
+      return { x: (rect.left + rect.width / 2) / window.innerWidth, y: (rect.top + rect.height / 2) / window.innerHeight }
+    })
     await page.waitForFunction(({ id, position }) => {
       const cover = document.querySelector('[data-variant="' + CSS.escape(id) + '"] > button')
       const bounds = cover?.getBoundingClientRect()
@@ -77,6 +76,11 @@ test('the variant Inspector edits, restores, undoes and reverts only the selecte
     await page.keyboard.down('Meta')
     try { await page.mouse.click(target.x + target.width / 2, target.y + target.height / 2) }
     finally { await page.keyboard.up('Meta') }
+    await properties.getByRole('textbox', { name: 'Corner radius', exact: true }).waitFor()
+    if (!dock) return
+    if (!await page.locator('#workspace-sidebar').isVisible()) {
+      await page.getByRole('button', { name: 'Dock Inspector', exact: true }).click()
+    }
     const draft = tree.getByRole('treeitem', { name: id, exact: true })
     const row = draft.getByRole('treeitem', { name: 'Review', selected: true, exact: true })
     await row.waitFor()
@@ -91,7 +95,15 @@ test('the variant Inspector edits, restores, undoes and reverts only the selecte
     await input.press('Enter')
     await properties.getByRole('tab', { name: 'Edits ' + count, exact: true }).waitFor()
   }
-  await activate('summary')
+  // With UI hidden, Command-click floats Variant properties without unhiding the sidebar and still allows editing.
+  await activate('summary', { dock: false })
+  assert.equal(await page.locator('#workspace-sidebar').isVisible(), false)
+  assert.equal(await page.locator('#localhost-inspector-dock').getAttribute('data-inspector-floating'), '')
+  await setRadius(18, 1)
+  assert.equal(await radius(frame('summary')), '18px')
+  assert.equal(await page.locator('#workspace-sidebar').isVisible(), false)
+  await page.getByRole('button', { name: 'Dock Inspector', exact: true }).click()
+  await tree.getByRole('treeitem', { name: 'Review', selected: true, exact: true }).waitFor()
   await page.keyboard.down('Meta')
   try {
     await frame('summary').getByRole('heading', { name: 'Overview' }).hover()
@@ -100,8 +112,6 @@ test('the variant Inspector edits, restores, undoes and reverts only the selecte
     assert.equal(await hovered.getAttribute('aria-selected'), 'false')
   } finally { await page.keyboard.up('Meta') }
   await tree.locator('[data-hovered]').waitFor({ state: 'hidden' })
-  await setRadius(18, 1)
-  assert.equal(await radius(frame('summary')), '18px')
   assert.equal(await radius(frame('activity')), '4px')
   assert.equal(await radius(original), '4px')
   await page.reload()

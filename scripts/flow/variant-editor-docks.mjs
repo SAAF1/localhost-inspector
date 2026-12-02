@@ -1,10 +1,27 @@
 // Retain a mounted dock with its live app. Switching frames must preserve edits,
 // active operations and the Inspector's DOM references.
-export function createVariantEditorDocks(originalDock) {
+export function createVariantEditorDocks(originalDock, { onOpenFeedback } = {}) {
   const docks = new Map()
+  function syncMode(frame, dock = docks.get(frame)) {
+    const floating = originalDock.hasAttribute('data-inspector-floating')
+    dock?.contentWindow?.postMessage({ type: 'variant-dock-mode', floating }, frame.origin)
+  }
+  window.addEventListener('message', event => {
+    if (event.data?.type !== 'variant-open-feedback') return
+    for (const [frame, dock] of docks) {
+      if (dock.contentWindow === event.source && event.origin === frame.origin) {
+        onOpenFeedback?.()
+        return
+      }
+    }
+  })
+  new MutationObserver(() => {
+    for (const [frame, dock] of docks) if (!dock.hidden) syncMode(frame, dock)
+  }).observe(originalDock, { attributes: true, attributeFilter: ['data-inspector-open', 'data-inspector-floating'] })
   function connect(frame) {
     const dock = docks.get(frame)
     if (!dock?.contentWindow) return
+    syncMode(frame, dock)
     for (let i = 0; i < window.frames.length; i++) {
       if (window.frames[i] !== dock.contentWindow) continue
       frame.app.contentWindow.postMessage({ type: 'mount-variant-editor', index: i }, frame.origin)
@@ -32,6 +49,7 @@ export function createVariantEditorDocks(originalDock) {
       dock.id = 'variant-properties'
       dock.title = 'Variant properties'
       dock.hidden = false
+      syncMode(frame, dock)
     },
     hide(frame) {
       const dock = docks.get(frame)

@@ -48,17 +48,19 @@
   ui.createPendingEdits = ({ host, root, panel, get, locate, openEdit, removeEdit, setPreviewVisibility, refresh, highlight }) => {
     const design = get('design-tab')
     const edits = get('edits-tab')
+    const feedback = get('feedback-tab')
     const launcher = get('pending-launcher')
     const view = get('pending-view')
     view.tabIndex = -1
     const designView = get('design-view')
+    const feedbackView = get('feedback-view')
     const list = get('pending-list')
     const order = get('pending-order')
     const sectionCount = get('pending-section-count')
     const discardAll = get('discard-all-pending')
     let records = []
     let currentRoute
-    let current = false
+    let activeTab = 'design'
     let floating = false
     let recent = false
     let selectedId
@@ -74,31 +76,47 @@
     }
 
     function selectTab(value) {
-      current = value
+      const next = typeof value === 'string' ? value : value ? 'edits' : 'design'
+      if (next === 'feedback' && !feedback) return
+      if (next === 'feedback' && host.parentElement?.id === 'variant-dock') {
+        host.dispatchEvent(new Event('workspace-open-feedback', { bubbles: true }))
+        return
+      }
+      activeTab = next
       close()
       highlight(null)
       sync()
-      if (value) {
+      host.dispatchEvent(new CustomEvent('inspector-tab-change', { detail: { tab: activeTab } }))
+      if (activeTab === 'edits') {
         host.dispatchEvent(new CustomEvent('inspector-edits-opened'))
         refresh()
       }
     }
 
     function sync() {
+      const isDesign = activeTab === 'design'
+      const isEdits = activeTab === 'edits'
+      const isFeedback = activeTab === 'feedback'
       if (!records.length) floating = false
       if (host.dataset.pendingCount !== String(records.length)) host.dataset.pendingCount = String(records.length)
+      if (host.dataset.inspectorTab !== activeTab) host.dataset.inspectorTab = activeTab
       host.toggleAttribute('data-pending-open', floating)
       edits.textContent = records.length ? 'Edits ' + records.length : 'Edits'
       launcher.querySelector('span').textContent = records.length
       launcher.setAttribute('aria-label', 'Pending edits, ' + records.length)
       launcher.setAttribute('aria-expanded', String(floating))
       launcher.hidden = !records.length || !panel.hidden || host.hasAttribute('data-workspace-toolbar')
-      design.setAttribute('aria-selected', String(!current))
-      edits.setAttribute('aria-selected', String(current))
-      design.tabIndex = current ? -1 : 0
-      edits.tabIndex = current ? 0 : -1
-      designView.hidden = current
-      view.hidden = !floating && !current
+      design.setAttribute('aria-selected', String(isDesign))
+      edits.setAttribute('aria-selected', String(isEdits))
+      design.tabIndex = isDesign ? 0 : -1
+      edits.tabIndex = isEdits ? 0 : -1
+      if (feedback) {
+        feedback.setAttribute('aria-selected', String(isFeedback))
+        feedback.tabIndex = isFeedback ? 0 : -1
+      }
+      designView.hidden = !isDesign
+      view.hidden = !floating && !isEdits
+      if (feedbackView) feedbackView.hidden = !isFeedback
       view.setAttribute('role', floating ? 'region' : 'tabpanel')
       if (floating) {
         view.removeAttribute('aria-labelledby')
@@ -111,7 +129,7 @@
       const container = floating ? root : panel
       if (order.getAttribute('aria-expanded') === 'true' && (view.hidden || view.parentNode !== container)) ui.closeMenu()
       if (floating && view.parentNode !== root) root.append(view)
-      if (!floating && view.parentNode !== panel) panel.insertBefore(view, get('inspector-footer'))
+      if (!floating && view.parentNode !== panel) panel.insertBefore(view, feedbackView ?? get('inspector-footer'))
       const sortLabel = sortOptions[Number(recent)][1]
       order.firstElementChild.textContent = sortLabel
       order.setAttribute('aria-label', 'Sort pending edits: ' + sortLabel)
@@ -122,7 +140,7 @@
       }
       const focus = root.activeElement?.dataset.editId
       const action = root.activeElement?.className
-      if (current || floating) renderList()
+      if (isEdits || floating) renderList()
       if (focus) Array.from(list.querySelectorAll('[data-edit-id]'))
         .find(button => button.dataset.editId === focus && button.className === action)?.focus({ preventScroll: true })
     }
@@ -210,8 +228,13 @@
     if (discardAll) discardAll.onclick = () => get('reset')?.click()
     host.addEventListener('toggle-pending-edits', toggle)
     host.addEventListener('inspector-visibility', () => controls.syncVisibility())
-    design.onclick = () => selectTab(false)
-    edits.onclick = () => selectTab(true)
+    host.addEventListener('select-workspace-tab', event => {
+      const tab = event.detail?.tab
+      if (tab === 'design' || tab === 'edits' || (tab === 'feedback' && feedback)) selectTab(tab)
+    })
+    design.onclick = () => selectTab('design')
+    edits.onclick = () => selectTab('edits')
+    if (feedback) feedback.onclick = () => selectTab('feedback')
     order.setAttribute('aria-haspopup', 'menu')
     order.setAttribute('aria-expanded', 'false')
     order.onclick = () => {
@@ -249,13 +272,14 @@
     window.addEventListener('pageshow', event => { if (event.persisted) watchOutside() })
     const controls = {
       markSelected,
-      showEdits: () => selectTab(true),
-      showDesign: () => { if (current || floating) selectTab(false) },
+      showEdits: () => selectTab('edits'),
+      showDesign: () => { if (activeTab !== 'design' || floating) selectTab('design') },
+      showFeedback: () => { if (feedback && (activeTab !== 'feedback' || floating)) selectTab('feedback') },
       update(next, route, visibilityAvailable = canToggleVisibility) {
         if (Array.isArray(next)) records = next
         canToggleVisibility = visibilityAvailable
         currentRoute = route
-        if (current || floating || edits.textContent !== (records.length ? 'Edits ' + records.length : 'Edits')) sync()
+        if (activeTab === 'edits' || floating || edits.textContent !== (records.length ? 'Edits ' + records.length : 'Edits')) sync()
       },
       setDisabled(value) {
         if (disabled === value) return

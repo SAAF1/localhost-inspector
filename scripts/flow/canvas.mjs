@@ -6,6 +6,8 @@ import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 import { canvasActivity, recordResponse } from './canvas-activity.mjs'
+import { runContextCli } from './context-cli.mjs'
+import { stageVariantContext, validateContextInput } from './context-docs.mjs'
 
 const marker = 'canvas-project.json'
 const captureFile = /^(map\.json|audit\.json|previews\.json|frame-\d+(?:\.png|-thumb\.webp|-(desktop|tablet|phone)(-hug)?(-2x)?\.webp))$/
@@ -81,9 +83,13 @@ async function register(path, record) {
   } finally { await rm(staging, { force: true }) }
 }
 
-async function add(directory, id, anchor, label, preview, route, source, section, note, steps) {
+async function add(directory, id, anchor, label, preview, route, source, section, note, steps, context) {
   if (!(await canvasProject(directory))) throw Error('Expected an initialized canvas')
   if (!validId.test(id) || !label.trim() || !route.startsWith('/') || new URL(route, 'http://localhost').origin !== 'http://localhost') throw Error('Invalid variant ID, label or route')
+  if (context?.raw !== undefined) validateContextInput(context.raw)
+  if (context?.steps) {
+    for (const raw of Object.values(context.steps)) validateContextInput(raw)
+  }
   const map = await json(join(directory, 'map.json'))
   if (!map.frames.some(frame => frame.id === anchor)) throw Error('Unknown anchor frame')
   const root = await realpath(preview)
@@ -100,16 +106,33 @@ async function add(directory, id, anchor, label, preview, route, source, section
     } })
     if (source) await register(join(stage, 'source.json'), { path: relative(await realpath(directory), await realpath(source)) })
     await writeFile(join(stage, 'frame.json'), JSON.stringify({ id, anchor, label, route, section, note, steps, created: Date.now() }))
+    if (context?.raw !== undefined) {
+      await stageVariantContext(stage, { id, kind: steps ? 'flow' : 'variant', anchor, derivedFrom: context.derivedFrom }, context.raw)
+    }
+    if (steps && context?.steps) {
+      for (const [stepKey, raw] of Object.entries(context.steps)) {
+        await stageVariantContext(join(stage, 'steps', stepKey), { id: `${id}~${stepKey}`, kind: 'step', anchor }, raw)
+      }
+    }
     await rename(stage, join(variants, id))
   } finally { await rm(stage, { recursive: true, force: true }) }
 }
 
+async function resolveManifestContext(value, baseDir) {
+  if (value === undefined) return undefined
+  if (typeof value !== 'string') throw Error('Expected manifest context to be a markdown string or file path')
+  if (value.startsWith('---\n') || value.startsWith('---\r\n')) return value
+  return readFile(resolve(baseDir, value), 'utf8')
+}
+
 async function addFlow(directory, id, anchor, preview, manifest, source) {
-  const { section, steps } = await json(manifest)
+  const manifestDir = dirname(resolve(manifest))
+  const { section, steps, context: flowContext } = await json(manifest)
   if (typeof section !== 'string' || !section.trim() || !Array.isArray(steps) || !steps.length)
     throw Error('A flow needs a section name and an ordered list of steps')
   const keys = new Set()
-  const entries = steps.map(({ key, label, route, note, reviewNote, sectionPath }) => {
+  const stepContexts = {}
+  const entries = await Promise.all(steps.map(async ({ key, label, route, note, reviewNote, sectionPath, context }) => {
     if (typeof key !== 'string' || !validId.test(key) || keys.has(key.toLowerCase()) ||
         typeof label !== 'string' || !label.trim() || typeof route !== 'string' ||
         !route.startsWith('/') || new URL(route, 'http://localhost').origin !== 'http://localhost' ||
@@ -118,9 +141,13 @@ async function addFlow(directory, id, anchor, preview, manifest, source) {
     if (sectionPath !== undefined && (!Array.isArray(sectionPath) || sectionPath.length > 8 ||
         sectionPath.some(name => typeof name !== 'string' || !name.trim()))) throw Error('Invalid section path for ' + key)
     keys.add(key.toLowerCase())
+    if (context !== undefined) stepContexts[key] = await resolveManifestContext(context, manifestDir)
     return { key, label, route, note, reviewNote, sectionPath }
-  })
-  await add(directory, id, anchor, section, preview, entries[0].route, source, section, undefined, entries)
+  }))
+  const raw = await resolveManifestContext(flowContext, manifestDir)
+  const hasContext = raw !== undefined || Object.keys(stepContexts).length > 0
+  await add(directory, id, anchor, section, preview, entries[0].route, source, section, undefined, entries,
+    hasContext ? { raw, steps: stepContexts } : undefined)
 }
 
 async function withSourcePreview(source, config, stdio, save) {
@@ -133,9 +160,10 @@ async function withSourcePreview(source, config, stdio, save) {
   } finally { await rm(stage, { recursive: true, force: true }) }
 }
 
-export async function addSourceVariant(directory, id, anchor, label, route, source, section, note) {
+export async function addSourceVariant(directory, id, anchor, label, route, source, section, note, context) {
+  if (context?.raw !== undefined) validateContextInput(context.raw)
   await withSourcePreview(source, undefined, ['ignore', 2, 2], output =>
-    add(directory, id, anchor, label, output, route, source, section, note))
+    add(directory, id, anchor, label, output, route, source, section, note, undefined, context))
 }
 
 async function attachSource(directory, id, source) {
@@ -198,16 +226,28 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
     await withSourcePreview(source, config, 'inherit', output => addFlow(directory, id, anchor, output, manifest, source))
   }
   else if (command === 'add-flow' && (args.length === 5 || args.length === 6)) await addFlow(...args)
+  else if (command === 'context' || command === 'section' || command === 'marks') {
+    const resolveDir = async target => {
+      const directory = await canvasProject(target) ? target : await linkedCanvas(target) ?? target
+      if (!(await canvasProject(directory))) throw Error('Supply an initialized canvas directory or an app bound to a canvas.')
+      return directory
+    }
+    console.log(JSON.stringify(await runContextCli(command, args, resolveDir), null, 2))
+  }
   else if (command === 'add') {
     const options = new Map()
-    while (args.at(-2) === '--section' || args.at(-2) === '--note') {
+    while (['--section', '--note', '--context', '--derived-from'].includes(args.at(-2))) {
       const value = args.pop().trim()
       const flag = args.pop()
       if (!value || options.has(flag)) throw Error('Expected one value for ' + flag)
       options.set(flag, value)
     }
     if (args.length !== 6 && args.length !== 7) throw Error('Expected ID, anchor, label, preview and route')
-    await add(...args.slice(0, 6), args[6], options.get('--section'), options.get('--note'))
+    if (options.has('--derived-from') && !options.has('--context')) throw Error('Supply --context when using --derived-from')
+    const context = options.has('--context')
+      ? { raw: await readFile(options.get('--context'), 'utf8'), derivedFrom: options.get('--derived-from') }
+      : undefined
+    await add(...args.slice(0, 6), args[6], options.get('--section'), options.get('--note'), undefined, context)
   }
-  else throw Error('Usage: canvas.mjs activity CANVAS_OR_APP | respond CANVAS_OR_APP ID [ID ...] | components PROJECT (--used-in SOURCE_FILE | --find COMPONENT_NAME) | export CANVAS ZIP BUILT_ORIGINAL [PORTABLE_INSPECTOR_STATE_JSON] | import ZIP NEW_CANVAS | init CANVAS MAP [APP_DIRECTORY] | bind CANVAS APP_DIRECTORY | attach-source CANVAS ID EDITABLE_SOURCE | add-flow CANVAS ID ANCHOR BUILT_PREVIEW MANIFEST_JSON [EDITABLE_SOURCE] | add CANVAS ID ANCHOR LABEL BUILT_PREVIEW ROUTE [EDITABLE_SOURCE] [--section NAME] [--note TEXT]')
+  else throw Error('Usage: canvas.mjs activity CANVAS_OR_APP | respond CANVAS_OR_APP ID [ID ...] | context|section|marks <subcommand> CANVAS_OR_APP ... | components PROJECT (--used-in SOURCE_FILE | --find COMPONENT_NAME) | export CANVAS ZIP BUILT_ORIGINAL [PORTABLE_INSPECTOR_STATE_JSON] | import ZIP NEW_CANVAS | init CANVAS MAP [APP_DIRECTORY] | bind CANVAS APP_DIRECTORY | attach-source CANVAS ID EDITABLE_SOURCE | add-flow CANVAS ID ANCHOR BUILT_PREVIEW MANIFEST_JSON [EDITABLE_SOURCE] | add CANVAS ID ANCHOR LABEL BUILT_PREVIEW ROUTE [EDITABLE_SOURCE] [--section NAME] [--note TEXT] [--context FILE] [--derived-from ID]')
 }

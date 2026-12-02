@@ -210,7 +210,7 @@ test('flow navigation lives in Layers and opens the selected screen on the canva
   try {
     await h.open()
     const sidebar = h.page.locator('#workspace-sidebar')
-    await sidebar.getByRole('button', { name: 'All variants', exact: true }).waitFor()
+    await sidebar.getByRole('navigation', { name: 'Variant sections' }).waitFor()
     assert.equal(await sidebar.locator('.flow-roster').count(), 0)
     await h.page.locator('#flow-toggle').click()
     await sidebar.getByRole('button', { name: 'Show flows' }).click()

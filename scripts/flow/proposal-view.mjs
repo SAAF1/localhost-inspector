@@ -170,6 +170,7 @@ function previewFrame(map, anchor, label, name, url, gap, variant, inspect, defi
   let revealTimer
   let speculative = false
   let waitingForColdPoint = false
+  let openedByCommand = false
   function removePicture() {
     speculative = false
     waitingForColdPoint = false
@@ -195,7 +196,7 @@ function previewFrame(map, anchor, label, name, url, gap, variant, inspect, defi
       url = next
       inspection.origin = next.origin
       app.src = next.href
-      if (app.isConnected && !app.inert) inspect?.(inspection, 'start')
+      if (app.isConnected && !app.inert) inspect?.(inspection, 'start', { command: openedByCommand })
     } catch {
       if (request.signal.aborted || !app.isConnected) return
       app.inert = true
@@ -259,6 +260,7 @@ function previewFrame(map, anchor, label, name, url, gap, variant, inspect, defi
   map.append(wrapper)
 
   function stop(focus) {
+    openedByCommand = false
     if (!app.inert && variant) {
       if (url) {
         app.contentWindow.postMessage('stop-inspecting-variant', url.origin)
@@ -281,6 +283,7 @@ function previewFrame(map, anchor, label, name, url, gap, variant, inspect, defi
     point = undefined
   }
   function open(event) {
+    openedByCommand = Boolean(event?.metaKey)
     waitingForColdPoint = Boolean(picture && event?.metaKey && event.detail)
     speculative = false
     cover.removeAttribute('title')
@@ -302,7 +305,7 @@ function previewFrame(map, anchor, label, name, url, gap, variant, inspect, defi
         x: (event.clientX - rect.left) * app.offsetWidth / rect.width - app.clientLeft,
         y: (event.clientY - rect.top) * app.offsetHeight / rect.height - app.clientTop,
       } : undefined
-      if (url) inspect?.(inspection, 'start')
+      if (url) inspect?.(inspection, 'start', { command: openedByCommand })
     }
     app.inert = false
     if (variant) sendPoint()
@@ -381,6 +384,10 @@ function previewFrame(map, anchor, label, name, url, gap, variant, inspect, defi
       if (Number.isFinite(x) && Number.isFinite(y)) inspect?.(inspection, 'focus-layer', { x, y })
       return
     }
+    if (variant && event.data?.type === 'variant-pointerdown') {
+      if (!event.data.metaKey) inspect?.(inspection, 'blur-floating')
+      return
+    }
     if (event.data === 'leave-linked-frame') { stop(true); return }
     const wheel = event.data
     if (wheel?.type !== 'canvas-preview-wheel' ||
@@ -395,7 +402,7 @@ function previewFrame(map, anchor, label, name, url, gap, variant, inspect, defi
   }
   function outside(event) {
     if (!app.inert && !wrapper.contains(event.target) &&
-        !(variant && event.composedPath().some(node => node.matches?.('#workspace-sidebar,#variant-properties,#localhost-inspector-dock')))) stop(false)
+        !(variant && event.composedPath().some(node => node.matches?.('#workspace-sidebar,#variant-properties,#localhost-inspector-dock,#inspector-toggle')))) stop(false)
   }
   // Inactive pictures cannot send app messages or own a selection.
   function listen() {
