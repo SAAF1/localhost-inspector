@@ -22,6 +22,9 @@
     const dimension = axis => {
       const title = axis === 'width' ? 'Width' : 'Height'
       const current = controls.value(axis)
+      const inline = node.style.getPropertyValue(axis)
+      const seed = ui.scrubPixels(ui.dimensionMatches(inline, current) ? inline : current)
+      const fixed = Number.isFinite(seed)
       const options = /^-?[\d.]+px$/.test(current) ? [['fixed', 'Fixed ' + axis + ' (' + current.slice(0, -2) + ')']] : []
       if (axis === 'width' && ui.widthModes(node).length) options.push(['fill', 'Fill container'], ['hug', 'Hug contents'])
       for (const bound of ['min', 'max']) {
@@ -30,6 +33,8 @@
       }
       return controls.numeric(axis, title, null, {
         prefix: axis === 'width' ? 'W' : 'H',
+        displayValue: fixed ? String(seed) : undefined,
+        scrub: fixed && { seed },
         menu: { label: title + ' resizing', options, choose: choice => {
           if (choice.startsWith('min-') || choice.startsWith('max-')) add(choice)
           else controls.change(axis, choice === 'fixed' ? current : choice === 'fill' ? '100%' : 'fit-content')
@@ -48,6 +53,7 @@
         const actual = meaningful(property)
         fields.push(ui.stack(label, controls.numeric(property, label, bound + (axis === 'width' ? 'Width' : 'Height'), {
           value: actual ? current : '', placeholder: bound[0].toUpperCase() + bound.slice(1) + ' ' + (axis === 'width' ? 'W' : 'H'),
+          scrub: { seed: ui.scrubPixels(actual ? current : bound === 'min' ? '0px' : controls.value(axis)) },
           menu: { label: label + ' options', options: [['remove', 'Remove ' + bound + ' ' + axis]], choose: () => {
             if (!actual) { pending.delete(property); refresh(); return }
             run(async () => {

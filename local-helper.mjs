@@ -437,7 +437,7 @@ async function handle(message) {
   await atomic(file, journal)
   if (removed.length) await removeVisualEvidence(root, binding, removed.map(edit => edit.id))
   return { file, ...value,
-    ...(binding.visualEvidence === true && ['save', 'saveTextStyle', 'saveSharedPadding', 'savePairedPadding', 'saveCornerRadii', 'saveStroke'].includes(message.type) ? { visualEvidence: true } : {}),
+    ...(binding.visualEvidence === true && ['save', 'saveTextStyle', 'saveSharedPadding', 'savePairedPadding', 'saveCornerRadii', 'saveFlexLayout', 'saveGap', 'saveStroke'].includes(message.type) ? { visualEvidence: true } : {}),
   }
 }
 const helperPort = Number(process.env.INSPECTOR_HELPER_PORT || 5188)

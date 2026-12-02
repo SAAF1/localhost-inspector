@@ -119,6 +119,7 @@
   ui.textEditing.bind(() => !busy && !comparing && !loadingRoute && journalRevision !== null &&
     (isCanvasExpanded?.() || !panel.hidden), editText)
   function renderSelection() {
+    numericScrub?.cancel()
     selectionVersion++
     strokeScope = null
     strokeError = ''
@@ -138,7 +139,7 @@
     }).catch(() => {})
   }
   const revertDialog = ui.createRevertDialog(root)
-  const { apply, remove, temporary, discardTemporary } = ui.createStylePreview(() => ({
+  const { apply, scrub, remove, temporary, discardTemporary } = ui.createStylePreview(() => ({
     colorCatalog, spacingCatalog, textStyleCatalog,
   }))
   const recovery = ui.createPreviewRecovery({
@@ -154,6 +155,7 @@
   let scopeHovered = false
   let paddingOutlineMembers = []
   let busy = false
+  let numericScrub = null
   let loadingRoute = true
   let comparing = false
   let recoveryScheduled = false
@@ -179,6 +181,7 @@
   let templatePreviews = false
   let templateSourcePreviews = false
   let templatePaddingPreviews = false
+  let groupedGapPreviews = false
   let previewVisibility = false
   let projectWideRevert = false
   let refreshing = false
@@ -403,6 +406,66 @@
     return node.isConnected && !overlayFor(node) && (property === 'button-size'
       ? Boolean(ui.buttonSize.currentSize(node, buttonSizeKey)) : ui.supported(property, node))
   }
+  function canScrub({ target, properties }) {
+    return properties.every(property => {
+      if (!canEdit(target, property) || !ui.canRestoreStrokeDeclaration(target.style, property)) return false
+      if (property.startsWith('padding-') && !ui.supportsSpacingVariable(target, property)) return false
+      const names = [property]
+      if (/^border-.+-radius$/.test(property)) names.push('border-radius')
+      if (property === 'row-gap' || property === 'column-gap') names.push('gap')
+      return names.every(name => !/\bvar\(/i.test(
+        target.style.getPropertyValue(name) || ui.authoredProperty(target, name) || '',
+      ))
+    })
+  }
+  function beginNumericScrub(selected, version, plan, available, cleanup) {
+    const { target, properties, seed, changes, submit } = plan
+    const path = currentRoute
+    const revision = journalRevision
+    const selectedVersion = selectionVersion
+    const frame = readFrameState()
+    const identity = ui.describePreviewTarget(target)
+    const validTarget = () => available() && host.isConnected && !busy && !comparing && !loadingRoute &&
+      revision !== null && journalRevision === revision && isCurrentRoute(path, version) && readFrameState() === frame &&
+      selectedVersion === selectionVersion && selection.current === selected && selected.contains(target) &&
+      ui.matchesPreviewTarget(target, identity) && properties.every(property => canEdit(target, property)) &&
+      (!plan.valid || plan.valid())
+    if (numericScrub || !validTarget() || !canScrub(plan)) return null
+    const declaration = scrub(target, properties)
+    const valid = () => validTarget() && declaration.owns()
+    function cancel() {
+      if (numericScrub !== session) return
+      declaration.clear()
+      numericScrub = null
+      cleanup()
+      selection.syncOutline()
+      queueRecovery()
+    }
+    const session = {
+      valid,
+      cancel,
+      preview(value) {
+        if (!valid()) { cancel(); return false }
+        try {
+          declaration.clear()
+          if (value !== seed) declaration.replace(changes(value))
+          selection.syncOutline()
+          return true
+        } catch (error) {
+          cancel()
+          status(error.message, true)
+          return false
+        }
+      },
+      finish(value) {
+        const save = valid() && value !== seed
+        cancel()
+        if (save) void run(() => submit(value))
+      },
+    }
+    numericScrub = session
+    return session
+  }
   function overlayFor(node) {
     const overlay = node?.closest('[role=menu], [role=dialog], [role=alertdialog], [role=listbox], dialog[open], :popover-open')
     // The workspace panel sits outside the app document and its dialog focus trap.
@@ -437,6 +500,8 @@
     editsUI.setDisabled(writesUnavailable || comparing)
   }
   function renderFields({ keepPopup = false } = {}) {
+    if (numericScrub?.valid()) return
+    numericScrub?.cancel()
     ui.dismissTooltip()
     if (!keepPopup) ui.closeMenu()
     renderActions()
@@ -469,6 +534,11 @@
       (hasSelection || (roots.length === selection.group.length && roots.every((item, i) => item === selection.group[i])))
     const strokeSelection = selectionVersion
     const strokeSelected = () => strokeSelection === selectionVersion && stillSelected()
+    const requireLayoutTarget = () => {
+      if (!strokeSelected() || !node.isConnected || comparing || loadingRoute || journalRevision === null) {
+        throw Error('Selection changed. Try the edit again.')
+      }
+    }
     const palette = {
       disabled: comparing || loadingRoute || journalRevision === null, run,
       locate: targets => {
@@ -509,6 +579,15 @@
         palette, component: currentComponent, previewComponentProperty, editText, node, style: getComputedStyle(node), disabled: comparing || loadingRoute || journalRevision === null, run, colorCatalog, spacingCatalog,
         paddingCount: verticalPadding.members.length > 1 ? verticalPadding.members.length : 0,
         paddingTemplate: verticalPadding.template,
+        scrubPaddingPair: axis => {
+          const scope = axis === 'vertical' ? verticalPadding : paddingScope(node, axis)
+          return !scope.template && !scope.members.length && !scope.blocked
+        },
+        groupedGapPreviews,
+        commitScrubGap: changes => commitStyleGroup(node, version, changes, 'saveGap'),
+        canScrub,
+        beginNumericScrub: (plan, available, cleanup) => beginNumericScrub(node, version, plan, available, cleanup),
+        commitScrubEdit: (target, property, requested) => commitEdit(target, property, requested),
         previewRelated: resolve => selection.previewRelated(resolve && (() =>
           selection.current === node ? resolve() : null)),
         selectRelated: target => {
@@ -532,6 +611,33 @@
           return commitEdit(node, property, requested, undefined, true)
         },
         commitCorners: requested => commitCorners(node, version, requested),
+        commitGap: (property, requested) => {
+          requireLayoutTarget()
+          return commitGap(node, version, property, requested)
+        },
+        detachGap: property => {
+          requireLayoutTarget()
+          const style = getComputedStyle(node)
+          const bound = property === 'gap' ? ui.gapAxes.every(axis => ui.gapBinding(node, axis)) : ui.gapBinding(node, property)
+          const value = style.getPropertyValue(property)
+          if (!bound || !ui.supportsPhysicalGaps(style) || style.flexWrap === 'nowrap' || !/^\d+(?:\.\d+)?px$/.test(value)) {
+            throw Error('The gap variable changed. Select the current gap to detach it.')
+          }
+          return commitEdit(node, property, value, undefined, true)
+        },
+        changeFlowDirection: requested => {
+          requireLayoutTarget()
+          return changeFlowDirection(node, version, requested)
+        },
+        changeGapMode: (property, automatic) => {
+          requireLayoutTarget()
+          const style = getComputedStyle(node)
+          if (property === 'align-content' && (!ui.supportsPhysicalGaps(style) || style.flexWrap === 'nowrap')) {
+            throw Error('The selected container is no longer wrapped.')
+          }
+          const requested = automatic ? 'space-between' : fixedDistribution(node, property)
+          return commitEdit(node, property, requested, undefined, property === 'align-content')
+        },
         commitPaddingPair: (axis, requested, options) => commitPaddingPair(node, version, axis, axis === 'vertical' ? verticalPadding : paddingScope(node, axis), requested, options),
         detachLocalPaddingPair: async (axis, value) => {
           // Older helpers and shared/template sides keep their existing per-property scope.
@@ -654,6 +760,7 @@
       if (rethrow) throw Error('The inspector is busy.')
       return
     }
+    numericScrub?.cancel()
     const startedRoute = route()
     const version = activeRouteVersion
     const focusedAction = root.activeElement?.closest('.li-panel-actions button')
@@ -713,6 +820,7 @@
   })
   const entry = get('entry')
   const closeInspector = get('close-inspector')
+  host.addEventListener('inspector-visibility', () => { if (panel.hidden) numericScrub?.cancel() })
   function toggleInspector(moveFocus = true) {
     const open = panel.hidden
     ui.dismissTooltip()
@@ -861,24 +969,84 @@
   }
 
   async function commitCorners(node, version, requested) {
+    const properties = ui.corners.map(({ property }) => property)
+    if (properties.some(property => !ui.simpleCornerRadius(getComputedStyle(node).getPropertyValue(property)))) {
+      throw Error('The selected corner radii cannot be edited.')
+    }
+    return commitStyleGroup(node, version, properties.map(property => [property, requested]), 'saveCornerRadii')
+  }
+
+  async function commitGap(node, version, property, requested) {
+    const style = getComputedStyle(node)
+    if (!ui.supportsPhysicalGaps(style)) {
+      if (property === 'gap') return commitEdit(node, property, requested)
+      throw Error('The selected container no longer supports physical gaps.')
+    }
+    const wrapped = style.flexWrap !== 'nowrap'
+    if ((property !== 'gap') !== wrapped) throw Error('The gap controls changed. Try the edit again.')
+    const distribution = wrapped && (property === 'row-gap') !== style.flexDirection.startsWith('column')
+      ? style.alignContent : style.justifyContent
+    if (ui.autoSpacing(distribution)) throw Error('Choose Fixed before editing this gap.')
+    if (wrapped) {
+      if (ui.gapBinding(node, property)) throw Error('Detach the source variable before editing this gap.')
+      return commitEdit(node, property, requested, undefined, true)
+    }
+    if (style.rowGap === style.columnGap && ui.canRestoreLayoutDeclaration(node.style, 'gap') &&
+        !recovery.hasPhysicalGapPreview(node)) {
+      return commitEdit(node, 'gap', requested)
+    }
+    if (ui.gapAxes.some(axis => ui.gapBinding(node, axis))) {
+      throw Error('Detach the source variable before editing this gap.')
+    }
+    return commitStyleGroup(node, version, ui.gapAxes.map(axis => [axis, requested]), 'saveFlexLayout')
+  }
+
+  function fixedDistribution(node, property) {
+    return property === 'justify-content' ? 'start' : recovery.previousFixedDistribution(node, property) ?? 'normal'
+  }
+
+  async function changeFlowDirection(node, version, requested) {
+    const style = getComputedStyle(node)
+    if (style.flexDirection === requested) return
+    const changes = [['flex-direction', requested]]
+    if (ui.supportsPhysicalGaps(style) && style.flexWrap !== 'nowrap' &&
+        style.flexDirection.startsWith('column') !== requested.startsWith('column')) {
+      const main = style.justifyContent
+      const cross = style.alignContent
+      if (main !== cross && (ui.autoSpacing(main) || ui.autoSpacing(cross))) {
+        if (ui.autoSpacing(cross)) changes.push(['justify-content', cross])
+        else changes.push(['justify-content', 'start'])
+        if (ui.autoSpacing(main)) changes.push(['align-content', main])
+        else changes.push(['align-content', fixedDistribution(node, 'align-content')])
+      }
+    }
+    if (changes.length === 1) return commitEdit(node, 'flex-direction', requested)
+    return commitStyleGroup(node, version, changes, 'saveFlexLayout')
+  }
+
+  async function commitStyleGroup(node, version, changes, type) {
+    const layout = type === 'saveFlexLayout' || type === 'saveGap'
+    const label = type === 'saveGap' ? 'gap' : type === 'saveFlexLayout' ? 'flex layout' : 'corner radii'
     const editRoute = currentRoute
     const isCurrent = () => isCurrentRoute(editRoute, version) && selection.current === node
-    const properties = ui.corners.map(({ property }) => property)
-    if (!isCurrent() || comparing || loadingRoute || journalRevision === null || properties.some(property =>
-      !canEdit(node, property) || !ui.simpleCornerRadius(getComputedStyle(node).getPropertyValue(property)))) {
-      throw Error('The selected corner radii cannot be edited.')
+    if (!isCurrent() || comparing || loadingRoute || journalRevision === null || changes.some(([property, value]) =>
+      !canEdit(node, property) || !CSS.supports(property, value) || (layout && !ui.canRestoreLayoutDeclaration(node.style, property)))) {
+      throw Error('The selected ' + label + ' cannot be edited and restored safely.')
     }
     const target = ui.describePreviewTarget(node)
     const entries = []
     const sameTarget = () => isCurrent() && ui.matchesPreviewTarget(node, target)
-    const valid = () => sameTarget() && entries.every(entry => ui.ownsPreviewDeclaration(entry) &&
-      getComputedStyle(node).getPropertyValue(entry.property) === entry.observed)
+    const valid = () => {
+      const style = getComputedStyle(node)
+      return sameTarget() && (!layout || ui.supportsPhysicalGaps(style)) &&
+        entries.every(entry => ui.ownsPreviewDeclaration(entry) && style.getPropertyValue(entry.property) === entry.observed)
+    }
     const rollback = () => { for (const entry of entries.toReversed()) discardTemporary(entry) }
     const frameState = readFrameState()
     const evidence = ++evidenceVersion
     let records, captureEnabled
     try {
-      for (const property of properties) {
+      for (const [property, requested] of changes) {
         if (!sameTarget()) throw Error('Selection changed. Try the edit again.')
         const entry = await apply(node, property, requested, sameTarget)
         entry.liveTarget = target
@@ -887,8 +1055,8 @@
       records = await Promise.all(entries.map(async entry => ({
         ...await editRecord(entry, target, { editRoute, capturedState: frameState }), intent: 'selected occurrence only',
       })))
-      if (!valid() || readFrameState() !== frameState) throw Error('The corner radius target changed. Try the edit again.')
-      captureEnabled = (await write({ type: 'saveCornerRadii', records }, editRoute, version)).visualEvidence === true
+      if (!valid() || readFrameState() !== frameState) throw Error('The ' + label + ' target changed. Try the edit again.')
+      captureEnabled = (await write({ type, records }, editRoute, version)).visualEvidence === true
     } catch (error) {
       rollback()
       throw error
@@ -901,7 +1069,7 @@
     }
     if (attached) for (const entry of entries) temporary.delete(entry)
     records.forEach((record, index) =>
-      recovery.remember({ ...record, group: records[0].id }, attached ? entries[index] : undefined))
+      recovery.remember({ ...record, group: records[0].id, ...(layout ? { layout: true } : {}) }, attached ? entries[index] : undefined))
     if (attached && captureEnabled) {
       ui.captureEditEvidence?.(node, panel, records[0], () => evidence === evidenceVersion && valid())
     }
@@ -1422,6 +1590,7 @@
     templatePreviews = snapshot.templatePreviews === true
     templateSourcePreviews = snapshot.templateSourcePreviews === true
     templatePaddingPreviews = snapshot.templatePaddingPreviews === true
+    groupedGapPreviews = snapshot.groupedGapPreviews === true
     previewVisibility = snapshot.previewVisibility === true
     projectWideRevert = snapshot.projectWideRevert === true
     if (Array.isArray(snapshot.pending)) pendingRows = snapshot.pending
@@ -1440,6 +1609,7 @@
   }
   let currentRoute = route()
   async function loadRoute() {
+    numericScrub?.cancel()
     expandedCorners = new WeakSet()
     const requestedRoute = currentRoute
     const version = ++activeRouteVersion
@@ -1452,6 +1622,7 @@
     templatePreviews = false
     templateSourcePreviews = false
     templatePaddingPreviews = false
+    groupedGapPreviews = false
     previewVisibility = false
     projectWideRevert = false
     colorCatalog = null
@@ -1498,11 +1669,11 @@
     }
   }
   function queueRecovery() {
-    if (recoveryScheduled || !recoveryRequested || busy || loadingRoute || comparing) return
+    if (recoveryScheduled || !recoveryRequested || numericScrub || busy || loadingRoute || comparing) return
     recoveryScheduled = true
     requestAnimationFrame(() => {
       recoveryScheduled = false
-      if (busy || loadingRoute || comparing || route() !== currentRoute) return
+      if (numericScrub || busy || loadingRoute || comparing || route() !== currentRoute) return
       recoveryRequested = false
       if (!recovery.needsRestore) return
       const requestedRoute = currentRoute
@@ -1529,6 +1700,7 @@
     if (!records.length) return
     onRouteChange()
     selection.refresh()
+    if (numericScrub && !numericScrub.valid()) numericScrub.cancel()
     const selected = selection.current
     if (!busy && !loadingRoute && selected?.parentElement) {
       const template = templatePaddingPreviews && ui.templatePreview.of(selected)

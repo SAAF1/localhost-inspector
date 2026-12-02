@@ -31,17 +31,32 @@
         if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); event.currentTarget.click() }
       }
     }
-    const inputEvents = (input, submit, invalidMessage = 'Enter a valid value.', parse) => {
+    const inputEvents = (input, submit, invalidMessage = 'Enter a valid value.', parse, clampMinimum = false) => {
       function clearValidation(input) {
         input.parentElement.querySelector('.li-validation')?.remove()
         input.removeAttribute('aria-invalid')
         input.removeAttribute('aria-describedby')
       }
+      function showValidation(input, messageText = invalidMessage) {
+        const message = ui.element('span', 'li-validation', messageText)
+        message.id = input.id + '-error'
+        message.setAttribute('role', 'alert')
+        input.setAttribute('aria-invalid', 'true')
+        input.setAttribute('aria-describedby', message.id)
+        input.parentElement.append(message)
+      }
       input.oninput = event => clearValidation(event.currentTarget)
+      if (clampMinimum) input.onblur = event => {
+        const input = event.currentTarget
+        // An incomplete numeric draft can leave .value unchanged and emit
+        // no change event, even though the browser marks it invalid.
+        if (input.validity.badInput && !input.hasAttribute('aria-invalid') && !input.readOnly) showValidation(input)
+      }
       input.onkeydown = event => {
         const field = event.currentTarget
         if (field.readOnly || event.isComposing) return
-        if (event.key === 'Escape' && (field.value !== field.defaultValue || field.hasAttribute('aria-invalid'))) {
+        if (event.key === 'Escape' &&
+            (field.value !== field.defaultValue || field.validity.badInput || field.hasAttribute('aria-invalid'))) {
           event.preventDefault()
           event.stopPropagation()
           field.value = field.defaultValue
@@ -57,19 +72,15 @@
       }
       input.onchange = event => {
         const input = event.currentTarget
-        if (!node.isConnected || input.readOnly) return
+        if (!node.isConnected || input.readOnly || input.parentElement.hasAttribute('data-scrubbing')) return
         clearValidation(input)
         if (parse && input.value === input.defaultValue) return
         const result = parse?.(input.value)
         const parser = typeof result === 'object' && result !== null
-        if (!input.checkValidity() || !input.value.trim() || result === false || result?.error) {
+        const belowMinimum = clampMinimum && input.validity.rangeUnderflow
+        if ((!input.checkValidity() && !belowMinimum) || !input.value.trim() || result === false || result?.error) {
           if (parser) input.value = input.defaultValue
-          const message = ui.element('span', 'li-validation', result?.error ?? invalidMessage)
-          message.id = input.id + '-error'
-          message.setAttribute('role', 'alert')
-          input.setAttribute('aria-invalid', 'true')
-          input.setAttribute('aria-describedby', message.id)
-          input.parentElement.append(message)
+          showValidation(input, result?.error)
           return
         }
         if (input.value === input.defaultValue) return
@@ -80,14 +91,23 @@
     const numeric = (property, label, glyph, settings = {}) => {
       const field = ui.element('div', 'li-field')
       if (/^(min|max)-/.test(property)) field.classList.add('li-constraint')
-      if (glyph) field.append(ui.icon(glyph))
-      else if (settings.prefix) field.append(ui.element('span', 'li-prefix', settings.prefix))
+      const leading = glyph ? ui.element('span', 'li-field-glyph') :
+        settings.prefix ? ui.element('span', 'li-prefix', settings.prefix) : null
+      if (glyph) leading.append(ui.icon(glyph))
+      if (leading) field.append(leading)
       const input = ui.element('input')
       input.id = 'control-' + property
       input.setAttribute('aria-label', label)
       if (settings.parse) {
         input.type = 'text'
         input.inputMode = 'decimal'
+      } else {
+        input.type = 'number'
+        input.step = 'any'
+        input.min = property === 'letter-spacing' ? '-20' : '0'
+        input.max = '2000'
+      }
+      if (settings.parse || settings.clampMinimum) {
         input.onfocus = event => {
           if (!event.currentTarget.readOnly) event.currentTarget.select()
         }
@@ -98,18 +118,14 @@
             input.focus()
           }
         }
-      } else {
-        input.type = 'number'
-        input.step = 'any'
-        input.min = property === 'letter-spacing' ? '-20' : '0'
-        input.max = '2000'
       }
       input.disabled = disabled
-      if (settings.readOnly) {
+      if (settings.readOnly || settings.typedReadOnly) {
         input.readOnly = true
         input.setAttribute('aria-readonly', 'true')
       }
-      const current = settings.value ?? settings.displayValue ?? value(property)
+      if (settings.typedReadOnly) field.setAttribute('data-scrub-auto', '')
+      const current = Object.hasOwn(settings, 'value') ? settings.value : settings.displayValue ?? value(property)
       input.defaultValue = settings.displayValue ?? (/^-?[\d.]+px$/.test(current) ? String(parseFloat(current)) : '')
       input.placeholder = settings.placeholder ?? (current ?? 'Mixed')
       input.title = label + (current ? ': ' + current : current === null ? ': Mixed' : '')
@@ -119,10 +135,22 @@
       }
       if (settings.placeholder === 'Auto') input.setAttribute('aria-valuetext', 'Auto')
       else if (current === null) input.setAttribute('aria-valuetext', 'Mixed')
-      inputEvents(input, (entry, parsed) => settings.submit
-        ? settings.submit(settings.parse ? parsed : entry.valueAsNumber)
-        : commit(property, entry.valueAsNumber + 'px'), settings.invalidMessage ?? (property === 'gap' ? 'Enter a valid gap value.' : undefined), settings.parse)
+      inputEvents(input, (entry, parsed) => {
+        const number = entry.valueAsNumber
+        if (!settings.submit) return commit(property, number + 'px')
+        if (settings.parse) return settings.submit(parsed)
+        return settings.submit(settings.clampMinimum ? Math.max(0, number) : number)
+      }, settings.invalidMessage, settings.parse, settings.clampMinimum)
       field.append(input)
+      if (leading && settings.scrub && context.beginNumericScrub && !disabled && !settings.readOnly && !settings.unavailable) {
+        const defaults = {
+          target: node, properties: [property], seed: ui.scrubPixels(current), min: Number(input.min),
+          changes: number => [[property, number + 'px']],
+          submit: number => settings.submit ? settings.submit(number) : context.commitScrubEdit(node, property, number + 'px'),
+        }
+        const plan = { ...defaults, ...settings.scrub }
+        if (Number.isFinite(plan.seed) && context.canScrub(plan)) ui.bindNumericScrub(leading, plan, context.beginNumericScrub, label)
+      }
       if (property === 'font-size') {
         const trigger = button('Font size presets', 'chevronDown', () => {})
         trigger.classList.add('li-field-trigger')
@@ -167,12 +195,12 @@
       attachMenu(trigger, label, options, current, item => change(property, item))
       return trigger
     }
-    const segments = (property, label, options, active = value(property)) => {
+    const segments = (property, label, options, active = value(property), choose = key => change(property, key)) => {
       const group = ui.element('div', 'li-segments')
       group.setAttribute('role', 'group')
       group.setAttribute('aria-label', label)
       for (const [key, title, glyph] of options) {
-        const item = button(title, glyph, () => change(property, key))
+        const item = button(title, glyph, () => choose(key))
         item.setAttribute('aria-pressed', String(key === active))
         group.append(item)
       }

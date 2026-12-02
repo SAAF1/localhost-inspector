@@ -1,21 +1,34 @@
 (() => {
   const ui = window.LocalhostInspector
-  function manualTypographyFields(controls, targets, catalog) {
+  function manualTypographyFields(controls, targets, catalog, commitScrubEdit) {
     const palettes = targets.map(node => ui.fontFamilyOptions(node, catalog))
     const families = [...palettes[0].keys()].filter(value => palettes.every(palette => palette.has(value)))
     const family = controls.select('font-family', 'Font family', families, value =>
       palettes[0].get(value) ?? value.replace(/^["']([^"']+)["'].*$/, '$1').split(',')[0].trim())
     family.disabled ||= !families.some(value => value !== controls.value('font-family'))
+    const scrub = (property, normal) => {
+      if (targets.length !== 1) return false
+      const [target] = targets
+      const current = controls.value(property)
+      return {
+        target, seed: current === 'normal' ? normal : ui.scrubPixels(current),
+        submit: number => commitScrubEdit(target, property, number + 'px'),
+      }
+    }
     return [family,
       ui.row(controls.select('font-weight', 'Font weight', ui.choices.weights, ui.weightName),
         controls.numeric('font-size', 'Font size')),
       ui.row(
-        ui.stack('Line height', controls.numeric('line-height', 'Line height', 'lineHeight')),
-        ui.stack('Letter spacing', controls.numeric('letter-spacing', 'Letter spacing', 'letterSpacing')),
+        ui.stack('Line height', controls.numeric('line-height', 'Line height', 'lineHeight', {
+          scrub: scrub('line-height', 1.2 * ui.scrubPixels(controls.value('font-size'))),
+        })),
+        ui.stack('Letter spacing', controls.numeric('letter-spacing', 'Letter spacing', 'letterSpacing', {
+          scrub: scrub('letter-spacing', 0),
+        })),
       ),
     ]
   }
-  function typographyControls(controls, binding, textStyle, targets, catalog) {
+  function typographyControls(controls, binding, textStyle, targets, catalog, commitScrubEdit) {
     const physical = targets.map(target => ui.physicalTextAlignment(getComputedStyle(target)))
     const alignment = physical.every(value => value === physical[0]) ? physical[0] : null
     const segments = controls.segments('text-align', 'Text alignment', [
@@ -27,7 +40,7 @@
     heading.classList.add('li-color-label')
     const textColor = ui.element('div', 'li-stack li-text-color')
     textColor.append(heading, binding.field)
-    const fontFields = textStyle.field ? [textStyle.field] : manualTypographyFields(controls, targets, catalog)
+    const fontFields = textStyle.field ? [textStyle.field] : manualTypographyFields(controls, targets, catalog, commitScrubEdit)
     const section = ui.section('Typography', ...fontFields,
       ui.stack(alignment === null ? 'Alignment · Mixed' : 'Alignment', ui.row(segments, more)), textColor,
     )
@@ -54,7 +67,8 @@
     }
     const controls = ui.createControls(textContext)
     const binding = ui.colorBinding(context, controls, { property: 'color', label: 'Text color', targets })
-    return typographyControls(controls, binding, ui.textStyleControl?.(context, controls, targets) ?? {}, targets, context.fontFamilies ?? [])
+    return typographyControls(controls, binding, ui.textStyleControl?.(context, controls, targets) ?? {}, targets,
+      context.fontFamilies ?? [], context.commitScrubEdit)
   }
   let expanded = true
   ui.selectionColors = (roots, context) => {

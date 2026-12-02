@@ -7,6 +7,9 @@ const keywords = {
   'flex-direction': ['row','column','row-reverse','column-reverse'],
   'flex-wrap': ['nowrap','wrap','wrap-reverse'],
   'justify-content': ['normal','start','center','end','space-between','space-around','space-evenly','stretch','flex-start','flex-end'],
+  'align-content': ['normal','start','center','end','space-between','space-around','space-evenly','stretch','flex-start','flex-end',
+    'baseline','last baseline', ...['safe', 'unsafe'].flatMap(prefix =>
+      ['start', 'center', 'end', 'flex-start', 'flex-end'].map(position => prefix + ' ' + position))],
   'align-items': ['normal','start','center','end','stretch','baseline','flex-start','flex-end'],
   'justify-items': ['normal','start','center','end','stretch'],
   'text-align': ['start','center','end','left','right','justify'],
@@ -20,7 +23,11 @@ export function validValue(property, value) {
   if (property === 'width' && ['100%', 'fit-content'].includes(value)) return true
   if (['min-width', 'min-height'].includes(property) && value === 'auto') return true
   if (['max-width', 'max-height'].includes(property) && value === 'none') return true
-  if (pixelProperties.has(property)) return /^-?\d+(\.\d+)?px$/.test(value)
+  if (pixelProperties.has(property)) {
+    if (!/^-?\d+(\.\d+)?px$/.test(value)) return false
+    const number = Number.parseFloat(value)
+    return number >= (property === 'letter-spacing' ? -20 : 0) && number <= 2000
+  }
   if (property === 'font-family') return validTextStyleValue(property, value)
   if (property === 'font-weight') return /^(normal|bold|[1-9]00)$/.test(value)
   if (property === 'opacity') return /^(?:0(?:\.\d+)?|1(?:\.0+)?|\.\d+)$/.test(value)

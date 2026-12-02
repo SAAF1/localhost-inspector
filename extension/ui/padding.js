@@ -129,9 +129,14 @@
       const axis = (name, first, second, icon) => {
         const a = padding[first]
         const b = padding[second]
+        const properties = ['padding-' + first, 'padding-' + second]
         return ui.spacingField(context, controls, 'padding-' + name, name === 'horizontal' ? 'Horizontal padding' : 'Vertical padding', icon, {
-          properties: ['padding-' + first, 'padding-' + second],
+          properties,
           value: a === b ? a : '', placeholder: a === b ? a : 'Mixed',
+          scrub: context.scrubPaddingPair?.(name) && {
+            properties, seed: ui.scrubAverage([a, b].map(ui.scrubPixels)),
+            changes: number => properties.map(property => [property, number + 'px']),
+          },
           detachPair: value => context.detachLocalPaddingPair(name, value),
           submitVariable: (value, options) => commitPaddingPair(name, value, options),
           submit: number => commitPaddingPair(name, number + 'px'),

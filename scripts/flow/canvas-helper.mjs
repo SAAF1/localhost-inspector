@@ -5,7 +5,7 @@ import { join } from 'node:path'
 
 const allowed = new Set(('load check colorCatalog spacingCatalog textStyleCatalog fontFamilyCatalog variablesCatalog ' +
   'save saveTextStyleDefinition saveButtonSize saveComponentProperty saveSharedPadding savePairedPadding saveSelectionPaint saveStroke ' +
-  'saveTextStyle saveCornerRadii setPreviewVisibility removeEdit undo reset resetAll').split(' '))
+  'saveTextStyle saveCornerRadii saveFlexLayout saveGap setPreviewVisibility removeEdit undo reset resetAll').split(' '))
 
 export async function canvasHelper(canvas, project, origin, configured) {
   const marker = join(canvas, 'paired-helper.local.json')

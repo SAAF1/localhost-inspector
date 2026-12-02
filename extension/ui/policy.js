@@ -13,10 +13,13 @@
     'table-footer-group', 'table-column', 'table-column-group',
   ])
   ui.canApplyPadding = style => !boxesWithoutPadding.has(style.display)
+  const isFlex = style => ['flex', 'inline-flex'].includes(style.display)
+  ui.supportsPhysicalGaps = style => isFlex(style) && style.writingMode === 'horizontal-tb'
   ui.supported = (property, node, style = getComputedStyle(node)) => {
     if (property === 'padding' || property.startsWith('padding-')) return ui.canApplyPadding(style)
     if (['gap', 'justify-content', 'align-items'].includes(property)) return layouts.has(style.display)
-    if (property === 'flex-direction') return ['flex', 'inline-flex'].includes(style.display)
+    if (property === 'flex-direction') return isFlex(style)
+    if (['row-gap', 'column-gap', 'flex-wrap', 'align-content'].includes(property)) return ui.supportsPhysicalGaps(style)
     if (property === 'justify-items') return style.display.includes('grid')
     if (['border-width', 'border-color'].includes(property)) return style.borderTopStyle !== 'none'
     return true

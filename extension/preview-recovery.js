@@ -392,10 +392,19 @@
       templateIndex.get(edit.id).set(entry.node, [key, entry])
     }
 
-    function detach(id, preserveDeclaration = false) {
+    function shorthandParts(property) {
+      if (property === 'gap') return ui.gapAxes
+      const match = borderShorthand.exec(property)
+      return match ? borderSides.map(side => 'border-' + side + '-' + match[1]) : null
+    }
+
+    function detach(id, preserveDeclaration = false, preservedParts) {
       const entry = attached.get(id)
       if (!entry) return
-      if (!sessionEntry(entry) && !preserveDeclaration) remove(entry)
+      if (!sessionEntry(entry)) {
+        if (preservedParts?.size) remove(entry, preservedParts)
+        else if (!preserveDeclaration || shorthandParts(entry.property)) remove(entry)
+      }
       attached.delete(id)
       const stack = inlineStacks.get(entry.node).get(entry.property)
       stack.splice(stack.indexOf(entry), 1)
@@ -418,6 +427,21 @@
 
     function lostPreview(entry) {
       const { node, property } = entry
+      if (property === 'gap' || ui.gapAxes.includes(property)) {
+        const axes = property === 'gap' ? ui.gapAxes : [property]
+        const records = Array.from(attached.values()).filter(layer => layer.node === node)
+        const active = axes.filter(axis => records.findLast(layer =>
+          layer.property === axis || layer.property === 'gap') === entry)
+        if (!active.length) return false
+        if (active.length === axes.length) {
+          if (!ownsDeclaration(entry)) return true
+        } else if (active.some(axis => node.style.getPropertyValue(axis) !== entry.requested ||
+            node.style.getPropertyPriority(axis))) return true
+        if (!node.isConnected) return false
+        if (entry.spacingToken) return active.some(axis => !ui.spacingVariableMatches(node, axis, entry.spacingToken.name))
+        const style = getComputedStyle(node)
+        return active.some(axis => style.getPropertyValue(axis) !== entry.observed)
+      }
       const shorthand = borderShorthand.exec(property)
       const longhand = borderLonghand.exec(property)
       if (shorthand || longhand) {
@@ -473,8 +497,15 @@
       for (const entry of lost) {
         mark(suppressed, entry.node, entry.property, 0)
         // When the app took ownership, even a value equal to an earlier
-        // preview layer belongs to the app now.
-        if (!ownsDeclaration(entry)) mark(appOwned, entry.node, entry.property, 0)
+        // preview layer belongs to the app now. Track shorthands per axis/side.
+        const parts = shorthandParts(entry.property)
+        if (parts) {
+          for (const part of parts) {
+            if (entry.node.style.getPropertyValue(part) !== entry.requested || entry.node.style.getPropertyPriority(part)) {
+              mark(appOwned, entry.node, part, 0)
+            }
+          }
+        } else if (!ownsDeclaration(entry)) mark(appOwned, entry.node, entry.property, 0)
       }
       const pairs = new Map()
       for (const edits of operations().values()) {
@@ -490,19 +521,22 @@
         const pair = templateIndex.get(pairs.get(layer.templateEditId))?.get(layer.node)
         if (pair) mark(suppressed, layer.node, pair[1].property, positions.get(pair[0]))
       }
-      // A group cannot stay partially applied when the app takes over a corner.
-      // Propagate to any overlapping earlier or later radius group in the stack.
-      if (lost.some(entry => cornerProperties.includes(entry.property))) {
-        const radiusGroups = new Map()
+      // Unwind atomic layout and radius groups together when the app takes
+      // over a member, including overlapping groups in the same stack.
+      if (lost.some(entry => cornerProperties.includes(entry.property) || ui.gapAxes.includes(entry.property) ||
+          ['gap', 'flex-direction', 'justify-content', 'align-content'].includes(entry.property))) {
+        const gapGroups = new Set(Array.from(saved.values()).filter(edit => edit.group &&
+          (edit.property === 'gap' || ui.gapAxes.includes(edit.property))).map(edit => edit.group))
+        const atomicGroups = new Map()
         for (const [index, [id, layer]] of layers.entries()) {
           const edit = saved.get(editId(id, layer))
-          if (!isGroupedRadius(edit)) continue
-          if (!radiusGroups.has(layer.node)) radiusGroups.set(layer.node, new Map())
-          const byOperation = radiusGroups.get(layer.node)
+          if (!isGroupedRadius(edit) && !edit?.layout && !gapGroups.has(edit?.group)) continue
+          if (!atomicGroups.has(layer.node)) atomicGroups.set(layer.node, new Map())
+          const byOperation = atomicGroups.get(layer.node)
           if (!byOperation.has(edit.group)) byOperation.set(edit.group, [])
           byOperation.get(edit.group).push([index, layer.property])
         }
-        for (const [node, groups] of radiusGroups) {
+        for (const [node, groups] of atomicGroups) {
           const pending = new Set(groups.values())
           let count
           do {
@@ -519,7 +553,11 @@
       for (let index = layers.length - 1; index >= 0; index--) {
         const [id, layer] = layers[index]
         if (index < (suppressed.get(layer.node)?.get(layer.property) ?? Infinity)) continue
-        detach(id, appOwned.get(layer.node)?.has(layer.property))
+        const ownedByApp = appOwned.get(layer.node)
+        const parts = shorthandParts(layer.property)
+        const preservedParts = parts && ownedByApp
+          ? new Set(parts.filter(part => ownedByApp.has(part))) : undefined
+        detach(id, ownedByApp?.has(layer.property), preservedParts)
         if (layer.templateEditId) {
           if (!templateConflicts.has(layer.node)) templateConflicts.set(layer.node, new Set())
           templateConflicts.get(layer.node).add(layer.property)
@@ -629,14 +667,22 @@
       let earlierTop = !top
       for (const earlier of saved.values()) {
         if (earlier.id === edit.id) break
-        if (earlier.property !== edit.property) continue
+        const sameProperty = earlier.property === edit.property
+        const fromShorthand = earlier.property === 'gap' && ui.gapAxes.includes(edit.property)
+        if (!sameProperty && !fromShorthand) continue
         const entry = earlier.template ? templateIndex.get(earlier.id)?.get(node)?.[1] : attached.get(earlier.id)
-        if (owned && entry?.node === node) {
+        if (sameProperty && owned && entry?.node === node) {
           reachable.add(normalize(entry.before))
           if (entry === top) earlierTop = true
         }
-        if (earlier.previewHidden && reachable.has(normalize(earlier.before)) && sameReplayTarget(earlier, edit, node)) {
-          reachable.add(normalize(earlier.observed))
+        if (earlier.previewHidden && sameReplayTarget(earlier, edit, node)) {
+          const axisValue = value => {
+            if (!fromShorthand) return value
+            const style = document.createElement('div').style
+            style.gap = value
+            return style.getPropertyValue(edit.property)
+          }
+          if (reachable.has(normalize(axisValue(earlier.before)))) reachable.add(normalize(axisValue(earlier.observed)))
         }
       }
       return earlierTop && reachable.has(normalize(expected))
@@ -703,6 +749,20 @@
         }
         if (!inState(edits[0], state) || !sharedGroupValid(edits)) continue
         const groupCurrent = () => isCurrent() && (!edits[0].frameState || inState(edits[0], readFrameState()))
+        let layoutNode
+        if (edits[0].layout) {
+          const first = edits[0]
+          const exact = exactNodes.get(first.id)
+          layoutNode = matchesTarget(exact?.node, exact?.target) ? exact.node :
+            attached.get(first.id)?.node ?? (first.restore === 'unique' ? await resolveSavedNode(first, groupCurrent) : null)
+          if (!layoutNode || !groupCurrent() || edits.some(edit => {
+            if (attached.has(edit.id)) return false
+            const before = getComputedStyle(layoutNode).getPropertyValue(edit.property)
+            return conflicts.has(edit.id) || !canEdit(layoutNode, edit.property) ||
+              !ui.canRestoreLayoutDeclaration(layoutNode.style, edit.property) ||
+              !matchesBaseline(edit, layoutNode, before, exactNodes.get(edit.id)?.before ?? edit.before)
+          })) continue
+        }
         const pendingTextStyle = edits[0].pendingTextStyle ?? definitions.get(edits[0].pendingTextStyleName)
         const applied = []
         let complete = true
@@ -727,7 +787,7 @@
             break
           }
           const exactMatch = matchesTarget(exact?.node, exact?.target)
-          const node = exactMatch ? exact.node : (edit.restore === 'unique' ? await resolveSavedNode(edit, groupCurrent) : null)
+          const node = layoutNode ?? (exactMatch ? exact.node : (edit.restore === 'unique' ? await resolveSavedNode(edit, groupCurrent) : null))
           if (conflicts.has(edit.id) || !node) {
             complete = false
             break
@@ -789,6 +849,14 @@
         return Array.from(attached.values()).some(entry =>
           entry.node === node && ui.sharedPadding.properties.includes(entry.property),
         )
+      },
+      hasPhysicalGapPreview(node) {
+        return ui.gapAxes.some(property => inlineStacks.get(node)?.get(property)?.length)
+      },
+      previousFixedDistribution(node, property) {
+        const stack = inlineStacks.get(node)?.get(property)
+        if (!stack?.length || lostPreview(stack.at(-1))) return undefined
+        return stack.findLast(entry => !ui.autoSpacing(entry.before))?.before
       },
       pendingTextStyles,
       templateSource,
