@@ -1,6 +1,7 @@
 import { flowRoute } from './page-state.mjs'
 import { createVariantPanels } from './variant-panels.mjs'
 import { createWorkspaceLayers } from './workspace-layers.mjs'
+import { createCoverageFooter } from './workspace-coverage.mjs'
 import { isolateColor } from './color-preview.mjs'
 import { previewSpacing } from './spacing-preview.mjs'
 import './inventory-ui.mjs'
@@ -197,7 +198,9 @@ export function connectSidebar({ data, dock, getFrame, selectedRoute, livePage, 
       finally { activeScope = pageScope(); suppressScope-- }
     },
   })
+  const coverageFooter = createCoverageFooter(ui, data)
   pane.append(header, reviewPane, split, panel.element)
+  if (coverageFooter) pane.append(coverageFooter)
   const grip = ui.element('div', 'grip')
   grip.tabIndex = 0
   grip.setAttribute('role', 'separator')

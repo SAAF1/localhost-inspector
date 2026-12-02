@@ -42,6 +42,7 @@ const assets = new Map([
   ['variant-review.mjs', ['variant-review.mjs', 'text/javascript']],
   ['inventory-ui.mjs', ['inventory-ui.mjs', 'text/javascript']],
   ['workspace-sidebar.mjs', ['workspace-sidebar.mjs', 'text/javascript']],
+  ['workspace-coverage.mjs', ['workspace-coverage.mjs', 'text/javascript']],
   ['workspace-layers.mjs', ['workspace-layers.mjs', 'text/javascript']],
   ['workspace-layer-flows.mjs', ['workspace-layer-flows.mjs', 'text/javascript']],
   ['workspace-layer-hover.mjs', ['workspace-layer-hover.mjs', 'text/javascript']],

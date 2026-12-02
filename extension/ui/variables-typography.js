@@ -41,11 +41,25 @@
     for (const target of [box, short, long].filter(Boolean)) observer.observe(target)
   }
 
+  ui.auditStatusLabel = entry => {
+    if (!entry?.status) return ''
+    if (entry.status === 'detached') {
+      const match = entry.matchedToken || entry.matchedTokens?.join(', ')
+      return match ? 'Detached · matches ' + match : 'Detached'
+    }
+    if (entry.status === 'unofficial') return 'Unofficial'
+    if (entry.status === 'official' && !entry.name && entry.scaleTokens?.length) {
+      return 'Official scale · ' + entry.scaleTokens.join(', ')
+    }
+    return ''
+  }
+
   ui.typographyInventoryRow = (entry, count, family, openOccurrences, openDetails, jump) => {
     const value = entry.value
     const label = entry.name || [ui.weightName(value.fontWeight), value.fontStyle !== 'normal' && value.fontStyle].filter(Boolean).join(' ')
     const row = ui.element('div', 'li-type-row')
     row.dataset.entryId = entry.id
+    if (entry.status) row.dataset.auditStatus = entry.status
     const body = ui.element(openOccurrences ? 'button' : 'div', 'li-type-body')
     if (openOccurrences) {
       body.type = 'button'
@@ -59,6 +73,8 @@
     const title = ui.element(openDetails ? 'h2' : 'span', '', label)
     const subtitle = openDetails ? (entry.name ? 'Styled' : 'Unstyled') : family + ' · ' + metrics
     labels.append(title, ui.element('span', 'li-var-meta', subtitle))
+    const tag = ui.auditStatusLabel(entry)
+    if (tag) labels.append(ui.element('span', 'li-audit-tag', tag))
     body.append(tile, labels)
     if (!openDetails) body.append(count)
     row.append(body)

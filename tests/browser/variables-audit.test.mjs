@@ -190,3 +190,90 @@ test('Audit separates official bound/inherited, detached coincidental matches, a
     rogueType: { status: 'unofficial' },
   })
 })
+
+test('Variables panel shows audit status summary, detached token matches, and coverage footer', async t => {
+  const browser = await chromium.launch(process.env.INSPECTOR_BROWSER ? { executablePath: process.env.INSPECTOR_BROWSER } : {})
+  t.after(() => browser.close())
+  const page = await browser.newPage()
+  await page.setContent('<div id="mount"></div><iframe id="app"></iframe>')
+  await page.evaluate(() => { window.LocalhostInspector = {} })
+  for (const file of [
+    'ui/tokens', 'ui/styles', 'ui/panel-styles', 'ui/icons', 'ui/tooltip', 'ui/dom', 'ui/menu',
+    'ui/variables-styles', 'ui/variables-typography', 'ui/variables-panel',
+    'ui/policy', 'ui/authored-styles', 'ui/text-style-values', 'ui/color-bindings', 'ui/solid-color-picker', 'ui/spacing-gap', 'variables-audit',
+  ]) {
+    await page.addScriptTag({ path: join(project, 'extension', file + '.js') })
+  }
+  const coverageSource = (await readFile(join(project, 'scripts/flow/workspace-coverage.mjs'), 'utf8')).replace('export function', 'function')
+  await page.addScriptTag({ content: coverageSource })
+
+  const out = await page.evaluate(() => {
+    const doc = document.querySelector('#app').contentDocument
+    doc.head.innerHTML = `<style>
+      :root { --ink: #112233; --space-md: 12px; --font-sans: Arial; --text-sm: 14px; }
+      body { margin: 0; color: var(--ink); font-family: var(--font-sans); font-size: var(--text-sm); }
+      .detached { color: #112233; padding: 12px; }
+      .rogue { color: #cc3344; padding: 7px; font-size: 13px; }
+    </style>`
+    doc.body.innerHTML = '<p id="ok">Official</p><p class="detached">Detached</p><p class="rogue">Rogue</p>'
+    const ui = window.LocalhostInspector
+    const scan = ui.scanVariablesPage(doc, { id: '/', label: '/' }, {
+      colorCatalog: { names: ['--ink'] },
+      spacingCatalog: { names: ['--space-md'] },
+      typographyScale: { families: ['--font-sans'], sizes: [{ name: '--text-sm' }] },
+    })
+    const panel = ui.createVariablesPanel()
+    document.querySelector('#mount').append(panel.element)
+    panel.update(ui.variablesInventory([scan]), { fontDocument: doc })
+
+    const readCategory = () => ({
+      summary: [...panel.element.querySelectorAll('.li-audit-stat')].map(el => el.textContent),
+      tags: [...panel.element.querySelectorAll('.li-audit-tag')].map(el => ({
+        status: el.closest('[data-audit-status]')?.dataset.auditStatus,
+        text: el.textContent,
+      })),
+    })
+
+    const typography = readCategory()
+    panel.setWorkspace(false, '/', { category: 'color', id: 'none', occurrences: [] })
+    panel.element.querySelector('.li-var-back')?.click()
+    const color = readCategory()
+    panel.setWorkspace(false, '/', { category: 'spacing', id: 'none', occurrences: [] })
+    panel.element.querySelector('.li-var-back')?.click()
+    const spacing = readCategory()
+
+    const emptyFooter = window.createCoverageFooter(ui, { frames: [] })
+    const footer = window.createCoverageFooter(ui, {
+      gaps: [{ route: '/broken', reason: 'Timeout' }],
+      coverage: {
+        staticRoutesTotal: 9,
+        staticRoutesCaptured: 8,
+        interactiveStatesCaptured: 14,
+        componentMatrixGroups: 48,
+        componentMatrixFrames: 2,
+        visualTestFilesTotal: 228,
+        harvestedTestStates: 12,
+        dynamicRoutesNeedingSeeds: ['/$threadId', '/draft/$draftId'],
+      },
+    })
+    return {
+      typography, color, spacing,
+      emptyFooterIsNull: emptyFooter === null,
+      coverageSummary: footer?.querySelector('.workspace-coverage-meta')?.textContent,
+      coverageDynamic: [...(footer?.querySelectorAll('.workspace-coverage-dynamic code') ?? [])].map(c => c.textContent),
+      coverageRows: [...(footer?.querySelectorAll('.workspace-coverage-list dd') ?? [])].map(d => d.textContent),
+    }
+  })
+
+  assert.deepEqual(out.color.summary, ['Official: 1', 'Detached: 1', 'Unofficial: 1'])
+  assert.ok(out.color.tags.some(t => t.status === 'detached' && t.text === 'Detached · matches --ink'))
+  assert.ok(out.color.tags.some(t => t.status === 'unofficial' && t.text === 'Unofficial'))
+  assert.ok(out.spacing.tags.some(t => t.status === 'detached' && t.text === 'Detached · matches --space-md'))
+  assert.ok(out.spacing.tags.some(t => t.status === 'unofficial' && t.text === 'Unofficial'))
+  assert.ok(out.typography.tags.some(t => t.status === 'official' && t.text.includes('--font-sans') && t.text.includes('--text-sm')))
+  assert.ok(out.typography.tags.some(t => t.status === 'unofficial' && t.text === 'Unofficial'))
+  assert.equal(out.emptyFooterIsNull, true)
+  assert.equal(out.coverageSummary, '8/9 routes · 48 components · 12 test states · 2 dynamic')
+  assert.deepEqual(out.coverageDynamic, ['/$threadId', '/draft/$draftId'])
+  assert.deepEqual(out.coverageRows, ['8/9 static, 14 interactive', '48 groups (2 sheets)', '12 harvested from 228 tests', '1'])
+})

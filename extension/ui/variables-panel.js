@@ -103,13 +103,19 @@
 
   function colorSpecimen(entry, hits, onOpen) {
     const row = onOpen ? control('li-var-color-row', onOpen) : ui.element('div', 'li-var-color-row')
+    if (entry.status) row.dataset.auditStatus = entry.status
     const name = entry.name ? entry.name[0].toUpperCase() + entry.name.slice(1) : 'Unnamed color'
     const labels = ui.element('span', 'li-type-labels')
     const role = ui.element('span', entry.name ? '' : 'li-var-color-unnamed', name)
+    const tag = ui.auditStatusLabel?.(entry) || ''
     labels.append(role, ui.element('span', 'li-var-meta', colorValueLabel(entry.value)))
+    if (!onOpen && tag) labels.append(ui.element('span', 'li-audit-tag', tag))
     row.append(ui.colorSwatch(entry.value), labels)
     if (onOpen && entry.name) ui.setTooltip(row, name)
-    if (onOpen) row.append(countLabel(hits.length))
+    if (onOpen) {
+      row.append(countLabel(hits.length))
+      if (tag) row.append(ui.element('span', 'li-audit-tag', tag))
+    }
     return row
   }
 
@@ -122,15 +128,18 @@
   function specimen(entry, hits, onOpen, openDetails, jump) {
     if (entry.category === 'typography') return ui.typographyInventoryRow(entry, countLabel(hits.length), familyNames(entry.value.fontFamily)[0] || '', onOpen, openDetails, jump)
     const row = onOpen ? control('li-var-value', onOpen) : ui.element('div', 'li-var-value')
+    if (entry.status) row.dataset.auditStatus = entry.status
     const line = ui.element('span', 'li-var-line')
     const value = entry.value
     const sample = ui.element('span', 'li-var-sample', entry.name || value)
     const properties = [...new Set(hits.map(hit => hit.property).filter(Boolean))].join(', ')
     const metadata = [entry.name && value, properties].filter(Boolean).join(' · ')
+    const tag = ui.auditStatusLabel?.(entry) || ''
     line.append(sample)
     if (onOpen) line.append(countLabel(hits.length))
     row.append(line)
     if (metadata) row.append(ui.element('span', 'li-var-meta', metadata))
+    if (tag) row.append(ui.element('span', 'li-audit-tag', tag))
     return row
   }
 
@@ -365,6 +374,17 @@
         }
         body.append(list)
         return
+      }
+      if (rows.some(({ entry }) => entry.status)) {
+        const counts = { official: 0, detached: 0, unofficial: 0 }
+        for (const { entry } of rows) if (entry.status in counts) counts[entry.status]++
+        const summary = ui.element('div', 'li-audit-summary')
+        for (const [key, label] of [['official', 'Official'], ['detached', 'Detached'], ['unofficial', 'Unofficial']]) {
+          const stat = ui.element('span', 'li-audit-stat', label + ': ' + counts[key])
+          stat.dataset.auditStatus = key
+          summary.append(stat)
+        }
+        body.append(summary)
       }
       if (category === 'color' && rows.length) {
         const group = ui.element('section', 'li-var-group li-var-color-group')
