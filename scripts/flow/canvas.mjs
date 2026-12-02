@@ -8,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { canvasActivity, recordResponse } from './canvas-activity.mjs'
 
 const marker = 'canvas-project.json'
-const captureFile = /^(map\.json|audit\.json|previews\.json|frame-\d+(?:\.png|-(desktop|tablet|phone)(-hug)?(-2x)?\.webp))$/
+const captureFile = /^(map\.json|audit\.json|previews\.json|frame-\d+(?:\.png|-thumb\.webp|-(desktop|tablet|phone)(-hug)?(-2x)?\.webp))$/
 const validId = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/
 const json = async path => JSON.parse(await readFile(path, 'utf8'))
 const missing = error => { if (error.code !== 'ENOENT') throw error }

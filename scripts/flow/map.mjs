@@ -68,6 +68,8 @@ const frameForRoute = new Map()
 const claimedRoutes = new Set()
 const pendingLinks = []
 
+const allowedRoutes = onlyRoutes?.length ? new Set(onlyRoutes.map(r => flowRoute(new URL(r, start)))) : null
+
 function schedule(targetUrl) {
   const address = new URL(targetUrl, start)
   if (address.origin !== start.origin || address.username || address.password ||
@@ -75,6 +77,7 @@ function schedule(targetUrl) {
       /\.[a-z\d]{2,6}$/i.test(address.pathname)) return null
   const route = flowRoute(address)
   if (address.hash && !route.endsWith(address.hash)) return null
+  if (allowedRoutes && !allowedRoutes.has(route)) return null
   if (!scheduled.has(route)) {
     scheduled.set(route, scheduled.size)
     queue.push(route)
@@ -90,11 +93,13 @@ async function capture(page, route, label, steps = [], checkpoint = [], heading,
   const id = 'frame-' + (++frameCounter)
   const png = await timed('screenshot', () => page.screenshot({ animations: 'disabled', timeout: 5000 }))
   const thumb = id + '-thumb.webp'
+  let thumbWritten = false
   await Promise.all([
     writeFile(join(output, id + '.png'), png),
-    thumbEncoder ? encodeThumb(thumbEncoder, png, join(output, thumb)).catch(() => {}) : Promise.resolve(),
+    thumbEncoder ? encodeThumb(thumbEncoder, png, join(output, thumb)).then(() => { thumbWritten = true }).catch(() => {}) : Promise.resolve(),
   ])
-  const frame = { id, route, label, steps, checkpoint, heading, image: id + '.png', ...(thumbEncoder ? { thumb } : {}), ...extra }
+  const cleanSteps = steps.map(({ inShell, ...step }) => step)
+  const frame = { id, route, label, steps: cleanSteps, checkpoint, checkpointVersion: 2, heading, image: id + '.png', ...(thumbWritten ? { thumb } : {}), ...extra }
   frames.push(frame)
   return frame
 }
@@ -112,14 +117,14 @@ async function open(page, route) {
     if (new URL(page.url()).origin !== start.origin) throw Error('Left the mapped app')
     await page.waitForFunction(() => Boolean(document.body.innerText.trim()), undefined, { timeout: 10000 })
     await waitForVisualReady(page)
-    const initial = await page.evaluate(observePage)
+    const initial = await page.evaluate(observePage, 'page-v2')
     if (!/^loading[. …]*$/i.test(initial.heading.trim())) return initial
     await page.waitForFunction(() => {
       const heading = document.querySelector('main h1, main h2, h1')?.innerText.trim() || document.title
       return heading && !/^loading[. …]*$/i.test(heading)
     }, undefined, { timeout: 1500 })
     await waitForVisualReady(page, 600)
-    return page.evaluate(observePage)
+    return page.evaluate(observePage, 'page-v2')
   })
 }
 
@@ -129,13 +134,11 @@ async function waitSurfaceDelta(page, route, baseSurfaces, baseId, actionLabel) 
     const actual = new URL(page.url())
     if (actual.origin !== start.origin) return { navigated: true }
     if (flowRoute(actual) !== route) {
-      if (!onlyRoutes?.length) {
-        const path = schedule(actual.href)
-        if (path) pendingLinks.push({ from: baseId, route: path, action: actionLabel })
-      }
+      const path = schedule(actual.href)
+      if (path) pendingLinks.push({ from: baseId, route: path, action: actionLabel })
       return { navigated: true }
     }
-    const after = await page.evaluate(observePage)
+    const after = await page.evaluate(observePage, 'page-v2')
     const additions = after.surfaces.filter(surface => !baseSurfaces.some(old =>
       old.role === surface.role && old.label === surface.label))
     if (additions.length) return { additions, after }
@@ -151,6 +154,7 @@ async function observeInteraction(page, route, steps, parentId, seenStates, dept
   let capturedFrame = null
   let followups = []
   let surfacesAfterCapture = null
+  let signature = null
   try {
     let currentSurfaces = before.surfaces
     for (let i = startStep; i < steps.length; i++) {
@@ -158,19 +162,19 @@ async function observeInteraction(page, route, steps, parentId, seenStates, dept
       const control = locateTrigger(page, trigger)
       if (await control.count() !== 1) {
         if (i === steps.length - 1 && depth === 1) gaps.push({ route, action: trigger.label, reason: 'Control is missing or ambiguous' })
-        return
+        return { opened: false }
       }
       await control.click({ timeout: 1500 })
       const delta = await waitSurfaceDelta(page, route, currentSurfaces, parentId, trigger.label)
-      if (delta.navigated) return
+      if (delta.navigated) return { opened: false }
       if (!delta.additions.length) {
         if (i === steps.length - 1 && depth === 1) gaps.push({ route, action: trigger.label, reason: 'No distinct state appeared after activation' })
-        return
+        return { opened: false }
       }
       currentSurfaces = delta.after.surfaces
       if (i === steps.length - 1) {
-        const signature = JSON.stringify(delta.additions)
-        if (seenStates.has(signature)) return
+        signature = JSON.stringify(delta.additions)
+        if (seenStates.has(signature)) return { opened: true, signature }
         seenStates.add(signature)
         capturedFrame = await capture(page, route, trigger.label, steps, delta.additions)
         connections.push({ from: parentId, to: capturedFrame.id, action: trigger.label, observed: true })
@@ -198,6 +202,7 @@ async function observeInteraction(page, route, steps, parentId, seenStates, dept
       } catch { /* Skip secondary triggers that fail to reopen cleanly. */ }
     }
   }
+  return { opened: Boolean(signature), signature }
 }
 
 if (onlyRoutes?.length) {
@@ -246,11 +251,9 @@ try {
       if (themes.length) {
         await timed('sweep', () => captureThemeSweeps(page, { base, route: targetRoute, origin: start.origin, themes, capture, audit, connections, scans }))
       }
-      if (!onlyRoutes?.length) {
-        for (const link of observed.links) {
-          const path = schedule(link.href)
-          if (path && path !== targetRoute && link.label) pendingLinks.push({ from: base.id, route: path, action: link.label })
-        }
+      for (const link of observed.links) {
+        const path = schedule(link.href)
+        if (path && path !== targetRoute && link.label) pendingLinks.push({ from: base.id, route: path, action: link.label })
       }
       const distinct = new Map(observed.triggers.map(trigger => [trigger.role + ':' + trigger.label, trigger]))
       if (distinct.size > triggerLimit) gaps.push({ route: targetRoute, reason: 'Control budget reached', skipped: distinct.size - triggerLimit })
@@ -258,10 +261,10 @@ try {
       let atBaseline = await matchesBaseline(page, targetRoute, baseline)
       for (const trigger of [...distinct.values()].slice(0, triggerLimit)) {
         if (shellDedup.shouldSkip(trigger)) continue
-        shellDedup.record(trigger)
         try {
-          await timed('probe', () => observeInteraction(page, targetRoute, [trigger], base.id, seenStates, 1, baseline, atBaseline))
-          atBaseline = await tryResetWithEscape(page, targetRoute, baseline)
+          const result = await timed('probe', () => observeInteraction(page, targetRoute, [trigger], base.id, seenStates, 1, baseline, atBaseline))
+          if (result?.signature) shellDedup.record(trigger, targetRoute, result.signature)
+          atBaseline = result?.opened ? await tryResetWithEscape(page, targetRoute, baseline) : false
         } catch {
           atBaseline = false
           gaps.push({ route: targetRoute, action: trigger.label, reason: 'Could not reopen the control' })
@@ -337,6 +340,7 @@ try {
     staticRoutesTotal: topology.staticRoutes.length, staticRoutesCaptured: capturedStatic,
     dynamicRoutesNeedingSeeds: topology.dynamicRoutes, staticSurfaceFiles: topology.surfaces.length,
     interactiveStatesCaptured: frames.filter(frame => frame.steps.length > 0).length,
+    shellControlsDeduplicated: shellDedup.skippedCount,
     timingsMs: timings,
   }
   const orderOf = route => scheduled.get(route) ?? Number.MAX_SAFE_INTEGER

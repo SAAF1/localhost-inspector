@@ -32,7 +32,7 @@ export async function captureContext(browser, origin, viewport, deviceScaleFacto
 export async function verifyCaptureState(page, frame, origin) {
   const url = new URL(page.url())
   if (url.origin !== origin || flowRoute(url) !== frame.route) return false
-  const { heading, surfaces } = await page.evaluate(observePage)
+  const { heading, surfaces } = await page.evaluate(observePage, frame.checkpointVersion >= 2 ? 'page-v2' : 'page')
   return (!frame.heading || frame.heading === heading) && frame.checkpoint.every(check =>
     surfaces.some(surface => surface.role === check.role && surface.label === check.label))
 }
@@ -100,9 +100,10 @@ export async function capturePreviews(browser, output, map, contextOptions = {})
   const gaps = []
   try {
     const work = []
+    const isScreenshotOnly = frame => frame.reopenable === false || Boolean(frame.theme && frame.theme !== 'light') || Boolean(frame.edgeState)
     for (const [preset, size] of chosenPresets) {
       for (const frame of frames) {
-        if (frame.reopenable === false) continue
+        if (isScreenshotOnly(frame)) continue
         const url = new URL(frame.route, origin)
         if (/^frame-\d+$/.test(frame.id) && url.origin === origin) work.push({ preset, size, frame, url })
       }
@@ -122,6 +123,11 @@ export async function capturePreviews(browser, output, map, contextOptions = {})
             if (!response?.ok()) throw Error('HTTP ' + (response?.status() ?? 'unavailable'))
             stage = 'body-text'
             await page.waitForFunction(() => document.body.innerText.trim(), undefined, { timeout: 10000 })
+            const landed = flowRoute(new URL(page.url()))
+            if (landed !== frame.route) {
+              stage = 'redirect'
+              throw Error(`Redirected to ${landed}`)
+            }
             stage = 'step-click'
             for (const step of frame.steps) {
               try {
@@ -164,10 +170,10 @@ export async function capturePreviews(browser, output, map, contextOptions = {})
               Object.assign(variants[preset], { hug, hugSharp, height: expandedHeight })
             }
           } catch (error) {
-            if (!previews[frame.id]?.[preset]?.fixed) {
+            if (!previews[frame.id]?.[preset]?.fixed || stage === 'hug') {
               gaps.push({
                 id: frame.id, label: frame.label, preset, stage,
-                reason: previews[frame.id]?.[preset]?.unavailable ?? 'capture-failed',
+                reason: previews[frame.id]?.[preset]?.unavailable ?? (stage === 'hug' ? 'hug-capture-failed' : 'capture-failed'),
                 detail: error?.message?.split('\n')[0]?.slice(0, 140),
               })
             }

@@ -33,7 +33,7 @@ export async function readThemeFlags(page) {
 export async function matchesBaseline(page, route, baseline) {
   try {
     if (flowRoute(new URL(page.url())) !== route) return false
-    const [observed, theme] = await Promise.all([page.evaluate(observePage, 'surfaces'), readThemeFlags(page)])
+    const [observed, theme] = await Promise.all([page.evaluate(observePage, 'surfaces-v2'), readThemeFlags(page)])
     if (theme.dark !== baseline.theme.dark || theme.dataTheme !== baseline.theme.dataTheme) return false
     return JSON.stringify(observed.surfaces) === baseline.surfacesKey
   } catch {
@@ -42,7 +42,8 @@ export async function matchesBaseline(page, route, baseline) {
 }
 
 export async function tryResetWithEscape(page, route, baseline) {
-  if (await matchesBaseline(page, route, baseline)) return true
+  // Only reuse Escape when a surface actually opened and closes back to baseline.
+  if (await matchesBaseline(page, route, baseline)) return false
   await page.keyboard.press('Escape').catch(() => {})
   const deadline = Date.now() + 300
   while (Date.now() < deadline) {
@@ -52,18 +53,26 @@ export async function tryResetWithEscape(page, route, baseline) {
   return false
 }
 
-export function createShellDeduplicator(maxProbesPerControl = 2) {
-  const counts = new Map()
+export function createShellDeduplicator(minMatchingRoutes = 2) {
+  const outcomes = new Map()
+  let skipped = 0
   return {
     shouldSkip(trigger) {
       if (!trigger.inShell) return false
       const key = trigger.role + ':' + trigger.label
-      return (counts.get(key) ?? 0) >= maxProbesPerControl
+      const entry = outcomes.get(key)
+      if (!entry || entry.diverged || entry.routes.size < minMatchingRoutes) return false
+      skipped++
+      return true
     },
-    record(trigger) {
-      if (!trigger.inShell) return
+    record(trigger, route, signature) {
+      if (!trigger.inShell || !signature) return
       const key = trigger.role + ':' + trigger.label
-      counts.set(key, (counts.get(key) ?? 0) + 1)
+      let entry = outcomes.get(key)
+      if (!entry) outcomes.set(key, entry = { signature, routes: new Set([route]), diverged: false })
+      else if (entry.signature !== signature) entry.diverged = true
+      else entry.routes.add(route)
     },
+    get skippedCount() { return skipped },
   }
 }

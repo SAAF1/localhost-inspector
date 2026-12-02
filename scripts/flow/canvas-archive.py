@@ -11,7 +11,7 @@ import tempfile
 import zipfile
 from pathlib import Path, PurePosixPath
 
-CAPTURE = re.compile(r'(?:map|previews|audit)\.json|frame-\d+(?:\.png|-(?:desktop|tablet|phone)(?:-hug)?(?:-2x)?\.webp)')
+CAPTURE = re.compile(r'(?:map|previews|audit)\.json|frame-\d+(?:\.png|-thumb\.webp|-(?:desktop|tablet|phone)(?:-hug)?(?:-2x)?\.webp)')
 FRAME_ID = re.compile(r'[a-z0-9][a-z0-9_-]{0,127}', re.I | re.ASCII)
 OMIT = {'.git', 'node_modules', '.cache', '.vite', 'vite-cache', '__pycache__', '.ds_store',
         '.npmrc', '.pypirc', '.netrc', '.ssh', '.aws', '.gnupg', '.env', 'credentials.json',

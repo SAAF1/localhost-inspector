@@ -384,11 +384,11 @@ export function connectSidebar({ data, dock, getFrame, selectedRoute, livePage, 
     file.setAttribute('aria-pressed', String(view === 'File'))
     variables.setAttribute('aria-pressed', String(view === 'Variables'))
     if (open && view === 'File') resizeReview(reviewHeight)
-    if (open && (view === 'Variables' || !panel.showingLayers)) ensureCapturedAudit()
     if (open) {
       activeScope = pageScope()
       if (inventoryChanged) publish()
       panel.setWorkspace(view === 'File', activeScope, entry)
+      if (view === 'Variables' || !panel.showingLayers) ensureCapturedAudit()
       panel.refreshLayers()
       readCatalog(true)
       schedule(!panel.showingLayers)

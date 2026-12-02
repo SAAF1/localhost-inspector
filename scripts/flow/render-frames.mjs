@@ -198,6 +198,7 @@ export function renderFrames(map, data, groups, activate, viewOf, previews, swit
 
   function updateVisible(expanded, view, width, height) {
     lastView = expanded && view && width && height ? { view: { ...view }, width, height } : null
+    if (!expanded && data.frames.length >= 40) return
     const windowing = data.frames.length >= 40 && expanded && lastView && !map.hasAttribute('data-read-all-sections')
     if (!windowing) {
       for (const heading of headings.values()) if (!mountedHeadings.has(heading)) { mountedHeadings.add(heading); map.append(heading) }
@@ -270,9 +271,15 @@ export function renderFrames(map, data, groups, activate, viewOf, previews, swit
         }
         positionOnCanvas(card.button, x, y)
         card.button.style.width = width + 'px'
-        const fittingHug = mode === 'hug' && saved?.height === height
-        const file = (fittingHug && saved.hug) || saved?.fixed || (preset === 'desktop' && (card.thumb || card.desktop))
-        const imageFile = (fittingHug && saved.hug ? saved.hugSharp : saved?.sharp) || (!saved?.fixed && preset === 'desktop' && card.thumb ? card.desktop : undefined)
+        const screenshotOnly = frame.reopenable === false || Boolean(frame.theme && frame.theme !== 'light') || Boolean(frame.edgeState)
+        const fittingHug = !screenshotOnly && mode === 'hug' && saved?.height === height
+        const useDesktopThumb = preset === 'desktop' && !fittingHug && Boolean(card.thumb)
+        const file = screenshotOnly
+          ? (preset === 'desktop' && (card.thumb || card.desktop))
+          : (fittingHug && saved.hug) || (useDesktopThumb ? card.thumb : saved?.fixed || (preset === 'desktop' && card.desktop))
+        const imageFile = screenshotOnly
+          ? (preset === 'desktop' && card.thumb ? card.desktop : undefined)
+          : (fittingHug && saved.hug ? saved.hugSharp : (saved?.sharp || (useDesktopThumb ? (saved?.fixed || card.desktop) : undefined)))
         if (card.sharpFile !== imageFile) restoreStandardPreview(card)
         card.sharpFile = imageFile
         card.file = file || null

@@ -169,10 +169,12 @@ function mappedRoute(route) {
   return flowRoute(address)
 }
 const framesByRoute = Map.groupBy(data.frames, frame => frame.route)
+const isScreenshotOnly = frame => Boolean(frame && (frame.reopenable === false || (frame.theme && frame.theme !== 'light') || frame.edgeState))
 const frameStates = new Map(await Promise.all(data.frames.filter(frame => scenarioRoutes.has(frame.route)).map(async frame => {
+  const extra = frame.theme || frame.edgeState ? [frame.theme ?? null, frame.edgeState ?? null] : []
   const state = new TextEncoder().encode(JSON.stringify(frame.steps.length
-    ? [frame.steps, frame.checkpoint, frame.theme ?? null, frame.edgeState ?? null]
-    : [frame.route, frame.heading, frame.checkpoint, frame.theme ?? null, frame.edgeState ?? null]))
+    ? [frame.steps, frame.checkpoint, ...extra]
+    : [frame.route, frame.heading, frame.checkpoint, ...extra]))
   const bytes = await crypto.subtle.digest('SHA-256', state)
   return [frame.id, Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('')]
 })))
@@ -317,9 +319,11 @@ function schedulePreviewUpdate() {
     if (!gestureIdleTimer || !pictureViewportWidth) {
       pictureViewportWidth = viewport.clientWidth - dock.offsetWidth
       pictureViewportHeight = viewport.clientHeight
-      updateSharpPreviews(expanded, camera, pictureViewportWidth, pictureViewportHeight)
     }
     updateFlowWindow(expanded, displayedCamera, pictureViewportWidth, pictureViewportHeight)
+    if (!gestureIdleTimer) {
+      updateSharpPreviews(expanded, camera, pictureViewportWidth, pictureViewportHeight)
+    }
     updateVariantPictures(pictureViewportWidth, pictureViewportHeight)
   })
 }
@@ -932,7 +936,7 @@ function warmNavigation(id) {
   clearHoverTimers()
   if (navigationHover && preparation?.frame.id === navigationHover) cancelCandidate()
   navigationHover = id
-  if (!id || id === active || !framesById.has(id) || cards.get(id).hiddenControl) return
+  if (!id || id === active || !framesById.has(id) || cards.get(id).hiddenControl || isScreenshotOnly(framesById.get(id))) return
   warmTimer = setTimeout(() => {
     warmTimer = null
     if (!expanded || pendingCard || resizing || navigationHover !== id) return
@@ -956,7 +960,7 @@ function clearHover() {
 
 async function activate(frame, expectedState, hoverOnly = false) {
   if (resizing) return
-  if (frame.reopenable === false || (frame.theme && frame.theme !== 'light') || frame.edgeState) {
+  if (isScreenshotOnly(frame)) {
     if (!hoverOnly) message(frame.reopenReason || `${frame.label} is a screenshot-only preview.`)
     return false
   }
@@ -1518,12 +1522,12 @@ function warmAt(x, y, inspect = false) {
   if (!warmTimer && preparation?.frame !== frame) {
     warmTimer = setTimeout(() => {
       warmTimer = null
-      if (!expanded || hoverCard !== card || pendingCard || resizing) return
+      if (!expanded || hoverCard !== card || pendingCard || resizing || isScreenshotOnly(frame)) return
       prepare(frame)
     }, 60)
   }
   clearTimeout(activateTimer)
-  if (fillsCanvas(card)) {
+  if (fillsCanvas(card) && !isScreenshotOnly(frame)) {
     activateTimer = setTimeout(() => {
       if (stillOver() && fillsCanvas(card)) void activate(frame, undefined, true)
     }, 140)
@@ -1531,7 +1535,7 @@ function warmAt(x, y, inspect = false) {
 }
 
 function inspectAfterHover(card, frame) {
-  if (inspectHover === card) return
+  if (inspectHover === card || isScreenshotOnly(frame)) return
   clearHoverTimers()
   inspectHover = card
   warmTimer = setTimeout(async () => {

@@ -76,14 +76,19 @@ export function observePage(doc = document, mode = 'page', find) {
     seenSurface.add(key)
     surfaces.push({ role: surfaceRole, label: surfaceLabel })
   }
+  const stableLabels = mode === 'surfaces-v2' || mode === 'page-v2'
   for (const node of visibleSurfaces) {
     const surfaceRole = node.getAttribute('role') || (node.matches('dialog[open]') ? 'dialog' : 'popover')
-    const labelled = node.getAttribute('aria-labelledby')?.trim().split(/\s+/)
-      .map(id => doc.getElementById(id)?.textContent?.trim()).filter(Boolean).join(' ')
-    const headingText = node.querySelector('h1, h2, h3, [role="heading"]')?.textContent?.trim()
-    const ariaLabel = node.getAttribute('aria-label')?.trim()
-    const raw = labelled || ariaLabel || headingText || label(node)
-    const surfaceLabel = raw.replace(/\s+/g, ' ').trim().slice(0, 60)
+    let surfaceLabel
+    if (stableLabels) {
+      const labelled = node.getAttribute('aria-labelledby')?.trim().split(/\s+/)
+        .map(id => doc.getElementById(id)?.textContent?.trim()).filter(Boolean).join(' ')
+      const headingText = node.querySelector('h1, h2, h3, [role="heading"]')?.textContent?.trim()
+      const ariaLabel = node.getAttribute('aria-label')?.trim()
+      surfaceLabel = (labelled || ariaLabel || headingText || label(node)).replace(/\s+/g, ' ').trim().slice(0, 60)
+    } else {
+      surfaceLabel = (doc.getElementById(node.getAttribute('aria-labelledby'))?.textContent || label(node)).trim().slice(0, 120)
+    }
     addSurface(surfaceRole, surfaceLabel)
   }
   for (const trigger of doc.querySelectorAll('button[aria-expanded="true"][aria-controls]')) {
@@ -96,7 +101,7 @@ export function observePage(doc = document, mode = 'page', find) {
     const name = label(tab)
     if (name && visible(tab)) addSurface('selected-tab', name)
   }
-  if (mode === 'surfaces') return { surfaces }
+  if (mode === 'surfaces' || mode === 'surfaces-v2') return { surfaces }
   const links = [...doc.querySelectorAll('a[href]')].filter(visible).map(node => ({ href: node.href, label: label(node) }))
   // Controlled dialogs, drawers, command palettes and disclosures may use ordinary buttons anywhere on the page.
   const openAction = /^(create|add|invite|import|new|filter|settings|customize|configure|edit|open|show|toggle|search|command|diff|terminal|preview|share|export|connect|pair|manage|switch|select|choose|view|more|details|info|help|shortcuts|keyboard|theme|appearance|sidebar|panel|inspector|review|plan|schedule|workflow)\b/i
@@ -124,6 +129,6 @@ export function observePage(doc = document, mode = 'page', find) {
   return { links, triggers, surfaces, heading: heading() }
 }
 
-export function observeSurfaces(doc) {
-  return observePage(doc, 'surfaces').surfaces
+export function observeSurfaces(doc, version = 1) {
+  return observePage(doc, version >= 2 ? 'surfaces-v2' : 'surfaces').surfaces
 }

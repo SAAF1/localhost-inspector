@@ -52,8 +52,9 @@ export function matchesCheckpoint(doc, frame, surfaces) {
   if (frame.kind === 'component-matrix') return Boolean(doc.defaultView?.__liComponentMatrixReady)
   if (frame.heading && observePage(doc, 'heading') !== frame.heading) return false
   if (!frame.checkpoint.length) return true
-  surfaces ??= observeSurfaces(doc)
-  return frame.checkpoint.every(check => surfaces.some(item => item.role === check.role && item.label === check.label))
+  const version = frame.checkpointVersion ?? 1
+  const currentSurfaces = version >= 2 ? observeSurfaces(doc, version) : (surfaces ?? observeSurfaces(doc, 1))
+  return frame.checkpoint.every(check => currentSurfaces.some(item => item.role === check.role && item.label === check.label))
 }
 
 export async function replayFrame(app, frame, current) {
@@ -79,21 +80,35 @@ export async function replayFrame(app, frame, current) {
     }
     throw error
   }
+  const routeStillMatches = () => {
+    if (doc !== app.contentDocument) return false
+    const actual = flowRoute(doc.location)
+    if (actual !== frame.route) {
+      const err = Error('Redirected to ' + actual)
+      err.stage = 'redirect'
+      err.actualRoute = actual
+      throw err
+    }
+    return true
+  }
   for (const step of frame.steps) {
     let control
     try {
-      control = await waitFor(() => doc === app.contentDocument && findControl(doc, step), current, () => doc)
+      control = await waitFor(() => routeStillMatches() && findControl(doc, step), current, () => doc)
     } catch (error) {
-      error.stage = 'control'
-      error.controlLabel = step.label
+      if (!error.stage) {
+        error.stage = 'control'
+        error.controlLabel = step.label
+      }
       throw error
     }
     openControl(control)
   }
   try {
-    await waitFor(() => doc === app.contentDocument && matchesCheckpoint(doc, frame), current, () => doc)
+    const checkpointTimeout = frame.kind === 'component-matrix' ? 25000 : 4500
+    await waitFor(() => routeStillMatches() && matchesCheckpoint(doc, frame), current, () => doc, checkpointTimeout)
   } catch (error) {
-    error.stage = 'checkpoint'
+    if (!error.stage) error.stage = 'checkpoint'
     throw error
   }
   for (const animation of doc.getAnimations()) {
