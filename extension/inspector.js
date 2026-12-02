@@ -119,6 +119,9 @@
   ui.textEditing.bind(() => !busy && !comparing && !loadingRoute && journalRevision !== null &&
     (isCanvasExpanded?.() || !panel.hidden), editText)
   function renderSelection() {
+    selectionVersion++
+    strokeScope = null
+    strokeError = ''
     void inspectSelectedComponent(selection.current, currentRoute).catch(() => {})
     renderFields()
     const node = selection.current
@@ -144,6 +147,10 @@
   })
   const fields = get('fields')
   let renderedSelection
+  let expandedCorners = new WeakSet()
+  let selectionVersion = 0
+  let strokeScope = null
+  let strokeError = ''
   let scopeHovered = false
   let paddingOutlineMembers = []
   let busy = false
@@ -460,6 +467,8 @@
     const roots = hasSelection ? [node] : [...selection.group]
     const stillSelected = () => selection.current === node && isCurrentRoute(currentRoute, version) &&
       (hasSelection || (roots.length === selection.group.length && roots.every((item, i) => item === selection.group[i])))
+    const strokeSelection = selectionVersion
+    const strokeSelected = () => strokeSelection === selectionVersion && stillSelected()
     const palette = {
       disabled: comparing || loadingRoute || journalRevision === null, run,
       locate: targets => {
@@ -508,6 +517,21 @@
           panel.focus({ preventScroll: true })
         },
         hasPaddingPreview: recovery.hasVerticalPaddingPreview(node),
+        cornersExpanded: expandedCorners.has(node),
+        toggleCorners: () => {
+          if (!stillSelected() || busy || comparing || loadingRoute || journalRevision === null) return
+          if (expandedCorners.has(node)) expandedCorners.delete(node)
+          else expandedCorners.add(node)
+          renderFields()
+        },
+        commitAppearance: (property, requested) => {
+          if (!stillSelected() || !node.isConnected || comparing || loadingRoute || journalRevision === null ||
+              (property !== 'opacity' && !ui.simpleCornerRadius(getComputedStyle(node).getPropertyValue(property)))) {
+            throw Error('The selected property cannot be edited.')
+          }
+          return commitEdit(node, property, requested, undefined, true)
+        },
+        commitCorners: requested => commitCorners(node, version, requested),
         commitPaddingPair: (axis, requested, options) => commitPaddingPair(node, version, axis, axis === 'vertical' ? verticalPadding : paddingScope(node, axis), requested, options),
         detachLocalPaddingPair: async (axis, value) => {
           // Older helpers and shared/template sides keep their existing per-property scope.
@@ -529,6 +553,27 @@
           finally { pendingButtonSize = false }
         },
         commitTextStyle: (targets, name) => commitTextStyle(node, version, targets, name),
+        strokeScope: comparing ? null : strokeScope,
+        strokeError: comparing ? '' : strokeError,
+        strokeSelected,
+        presentStrokeScope: scope => {
+          if (!strokeSelected() || comparing || busy) return
+          strokeScope = scope
+          renderFields()
+          fields.querySelector('#control-stroke-sides')?.focus({ preventScroll: true })
+        },
+        commitStroke: async action => {
+          const isToggle = ['add', 'remove'].includes(action.type)
+          try {
+            if (strokeSelected()) strokeError = ''
+            return await commitStroke(node, version, strokeSelected, action)
+          } catch (error) {
+            if (isToggle && strokeSelected()) {
+              strokeError = action.type === 'add' ? 'Couldn’t save stroke. Try again.' : 'Couldn’t remove stroke. Try again.'
+            }
+            throw error
+          }
+        },
         commit: async (property, requested, target = node, tokenOptions) => {
           if (selection.current !== node || !node.isConnected || !isCurrentRoute(currentRoute, version) || loadingRoute || journalRevision === null ||
               (target !== node && (!node.contains(target) || !ui.textTargets(node).includes(target)))) {
@@ -550,6 +595,7 @@
     }
   }
   async function applyRestored(node, edit, isCurrent) {
+    if (edit.stroke && !ui.supportsStroke(node, getComputedStyle(node))) return null
     if (edit.target.mount) {
       if (!isCurrent()) return null
       await changeSessionEntry(edit, true)
@@ -775,7 +821,7 @@
     entry.liveTarget = target
     const sameTarget = () => ui.matchesPreviewTarget(node, target) && (!template ||
       (ui.templatePreview.of(node) === template && recovery.templateSource(node, property, entry) === source))
-    if (!isCurrent() || !sameTarget()) {
+    if (!isCurrent() || !sameTarget() || !ui.ownsPreviewDeclaration(entry)) {
       discardTemporary(entry)
       throw Error('Selection changed. Earlier saved changes remain available to Undo.')
     }
@@ -784,7 +830,7 @@
       const templateSourceFingerprint = template ? await ui.templateSourceFingerprint(source) : undefined
       edit = await editRecord(entry, target, { editRoute, sourceContext, tokenOptions, template, templateSourceFingerprint })
       if (selectionOnly) edit.intent = 'selected occurrence only'
-      if (!isCurrent() || !sameTarget()) throw Error('Selection changed. Try the edit again.')
+      if (!isCurrent() || !sameTarget() || !ui.ownsPreviewDeclaration(entry)) throw Error('Selection changed. Try the edit again.')
       const result = await write({ type: 'save', record: edit }, editRoute, version)
       captureEnabled = result.visualEvidence === true
     } catch (error) {
@@ -796,7 +842,7 @@
       if (currentRoute === editRoute) window.phaseAInspectorReady = loadRoute()
       return
     }
-    if (sameTarget()) {
+    if (sameTarget() && ui.ownsPreviewDeclaration(entry)) {
       temporary.delete(entry)
       recovery.remember(edit, entry)
       if (captureEnabled) {
@@ -812,6 +858,120 @@
     reportRecovery()
     if (marker && !template && sameTarget()) status('Preview applies to the selected element. Shared CSS scope could not be verified.')
   }
+
+  async function commitCorners(node, version, requested) {
+    const editRoute = currentRoute
+    const isCurrent = () => isCurrentRoute(editRoute, version) && selection.current === node
+    const properties = ui.corners.map(({ property }) => property)
+    if (!isCurrent() || comparing || loadingRoute || journalRevision === null || properties.some(property =>
+      !canEdit(node, property) || !ui.simpleCornerRadius(getComputedStyle(node).getPropertyValue(property)))) {
+      throw Error('The selected corner radii cannot be edited.')
+    }
+    const target = ui.describePreviewTarget(node)
+    const entries = []
+    const sameTarget = () => isCurrent() && ui.matchesPreviewTarget(node, target)
+    const valid = () => sameTarget() && entries.every(entry => ui.ownsPreviewDeclaration(entry) &&
+      getComputedStyle(node).getPropertyValue(entry.property) === entry.observed)
+    const rollback = () => { for (const entry of entries.toReversed()) discardTemporary(entry) }
+    const frameState = readFrameState()
+    const evidence = ++evidenceVersion
+    let records, captureEnabled
+    try {
+      for (const property of properties) {
+        if (!sameTarget()) throw Error('Selection changed. Try the edit again.')
+        const entry = await apply(node, property, requested, sameTarget)
+        entry.liveTarget = target
+        entries.push(entry)
+      }
+      records = await Promise.all(entries.map(async entry => ({
+        ...await editRecord(entry, target, { editRoute, capturedState: frameState }), intent: 'selected occurrence only',
+      })))
+      if (!valid() || readFrameState() !== frameState) throw Error('The corner radius target changed. Try the edit again.')
+      captureEnabled = (await write({ type: 'saveCornerRadii', records }, editRoute, version)).visualEvidence === true
+    } catch (error) {
+      rollback()
+      throw error
+    }
+    const attached = valid() && readFrameState() === frameState
+    if (!attached) rollback()
+    if (!isCurrentRoute(editRoute, version)) {
+      if (currentRoute === editRoute) window.phaseAInspectorReady = loadRoute()
+      return
+    }
+    if (attached) for (const entry of entries) temporary.delete(entry)
+    records.forEach((record, index) =>
+      recovery.remember({ ...record, group: records[0].id }, attached ? entries[index] : undefined))
+    if (attached && captureEnabled) {
+      ui.captureEditEvidence?.(node, panel, records[0], () => evidence === evidenceVersion && valid())
+    }
+    recoveryRequested ||= !attached
+    reportRecovery()
+  }
+
+  async function commitStroke(node, version, stillSelected, action) {
+    const path = currentRoute
+    const frame = readFrameState()
+    const target = ui.describePreviewTarget(node)
+    const sameTarget = () => stillSelected() && !comparing && !loadingRoute && journalRevision !== null &&
+      ui.matchesPreviewTarget(node, target)
+    const style = getComputedStyle(node)
+    if (!sameTarget() || overlayFor(node) || !ui.supportsStroke(node, style)) throw Error('Selection changed. Try the edit again.')
+    const changes = ui.strokeChanges(node, style, action)
+    if (!changes.every(([property, value]) =>
+      (canEdit(node, property) || (action.type === 'add' && property === 'border-color')) &&
+      CSS.supports(property, value) && ui.canRestoreStrokeDeclaration(node.style, property))) {
+      throw Error('This border cannot be edited and restored safely.')
+    }
+    const entries = []
+    const settled = () => sameTarget() && readFrameState() === frame && !overlayFor(node) &&
+      ui.supportsStroke(node, style) && entries.every(entry => ui.ownsPreviewDeclaration(entry) &&
+        style.getPropertyValue(entry.property) === entry.observed)
+    const discard = () => { for (const entry of [...entries].reverse()) discardTemporary(entry) }
+    const sourceContext = ui.describeSourceContext(node)
+    const evidence = ++evidenceVersion
+    let records, captureEnabled
+    try {
+      for (const [property, value] of changes) {
+        if (!sameTarget()) throw Error('Selection changed. Try the edit again.')
+        const entry = await apply(node, property, value, sameTarget)
+        entry.liveTarget = target
+        entries.push(entry)
+      }
+      if (entries.length) {
+        records = await Promise.all(entries.map(entry => editRecord(entry, target, {
+          editRoute: path, sourceContext, capturedState: frame ?? null,
+        })))
+        if (!settled()) throw Error('The stroke changed while editing. Try the edit again.')
+        captureEnabled = (await write({ type: 'saveStroke', records }, path, version)).visualEvidence === true
+      }
+    } catch (error) {
+      discard()
+      throw error
+    }
+    const attached = settled()
+    if (!attached) discard()
+    if (!isCurrentRoute(path, version)) {
+      if (currentRoute === path) window.phaseAInspectorReady = loadRoute()
+      return false
+    }
+    if (records) {
+      if (attached) for (const entry of entries) temporary.delete(entry)
+      records.forEach((record, index) => recovery.remember(
+        { ...record, group: records[0].id, stroke: true }, attached ? entries[index] : undefined,
+      ))
+      recoveryRequested ||= !attached
+      if (attached && captureEnabled) ui.captureEditEvidence?.(
+        node, panel, records[0], () => evidence === evidenceVersion && settled(),
+      )
+      reportRecovery()
+    }
+    if (attached) {
+      if (action.type === 'weight') strokeScope = action.mode
+      else if (['preset', 'remove', 'add'].includes(action.type)) strokeScope = action.scope ?? null
+    }
+    return attached
+  }
+
   const paddingProperties = axis => axis === 'vertical' ? ui.sharedPadding.properties : ['padding-left', 'padding-right']
 
   function paddingScope(node, axis, pending) {
@@ -942,17 +1102,18 @@
     recoveryRequested ||= !attached
     reportRecovery()
   }
-  async function editRecord(entry, target, { editRoute, sourceContext, tokenOptions, template, templateSourceFingerprint }) {
-    const capturedState = template ? undefined : readFrameState()
+  async function editRecord(entry, target, { editRoute, sourceContext, tokenOptions, template, templateSourceFingerprint,
+    capturedState = template ? undefined : readFrameState() }) {
     const frameState = capturedState && /^[a-f0-9]{64}$/.test(capturedState) ? capturedState : undefined
     if (target.anchor?.kind === 'section' && !sectionPreviewTargets) target = ui.describePreviewTarget(entry.node, false)
     const journalTarget = target.anchor && (!scopedPreviewTargets ||
       (target.anchor.kind === 'landmark' && !landmarkPreviewTargets))
       ? { tag: target.tag, id: target.id, slot: target.slot, key: target.key }
       : target
+    const journalValue = value => ui.appearanceJournalValue(entry.property, value)
     return {
-      id: crypto.randomUUID(), route: editRoute, target: await ui.previewTargetForJournal(journalTarget), property: entry.property, before: entry.before,
-      requested: entry.requested, observed: entry.observed, ...tokenOptions,
+      id: crypto.randomUUID(), route: editRoute, target: await ui.previewTargetForJournal(journalTarget), property: entry.property, before: journalValue(entry.before),
+      requested: journalValue(entry.requested), observed: journalValue(entry.observed), ...tokenOptions,
       restore: template || (capturedState !== 'unverified' && ui.findPreviewTarget(journalTarget, entry.node) === entry.node) ? 'unique' : 'ambiguous',
       viewport: { width: innerWidth, height: innerHeight }, frameState, ...(template ? { template } : {}),
       ...(templateSourceFingerprint ? { templateSourceFingerprint } : {}),
@@ -1144,6 +1305,8 @@
     else await persist()
     if (isCurrentRoute(requestedRoute, version)) {
       recovery.forget(id)
+      strokeScope = null
+      strokeError = ''
       reportRecovery()
     } else if (currentRoute === requestedRoute) {
       window.phaseAInspectorReady = loadRoute().finally(() => void sourceApplyUI?.checkStatus())
@@ -1276,6 +1439,7 @@
   }
   let currentRoute = route()
   async function loadRoute() {
+    expandedCorners = new WeakSet()
     const requestedRoute = currentRoute
     const version = ++activeRouteVersion
     loadingRoute = true
@@ -1298,7 +1462,7 @@
     buttonSizeKey = null
     confirmedButton = null
     status('')
-    for (const entry of temporary) discardTemporary(entry)
+    for (const entry of Array.from(temporary).reverse()) discardTemporary(entry)
     recovery.clear()
     renderActions()
     try {

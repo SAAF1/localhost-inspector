@@ -10,7 +10,7 @@ test('a stale write rolls back its preview and blocks further writes until reloa
     await h.app.evaluate(() => { window.__revision++ })
     await h.enter('Corner radius', 18); await h.settled()
     assert.equal(await h.css('border-radius'), '12px')
-    assert.deepEqual((await h.journal()).map(edit => edit.requested), ['12px'])
+    assert.deepEqual((await h.operations()).map(edit => edit.requested), ['12px'])
     assert.match(await h.host.locator('#status').innerText(), /Saved previews changed in another tab/)
     assert.equal(await h.field('Corner radius').isDisabled(), true)
     assert.equal(await h.host.locator('#undo').isDisabled(), true)
@@ -37,7 +37,7 @@ test('a pending preview leaves with its route and reconciles when that route ret
     await h.app.evaluate(() => window.__releaseSave())
     await h.app.waitForFunction(() => getComputedStyle(document.getElementById('target')).borderRadius === '18px')
     await h.settled()
-    assert.deepEqual((await h.journal()).map(edit => edit.route), ['/'])
+    assert.deepEqual((await h.operations()).map(edit => edit.route), ['/'])
 
     await h.previewAction('Show original')
     await h.settled()
@@ -75,6 +75,6 @@ test('hash routes isolate previews and ordinary page anchors preserve them', asy
     assert.equal(await h.css('border-radius'), '12px')
     await go('#details')
     assert.equal(await h.css('border-radius'), '18px')
-    assert.deepEqual((await h.journal()).map(edit => edit.route), ['/', '/#/first'])
+    assert.deepEqual((await h.operations()).map(edit => edit.route), ['/', '/#/first'])
   } finally { await h.close() }
 })

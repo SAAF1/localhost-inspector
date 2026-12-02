@@ -176,7 +176,7 @@ async function handle(message, sender) {
     return result === true
   }
   const result = await call({ ...message, origin })
-  if (['save', 'saveTextStyle', 'saveSharedPadding', 'savePairedPadding'].includes(message.type)) {
+  if (['save', 'saveTextStyle', 'saveSharedPadding', 'savePairedPadding', 'saveCornerRadii', 'saveStroke'].includes(message.type)) {
     pendingCaptures.delete(tabId)
     if (result?.visualEvidence === true && sender.documentId) {
       const { id, route } = message.record ?? message.records[0]

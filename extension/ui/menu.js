@@ -72,11 +72,13 @@
 
   ui.mountPopup = mountPopup
 
-  ui.openMenu = (anchor, options, current, onChoose, { label = 'Options', size = false, commands = false, description, parent, onPreview, onClose, below = false, align = 'end' } = {}) => {
+  ui.openMenu = (anchor, options, current, onChoose, { label = 'Options', size = false, commands = false, description, parent, onPreview, onClose, below = false, align = 'end', stroke = false } = {}) => {
     const root = anchor.getRootNode()
+    if (stroke && anchor.getAttribute('aria-expanded') === 'true') { ui.closeMenu(); return }
     const menu = ui.element('div', 'li-menu' + (size ? ' li-size-menu' : ''))
     if (parent) menu.classList.add('li-settings-menu')
     if (below) menu.classList.add('li-menu-below')
+    if (stroke) menu.classList.add('li-stroke-menu')
     menu.setAttribute('role', 'menu')
     menu.setAttribute('aria-label', label)
     if (description) {
@@ -99,9 +101,10 @@
       if (!commands && !detail.command) button.setAttribute('aria-checked', String(value === current))
       const check = ui.element('span', 'li-menu-check')
       if (!commands && value === current) check.append(ui.icon('menuCheck'))
-      if (!detail.destination) button.append(check)
+      if (!detail.destination && !stroke) button.append(check)
       if (detail.icon) button.append(ui.icon(detail.icon))
       button.append(ui.element('span', '', name))
+      if (stroke) button.append(check)
       if (detail.destination) {
         button.classList.add('li-menu-destination')
         button.append(ui.icon('chevronRight'))
@@ -140,9 +143,12 @@
       }
     }
     const selected = Math.max(0, options.findIndex(([value]) => value === current))
+    const strokeGrid = stroke && anchor.closest('.li-stack')?.querySelector('.li-stroke-grid')
     const close = mountPopup(anchor, menu, (rect, width) => [
-      align === 'start' ? rect.left : rect.right - width, parent ? rect.bottom + 3 : rect.top - selected * 24 - 8,
-    ], { parent, onClose, below, closeOnPanelScroll: below })
+      align === 'start' ? rect.left : rect.right - width,
+      stroke ? (strokeGrid ? strokeGrid.getBoundingClientRect().bottom : rect.bottom) + 4 :
+        parent ? rect.bottom + 3 : rect.top - selected * 24 - 8,
+    ], { parent, onClose, below, closeOnPanelScroll: below || stroke })
     menu.tabIndex = -1
     const focusTarget = buttons[selected] ?? menu
     focusTarget.focus({ preventScroll: true })

@@ -1,6 +1,7 @@
+export const cornerProperties = ['border-top-left-radius', 'border-top-right-radius', 'border-bottom-left-radius', 'border-bottom-right-radius']
 const pixelProperties = new Set(['font-size','line-height','letter-spacing','gap','row-gap','column-gap','width','height','min-width','max-width',
   'min-height','max-height','padding','padding-top','padding-right','padding-bottom','padding-left','border-radius',
-  'border-top-left-radius','border-top-right-radius','border-bottom-right-radius','border-bottom-left-radius',
+  ...cornerProperties,
   'border-width','border-top-width','border-right-width','border-bottom-width','border-left-width'])
 const keywords = {
   'flex-direction': ['row','column','row-reverse','column-reverse'],
@@ -13,6 +14,7 @@ const keywords = {
 // Chromium's serialized solid colors, including values used when detaching a token.
 const modernColor = /^(?:oklch|oklab|lch|lab|color)\((?:[a-z][a-z0-9-]* )?[-\d.%e+ /]+\)$/i
 export const colors = new Set(['color','background-color','border-color'])
+export const physicalBorderStyle = /^border-(top|right|bottom|left)-style$/
 export function validValue(property, value) {
   if (typeof value !== 'string' || value.length > (property === 'font-family' ? 512 : 100)) return false
   if (property === 'width' && ['100%', 'fit-content'].includes(value)) return true
@@ -22,6 +24,7 @@ export function validValue(property, value) {
   if (property === 'font-family') return validTextStyleValue(property, value)
   if (property === 'font-weight') return /^(normal|bold|[1-9]00)$/.test(value)
   if (property === 'opacity') return /^(?:0(?:\.\d+)?|1(?:\.0+)?|\.\d+)$/.test(value)
+  if (physicalBorderStyle.test(property)) return ['solid', 'none'].includes(value)
   const solidPaint = colors.has(property) || ['fill', 'stroke', 'outline-color'].includes(property) ||
     /^border-(top|right|bottom|left)-color$/.test(property)
   if (solidPaint && modernColor.test(value)) return true

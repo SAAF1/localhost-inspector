@@ -28,14 +28,12 @@
     if (property === 'color') return true
     if (property !== 'border-color' || style.borderImageSource !== 'none') return false
     // A shorthand must round-trip all sides through one value.
-    const width = style.getPropertyValue('border-top-width')
     const color = style.getPropertyValue('border-top-color')
     return sides.every(side =>
       style.getPropertyValue('border-' + side + '-style') === 'solid' &&
-      style.getPropertyValue('border-' + side + '-width') === width &&
       style.getPropertyValue('border-' + side + '-color') === color
     ) && (node.style.getPropertyValue(property) ||
-      sides.every(side => !node.style.getPropertyValue('border-' + side + '-color')))
+      !Array.from(node.style).some(name => /^border-(top|right|bottom|left)-color$/.test(name)))
   }
 
   function reference(node, property) {
@@ -113,15 +111,16 @@
     return [...rows.values()]
   }
 
-  ui.colorBinding = (context, controls, { property, label, title = label, targets = [context.node] }) => {
+  ui.colorBinding = (context, controls, {
+    property, label, title = label, targets = [context.node], literal = controls.color(property, label), customPaint,
+  }) => {
     const { node, colorCatalog, run, commit, disabled, pendingColorFor } = context
-    const literal = controls.color(property, label)
     const fill = property === 'background-color'
-    const hasCustom = fill || property === 'border-color'
-    if ((!colorCatalog && !hasCustom) || !targets.every(target => ui.supportsColorVariable(target, property))) {
-      return { field: literal }
-    }
-    const options = () => (colorCatalog?.names ?? []).flatMap(id => {
+    const supportsVariable = targets.every(target => ui.supportsColorVariable(target, property))
+    const library = supportsVariable ? colorCatalog : null
+    const hasCustom = customPaint || (supportsVariable && (fill || property === 'border-color'))
+    if (!library && !hasCustom) return { field: literal }
+    const options = () => (library?.names ?? []).flatMap(id => {
       const values = targets.map(target => ui.resolveColorVariable(target, id))
       return values.every(Boolean) ? [{ id, name: id.slice(2), value: sameValue(values) }] : []
     })
@@ -130,7 +129,7 @@
     const name = sameValue(references)
     let applied
     if (pending) applied = { id: pending.name, name: pending.label, value: pending.value, pending: true }
-    else if (colorCatalog?.names.includes(name)) {
+    else if (library?.names.includes(name)) {
       const values = targets.map(target => ui.resolveColorVariable(target, name))
       if (values.every((value, index) => value && getComputedStyle(targets[index]).getPropertyValue(property) === value)) {
         applied = { id: name, name: name.slice(2), value: sameValue(values) }
@@ -168,18 +167,19 @@
       const colors = options()
       if (pending) colors.unshift(applied)
       const canCreate = fill && colorCatalog?.canCreate
-      const custom = hasCustom ? {
+      const custom = customPaint ?? (hasCustom ? {
         value: getComputedStyle(node).getPropertyValue(property),
         onChange: value => run(async () => {
           if (!ui.supportsColorVariable(node, property)) throw Error('This color cannot be edited.')
           await commit(property, value)
         }, { keepPopup: true, rethrow: true }),
-      } : null
+      } : null)
       const root = event.currentTarget.getRootNode()
       ui.openColorVariablePicker(event.currentTarget, {
         colors, current: applied?.id, sourceLabel: colorCatalog?.source,
-        onChoose: save, custom, initialTab, showLibraries: Boolean(colorCatalog),
-        fallbackFocus: () => root.querySelector(fill ? '#control-fill-variable, #control-background-color' : '#control-' + property + '-variable, #control-' + property),
+        onChoose: save, custom, initialTab, showLibraries: Boolean(library),
+        fallbackFocus: () => root.querySelector(fill ? '#control-fill-variable, #control-background-color' :
+          '#control-' + property + '-variable, #control-' + property + ', #control-' + property + '-swatch'),
 
         create: canCreate ? {
           get value() { return ui.colorText(getComputedStyle(node).backgroundColor) },
@@ -209,11 +209,12 @@
       button.setAttribute('aria-expanded', 'false')
       return button
     }
-    const trigger = colorCatalog ? popupTrigger(controls.button(title + ' variables', 'variables', open)) : null
+    const trigger = library ? popupTrigger(controls.button(title + ' variables', 'variables', open)) : null
     if (!applied || mixed) {
       if (!hasCustom) return { field: literal, trigger }
       const swatch = ui.colorSwatchTrigger('Open ' + label.toLowerCase() + ' picker', controls.value(property),
         event => open(event, 'custom'), disabled)
+      if (customPaint) swatch.id = 'control-' + property + '-swatch'
       literal.firstElementChild.replaceWith(swatch)
       return { field: literal, trigger }
     }

@@ -116,7 +116,7 @@ test('a saved variant opens from its image at the clicked layer and keeps live w
   await tree.getByRole('treeitem', { name: 'Review', exact: true, selected: true }).waitFor()
   await tree.getByRole('treeitem', { name: 'Overview', exact: true }).last().press('Enter')
   await review.press('Enter')
-  const input = properties.getByRole('spinbutton', { name: 'Corner radius', exact: true })
+  const input = properties.getByRole('textbox', { name: 'Corner radius', exact: true })
   await input.fill('18')
   await input.press('Enter')
   await properties.getByRole('tab', { name: 'Edits 1', exact: true }).waitFor()

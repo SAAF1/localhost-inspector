@@ -1,6 +1,6 @@
 import { constants } from 'node:fs'
 import { access } from 'node:fs/promises'
-import { declaresVariable, validRoute } from './journal-values.mjs'
+import { declaresVariable, physicalBorderStyle, validRoute } from './journal-values.mjs'
 import { pendingEdits, removePendingEdit, setPreviewVisibility } from './journal-edits.mjs'
 
 export function journalSnapshot(message, journal, journalRoute, buttonSize) {
@@ -22,7 +22,7 @@ export function requireRevision(message, journal) {
 }
 
 export async function applyJournalOperation(message, journal, { validators, journalRoute, readCatalog, readButtonSize }) {
-  const { groupedPaddingEdits, componentPropertyEdit, buttonSizeEdit, validateTextStyleDefinition, textStyleEdits, editFrom } = validators
+  const { groupedCornerEdits, groupedPaddingEdits, componentPropertyEdit, buttonSizeEdit, validateTextStyleDefinition, textStyleEdits, editFrom } = validators
   let removed = []
   let rebased
   let definition
@@ -34,6 +34,7 @@ export async function applyJournalOperation(message, journal, { validators, jour
     const catalog = message.record?.spacingToken ? await readCatalog('spacing') :
       message.record?.colorToken || message.record?.pendingColor ? await readCatalog('colors') : null
     const edit = editFrom(message.record, catalog)
+    if (physicalBorderStyle.test(edit.property)) throw Error('Expected a grouped Stroke operation')
     if (journal.edits.some(e => e.id === edit.id)) return { value: { revision: journal.revision } }
     if (edit.pendingColor) {
       const { name } = edit.pendingColor
@@ -51,6 +52,10 @@ export async function applyJournalOperation(message, journal, { validators, jour
   } else if (message.type === 'saveSharedPadding' || message.type === 'savePairedPadding') {
     const catalog = Array.isArray(message.records) && message.records.some(record => record?.spacingToken) ? await readCatalog('spacing') : null
     journal.edits.push(...groupedPaddingEdits(message.records, catalog, journal, message.type === 'saveSharedPadding'))
+  } else if (message.type === 'saveCornerRadii') {
+    journal.edits.push(...groupedCornerEdits(message.records, journal))
+  } else if (message.type === 'saveStroke') {
+    journal.edits.push(...strokeEdits(message.records, journal, editFrom))
   } else if (message.type === 'saveSelectionPaint') {
     if (!Array.isArray(message.records) || message.records.length < 2) throw Error('Invalid selection color edit')
     const edits = message.records.map(record => editFrom(record, null))
@@ -94,4 +99,26 @@ export async function applyJournalOperation(message, journal, { validators, jour
   } else throw Error('Unknown operation')
   journal.revision++
   return { changed: true, removed, value: { revision: journal.revision, pending: pendingEdits(journal.edits), rebased, definition } }
+}
+
+function strokeEdits(records, journal, editFrom) {
+  const invalid = () => Error('Invalid grouped Stroke operation')
+  if (!Array.isArray(records) || !records.length || records.length > 12) throw invalid()
+  const edits = records.map(record => editFrom(record, null))
+  const first = edits[0]
+  const ids = new Set(edits.map(edit => edit.id))
+  const properties = new Set(edits.map(edit => edit.property))
+  const width = /^border-(top|right|bottom|left)-width$/
+  const color = /^border-(top|right|bottom|left)-color$/
+  if (ids.size !== edits.length || properties.size !== edits.length || journal.edits.some(edit => ids.has(edit.id)) ||
+      (properties.has('border-color') && edits.some(edit => color.test(edit.property))) ||
+      edits.some(edit => {
+        const { property, requested, observed } = edit
+        const allowed = physicalBorderStyle.test(property) || color.test(property) || property === 'border-color' ||
+          (width.test(property) && !requested.startsWith('-') && Number.parseFloat(requested) <= 2000)
+        return !allowed || requested !== observed || edit.template || edit.route !== first.route ||
+          edit.frameState !== first.frameState || edit.restore !== first.restore ||
+          JSON.stringify(edit.target) !== JSON.stringify(first.target)
+      })) throw invalid()
+  return edits.map(edit => ({ ...edit, group: first.id, stroke: true }))
 }

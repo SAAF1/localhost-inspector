@@ -1,5 +1,18 @@
 (() => {
   const ui = window.LocalhostInspector
+  const strokeLonghand = /^border-(top|right|bottom|left)-(width|style|color)$/
+  ui.canRestoreStrokeDeclaration = (style, property) => {
+    if (strokeLonghand.test(property)) {
+      // CSSOM exposes the name but no restorable value when a shorthand
+      // such as border: var(--stroke) still needs substitution.
+      return style.getPropertyValue(property) !== '' || !Array.from(style).includes(property)
+    }
+    if (property === 'border-color') {
+      return style.getPropertyValue(property) !== '' ||
+        !Array.from(style).some(name => /^border-(top|right|bottom|left)-color$/.test(name))
+    }
+    return true
+  }
   ui.commitSelectionPaints = async (paints, value, context) => {
     const entries = []
     try {
@@ -29,10 +42,34 @@
 
   ui.createStylePreview = catalogs => {
     const temporary = new Set()
+    const radiusShorthands = new WeakMap()
+    const corners = ui.corners.map(({ property }) => property)
+    const inlineValue = (style, property) => ({
+      property, value: style.getPropertyValue(property), priority: style.getPropertyPriority(property),
+    })
+    function pendingRadius(node, property, prior) {
+      if (prior || !corners.includes(property) || !Array.from(node.style).includes(property)) return
+      const shorthand = inlineValue(node.style, 'border-radius')
+      if (shorthand.value) radiusShorthands.set(node, shorthand)
+      const original = radiusShorthands.get(node)
+      if (!original) throw Error('The browser cannot restore this inline corner radius.')
+      return original
+    }
+
     function remove(entry) {
-      const { node, property, prior, priorPriority } = entry
+      const { node, property, prior, priorPriority, priorRadius } = entry
       if (!ui.ownsPreviewDeclaration(entry)) return
-      if (prior) node.style.setProperty(property, prior, priorPriority)
+      if (priorRadius) {
+        // A var() shorthand leaves an empty CSSOM value on each unresolved
+        // longhand. Restore the binding, then reapply current explicit peers.
+        const inline = Array.from(node.style)
+        const peers = corners.filter(corner => corner !== property).map(corner => inlineValue(node.style, corner))
+        node.style.setProperty(priorRadius.property, priorRadius.value, priorRadius.priority)
+        for (const peer of peers) {
+          if (peer.value) node.style.setProperty(peer.property, peer.value, peer.priority)
+          else if (!inline.includes(peer.property)) node.style.removeProperty(peer.property)
+        }
+      } else if (prior) node.style.setProperty(property, prior, priorPriority)
       else node.style.removeProperty(property)
     }
     async function apply(node, property, requested, isCurrent, { colorToken, pendingColor, spacingToken, textStyleToken, pendingTextStyle } = {}) {
@@ -61,10 +98,14 @@
         requested !== ui.textStyleReference(pendingTextStyle.name, property, pendingTextStyle.values[property]) ||
         pendingTextStyle.source !== textStyleCatalog?.source || !ui.supportsTextStyle(node)
       )) throw Error('This text style preview is unavailable for the selected text.')
+      if (!ui.canRestoreStrokeDeclaration(node.style, property)) {
+        throw Error('This inline border declaration cannot be restored safely.')
+      }
       if (!CSS.supports(property, requested)) throw Error('That value is not valid for this control')
       const baseline = getComputedStyle(node).getPropertyValue(property)
       const prior = node.style.getPropertyValue(property)
       const priorPriority = node.style.getPropertyPriority(property)
+      const priorRadius = pendingRadius(node, property, prior)
       if (property === 'padding' && [...node.style].some(key => /^padding-(top|right|bottom|left)$/.test(key))) {
         throw Error('Use individual sides when padding is already set inline')
       }
@@ -76,7 +117,8 @@
       const beforeSize = dimensions ? measure() : 0
       node.style.setProperty(property, requested)
       const declared = node.style.getPropertyValue(property)
-      const entry = { node, property, requested: declared, before: baseline, prior, priorPriority, colorToken, pendingColor, spacingToken, textStyleToken, pendingTextStyle }
+      const entry = { node, property, requested: declared, before: baseline, prior, priorPriority, priorRadius,
+        colorToken, pendingColor, spacingToken, textStyleToken, pendingTextStyle }
       temporary.add(entry)
       let observed = getComputedStyle(node).getPropertyValue(property)
       const mode = ['100%', 'fit-content'].includes(requested)

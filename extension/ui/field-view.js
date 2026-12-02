@@ -1,6 +1,6 @@
 (() => {
   const ui = window.LocalhostInspector
-  const handlers = ['onclick', 'onkeydown', 'oninput', 'onchange', 'onfocus']
+  const handlers = ['onclick', 'onkeydown', 'oninput', 'onchange', 'onfocus', 'onpointerdown']
   const validationAttributes = ['aria-invalid', 'aria-describedby']
 
   function sameControl(current, next) {

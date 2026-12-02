@@ -4,8 +4,8 @@ import { readFile, realpath, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 const allowed = new Set(('load check colorCatalog spacingCatalog textStyleCatalog fontFamilyCatalog variablesCatalog ' +
-  'save saveTextStyleDefinition saveButtonSize saveComponentProperty saveSharedPadding savePairedPadding saveSelectionPaint ' +
-  'saveTextStyle setPreviewVisibility removeEdit undo reset resetAll').split(' '))
+  'save saveTextStyleDefinition saveButtonSize saveComponentProperty saveSharedPadding savePairedPadding saveSelectionPaint saveStroke ' +
+  'saveTextStyle saveCornerRadii setPreviewVisibility removeEdit undo reset resetAll').split(' '))
 
 export async function canvasHelper(canvas, project, origin, configured) {
   const marker = join(canvas, 'paired-helper.local.json')

@@ -199,6 +199,10 @@
       node.style.getPropertyPriority(property) === ''
   }
 
+  const borderShorthand = /^border-(width|color)$/
+  const borderLonghand = /^border-(top|right|bottom|left)-(width|color)$/
+  const borderSides = ['top', 'right', 'bottom', 'left']
+
   async function verifySavedNode(edit, node, identity, isCurrent) {
     const { key, anchor, textFingerprint, regionFingerprint, classFingerprint, contextFingerprint } = edit.target
     if (anchor && (!textFingerprint || !regionFingerprint || !classFingerprint)) return false
@@ -284,6 +288,27 @@
   )).filter(node => node instanceof HTMLElement && templateMatches(edit, node) &&
     node.getClientRects().length && getComputedStyle(node).visibility === 'visible')
   ui.templatePreview = { attribute: templateAttribute, of: templateOf, nodes: templateNodes }
+  const cornerProperties = ui.corners.map(({ property }) => property)
+  function physicalRadiusEdits(edit) {
+    if (edit.property !== 'border-radius') return [edit]
+    const style = document.createElement('div').style
+    const longhands = shorthand => {
+      style.borderRadius = ''
+      style.borderRadius = shorthand ?? ''
+      return cornerProperties.map(property => style.getPropertyValue(property))
+    }
+    const before = longhands(edit.before)
+    const requested = longhands(edit.requested)
+    const observed = longhands(edit.observed ?? edit.requested)
+    if (![...before, ...requested, ...observed].every(Boolean)) return [edit]
+    // Keep the journal ID and track ownership on each physical declaration.
+    return cornerProperties.map((property, index) => ({
+      ...edit, id: index === 0 ? edit.id : edit.id + ':' + property, group: edit.group ?? edit.id,
+      property, before: before[index], requested: requested[index], observed: observed[index], legacyRadius: true,
+    }))
+  }
+  const isGroupedRadius = edit => edit?.group && cornerProperties.includes(edit.property)
+
   ui.createPreviewRecovery = ({ apply, remove, canEdit, removeButtonSize, readFrameState, projectTextStyles }) => {
     const saved = new Map()
     const attached = new Map()
@@ -311,6 +336,31 @@
 
     function savedTemplateSource(edit, node, pendingLayer) {
       const positional = Boolean(edit.templateSourceFingerprint && !edit.templateSourceFingerprint.startsWith('v2:'))
+      if (edit.legacyRadius) {
+        return ui.authoredTemplateSource(node, 'border-radius', current => {
+          const stacks = inlineStacks.get(current)
+          const pendingEntries = [].concat(pendingLayer ?? [])
+          if (!pendingEntries.length && !cornerProperties.some(property => stacks?.get(property)?.length)) return undefined
+          const style = document.createElement('div').style
+          const baseline = []
+          for (const property of cornerProperties) {
+            const layers = stacks?.get(property)
+            const pending = pendingEntries.find(entry => entry.node === current && entry.property === property)
+            const first = layers?.[0] ?? pending
+            const top = pending ?? layers?.at(-1)
+            const owned = first && top && ownsDeclaration(top)
+            baseline.push({ property, shorthand: owned && first.priorRadius,
+              value: owned ? first.prior : current.style.getPropertyValue(property),
+              priority: owned ? first.priorPriority : current.style.getPropertyPriority(property) })
+          }
+          const shorthand = baseline.find(entry => entry.shorthand)?.shorthand
+          if (shorthand) style.setProperty(shorthand.property, shorthand.value, shorthand.priority)
+          for (const entry of baseline) {
+            if (!shorthand || entry.value) style.setProperty(entry.property, entry.value, entry.priority)
+          }
+          return { value: style.borderRadius, priority: style.getPropertyPriority('border-radius') }
+        }, positional)
+      }
       return templateSource(node, edit.property, pendingLayer, positional)
     }
 
@@ -365,6 +415,32 @@
     }
 
     function lostPreview(entry) {
+      const { node, property } = entry
+      const shorthand = borderShorthand.exec(property)
+      const longhand = borderLonghand.exec(property)
+      if (shorthand || longhand) {
+        const properties = shorthand ? borderSides.map(side => 'border-' + side + '-' + shorthand[1]) : [property]
+        const records = Array.from(attached.values()).filter(layer => layer.node === node)
+        const active = properties.filter(name => {
+          const alias = 'border-' + name.split('-').at(-1)
+          const owner = records.findLast(layer => layer.property === name || layer.property === alias)
+          return owner === entry
+        })
+        if (!active.length) return false
+        const style = getComputedStyle(node)
+        const expected = entry.colorToken ? ui.resolveColorVariable(node, entry.colorToken.name) : entry.observed
+        // A later physical edit can cover part of a legacy shorthand.
+        // Remove Stroke masks widths without taking over their declarations.
+        const owns = active.length === properties.length ? ownsDeclaration(entry) :
+          active.every(name => node.style.getPropertyValue(name) === entry.requested && !node.style.getPropertyPriority(name))
+        return !owns || (node.isConnected && active.some(name => {
+          if (style.getPropertyValue(name) === expected) return false
+          if (!name.endsWith('-width')) return true
+          const styleName = name.replace(/width$/, 'style')
+          const mask = records.findLast(layer => layer.property === styleName)
+          return !mask || mask.requested !== 'none' || style.getPropertyValue(styleName) !== 'none' || !ownsDeclaration(mask)
+        }))
+      }
       if (!ownsDeclaration(entry)) return true
       // Responsive width modes can change their computed size with layout.
       if (!entry.node.isConnected || ['100%', 'fit-content'].includes(entry.requested)) return false
@@ -412,6 +488,31 @@
         const pair = templateIndex.get(pairs.get(layer.templateEditId))?.get(layer.node)
         if (pair) mark(suppressed, layer.node, pair[1].property, positions.get(pair[0]))
       }
+      // A group cannot stay partially applied when the app takes over a corner.
+      // Propagate to any overlapping earlier or later radius group in the stack.
+      if (lost.some(entry => cornerProperties.includes(entry.property))) {
+        const radiusGroups = new Map()
+        for (const [index, [id, layer]] of layers.entries()) {
+          const edit = saved.get(editId(id, layer))
+          if (!isGroupedRadius(edit)) continue
+          if (!radiusGroups.has(layer.node)) radiusGroups.set(layer.node, new Map())
+          const byOperation = radiusGroups.get(layer.node)
+          if (!byOperation.has(edit.group)) byOperation.set(edit.group, [])
+          byOperation.get(edit.group).push([index, layer.property])
+        }
+        for (const [node, groups] of radiusGroups) {
+          const pending = new Set(groups.values())
+          let count
+          do {
+            count = pending.size
+            for (const group of pending) {
+              if (!group.some(([index, property]) => index >= (suppressed.get(node)?.get(property) ?? Infinity))) continue
+              for (const [index, property] of group) mark(suppressed, node, property, index)
+              pending.delete(group)
+            }
+          } while (pending.size < count)
+        }
+      }
       // Unwind newer layers before removing the other side of a broken pair.
       for (let index = layers.length - 1; index >= 0; index--) {
         const [id, layer] = layers[index]
@@ -440,7 +541,7 @@
     function load(edits, route) {
       savedRoute = route
       saved.clear()
-      for (const edit of edits) saved.set(edit.id, edit)
+      for (const edit of edits.flatMap(physicalRadiusEdits)) saved.set(edit.id, edit)
       for (const id of original.keys()) if (!saved.has(id)) original.delete(id)
       for (const id of conflicts) {
         if (!saved.has(id)) conflicts.delete(id)
@@ -516,8 +617,9 @@
     // Conversely, an edit made at 8 while 12 was hidden must still win when
     // 12 is shown again. Only extend the chain from a verified live baseline.
     function matchesBaseline(edit, node, actual, expected) {
-      if (actual === expected) return true
-      const reachable = new Set([actual])
+      const normalize = value => typeof value === 'string' ? ui.appearanceJournalValue(edit.property, value) : value
+      if (normalize(actual) === normalize(expected)) return true
+      const reachable = new Set([normalize(actual)])
       const stack = inlineStacks.get(node)?.get(edit.property)
       const top = stack?.at(-1)
       const owned = top && (edit.property === 'button-size'
@@ -528,14 +630,14 @@
         if (earlier.property !== edit.property) continue
         const entry = earlier.template ? templateIndex.get(earlier.id)?.get(node)?.[1] : attached.get(earlier.id)
         if (owned && entry?.node === node) {
-          reachable.add(entry.before)
+          reachable.add(normalize(entry.before))
           if (entry === top) earlierTop = true
         }
-        if (earlier.previewHidden && reachable.has(earlier.before) && sameReplayTarget(earlier, edit, node)) {
-          reachable.add(earlier.observed)
+        if (earlier.previewHidden && reachable.has(normalize(earlier.before)) && sameReplayTarget(earlier, edit, node)) {
+          reachable.add(normalize(earlier.observed))
         }
       }
-      return earlierTop && reachable.has(expected)
+      return earlierTop && reachable.has(normalize(expected))
     }
 
     function templateCanRestore(edits, node, layers) {
@@ -563,7 +665,7 @@
         try {
           for (const edit of edits) {
             const before = getComputedStyle(node).getPropertyValue(edit.property)
-            if (!current() || !sameTemplateSource(edit, node) || !canEdit(node, edit.property) ||
+            if (!current() || !sameTemplateSource(edit, node, edit.legacyRadius ? applied : undefined) || !canEdit(node, edit.property) ||
                 !matchesBaseline(edit, node, before, edit.before)) break
             baselines.push(before)
             const entry = await apply(node, edit, current)
@@ -574,7 +676,8 @@
           // A peer can have its own layout constraints. Keep the saved intent.
         }
         if (applied.length === edits.length && current() && applied.every((entry, index) =>
-          entry.before === baselines[index] && ownsDeclaration(entry) && sameTemplateSource(edits[index], node, entry))) {
+          entry.before === baselines[index] && ownsDeclaration(entry) &&
+            sameTemplateSource(edits[index], node, edits[index].legacyRadius ? applied : entry))) {
           applied.forEach((entry, index) => attachTemplate(edits[index], entry))
         } else {
           for (const entry of applied.reverse()) remove(entry)
@@ -729,7 +832,8 @@
         return saved.get(id) === edit ? node : null
       },
       matchesSnapshot(edits) {
-        return edits.length === saved.size && edits.every(edit => saved.get(edit.id)?.before === edit.before)
+        const physical = edits.flatMap(physicalRadiusEdits)
+        return physical.length === saved.size && physical.every(edit => saved.get(edit.id)?.before === edit.before)
       },
       get hasSessionPreview() {
         return Array.from(attached).some(([id, entry]) => saved.get(editId(id, entry))?.restore !== 'unique')
@@ -753,8 +857,9 @@
       },
       get hasConflicts() { return [...conflicts].some(id => !saved.get(id)?.previewHidden) },
       get lastSavedId() {
-        return Array.from(saved.values()).findLast(edit => edit.route === savedRoute ||
-          (edit.template && templateNodes(edit).some(node => sameTemplateSource(edit, node) !== false)))?.id
+        const edit = Array.from(saved.values()).findLast(edit => edit.route === savedRoute ||
+          (edit.template && templateNodes(edit).some(node => sameTemplateSource(edit, node) !== false)))
+        return edit?.legacyRadius ? edit.group : edit?.id
       },
       get needsRestore() {
         if (hasStyleConflict()) return true
@@ -805,6 +910,9 @@
       },
       async removeOperation(id, rebased, isCurrent) {
         reconcileConflicts()
+        const radiusRebase = rebased.length && (isGroupedRadius(saved.get(id)) ||
+          rebased.some(edit => isGroupedRadius(saved.get(edit.id))))
+        if (radiusRebase) this.showOriginal()
         if (saved.get(id)?.template && rebased.length) {
           const edit = saved.get(id)
           for (const [layer, entry] of [...attached].reverse()) {
@@ -824,9 +932,12 @@
         forget(id)
         for (const { id: member, before } of rebased) {
           const edit = saved.get(member)
-          if (edit) saved.set(member, { ...edit, before })
+          if (edit) {
+            saved.set(member, { ...edit, before })
+            if (radiusRebase && original.has(member)) original.get(member).before = before
+          }
         }
-        if (rebased.length) await restore(isCurrent)
+        if (rebased.length) await restore(isCurrent, radiusRebase)
       },
       hasOperation(id) { return saved.has(id) },
       isPreviewHidden(id) { return saved.get(id)?.previewHidden === true },

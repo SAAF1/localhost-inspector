@@ -8,6 +8,8 @@ import { injectedFiles, project } from '../../scripts/check-modules.mjs'
 import { dockFlowInspector } from '../../extension/flow-attachment.js'
 import { serveWorkspaceAsset } from '../../scripts/flow/workspace-assets.mjs'
 import { pendingEdits, removePendingEdit, setPreviewVisibility } from '../../journal-edits.mjs'
+import { applyJournalOperation } from '../../journal-operations.mjs'
+import { journalValidators } from '../../journal-records.mjs'
 import { fixture } from './fixture.mjs'
 import { connectPreviewDock, servePreviewDock } from '../../scripts/preview-dock.mjs'
 
@@ -58,6 +60,14 @@ export async function createHarness(options = {}) {
     const app = options.dock ? page.frames().find(frame => frame.parentFrame() === page.mainFrame()) : page
     if (options.canvas && options.dock) await app.evaluate(dockFlowInspector)
     else if (options.dock) await app.evaluate(connectPreviewDock)
+    await page.exposeFunction('saveFixtureStroke', async (message, edits, revision) => {
+      const journal = { edits, revision }
+      const journalRoute = route => route
+      try {
+        await applyJournalOperation(message, journal, { validators: journalValidators(journalRoute), journalRoute })
+        return { edits: journal.edits }
+      } catch (error) { return { error: error.message } }
+    })
     if (options.pendingEdits) {
       await page.exposeFunction('setFixtureVisibility', setPreviewVisibility)
       await page.exposeFunction('summarizeFixtureJournal', pendingEdits)
@@ -112,7 +122,7 @@ export async function createHarness(options = {}) {
           ? await window.summarizeFixtureJournal(window.__journal.filter(edit => !edit.undone))
           : undefined
         if (type === 'load') return { ...(message.forComponentReset ? { componentEdits: structuredClone(window.__journal.filter(edit => edit.target.mount)) } : {}), textStyleDefinitions: structuredClone(window.__textStyleDefinitions), revision: window.__revision, route: message.route, scopedPreviewTargets: !settings.legacyPreviewHelper, landmarkPreviewTargets: !settings.legacyPreviewHelper, sectionPreviewTargets: !settings.legacyPreviewHelper && !settings.legacySectionHelper, templatePreviews: !settings.legacyPreviewHelper, templateSourcePreviews: !settings.legacyPreviewHelper && !settings.legacyTemplateSourceHelper, templatePaddingPreviews: !settings.legacyPreviewHelper, previewVisibility: !settings.legacyPreviewHelper, projectWideRevert: !settings.legacyPreviewHelper, buttonSizeKey: settings.buttonSizeKey, pending: await pending(), edits: structuredClone(window.__journal.filter(edit => !edit.undone && (edit.route === message.route || edit.template))) }
-        if (['save', 'saveSelectionPaint', 'saveTextStyle', 'saveComponentProperty', 'saveButtonSize', 'saveSharedPadding', 'savePairedPadding'].includes(type)) {
+        if (['save', 'saveSelectionPaint', 'saveTextStyle', 'saveComponentProperty', 'saveButtonSize', 'saveSharedPadding', 'savePairedPadding', 'saveCornerRadii', 'saveStroke'].includes(type)) {
           window.__saveCount++
           if (window.__settings.holdSave === window.__saveCount) await new Promise(resolve => { window.__releaseSave = resolve })
           if (window.__settings.failSave === window.__saveCount) {
@@ -141,7 +151,12 @@ export async function createHarness(options = {}) {
           return { revision: ++window.__revision, pending: await pending(), definition }
         }
         if (type === 'save' || type === 'saveButtonSize' || type === 'saveComponentProperty') window.__journal.push(message.record)
-        if (['saveSelectionPaint', 'saveTextStyle', 'saveSharedPadding', 'savePairedPadding'].includes(type)) {
+        if (type === 'saveStroke') {
+          const result = await window.saveFixtureStroke(message, window.__journal, window.__revision)
+          if (result.error) throw Object.assign(Error(result.error), { code: 'WRITE_REJECTED' })
+          window.__journal = result.edits
+        }
+        if (['saveSelectionPaint', 'saveTextStyle', 'saveSharedPadding', 'savePairedPadding', 'saveCornerRadii'].includes(type)) {
           window.__journal.push(...message.records.map(record => ({ ...record, group: message.records[0].id })))
         }
         if (type === 'undo') {
@@ -177,16 +192,18 @@ export async function createHarness(options = {}) {
       if (wasDesign) await design.click()
     }
     const select = async (selector = 'body > #target') => app.locator(selector).click({ modifiers: ['Meta'], position: { x: 5, y: 5 } })
-    const field = name => host.getByRole('spinbutton', { name, exact: true })
+    const field = name => host.getByRole(/^(Opacity|Corner radius|(?:Top|Bottom)-(?:left|right) corner radius)$/.test(name)
+      ? 'textbox' : 'spinbutton', { name, exact: true })
     const enter = async (name, value) => { await field(name).fill(String(value)); await field(name).press('Enter') }
     const journal = () => app.evaluate(() => window.__journal)
+    const operations = async () => (await journal()).filter(edit => !edit.group || edit.group === edit.id)
     const css = (property, selector = 'body > #target') => app.locator(selector).evaluate((node, key) => getComputedStyle(node).getPropertyValue(key), property)
     const settled = () => host.locator('#inspector-panel:not([aria-busy="true"])').waitFor({ state: 'attached' })
     const close = async () => {
       try { await browser.close(); assert.deepEqual(errors, [], 'No uncaught browser errors') }
       finally { await new Promise(resolve => server.close(resolve)) }
     }
-    return { page, app, host, open, showEdits, previewAction, select, field, enter, journal, css, settled, close }
+    return { page, app, host, open, showEdits, previewAction, select, field, enter, journal, operations, css, settled, close }
   } catch (error) {
     await browser?.close()
     await new Promise(resolve => server.close(resolve))

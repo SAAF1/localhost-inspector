@@ -4,12 +4,16 @@
     .replace(/^./, letter => letter.toUpperCase())
   const sortOptions = [['page', 'By page'], ['recent', 'Most recent']]
   const properties = {
-    'border-radius': 'Corner radius', 'background-color': 'Fill', color: 'Text color',
+    'border-radius': 'Corner radius', opacity: 'Opacity', 'background-color': 'Fill', color: 'Text color',
+    ...Object.fromEntries(ui.corners.map(({ property, label }) => [property, label])),
     'font-size': 'Text size', 'vertical-padding': 'Vertical padding', 'horizontal-padding': 'Horizontal padding',
   }
   const colorProperties = new Set(['background-color', 'color', 'border-color'])
   const propertyIcon = property => {
     if (property === 'border-radius') return 'cornerRadius'
+    if (property === 'opacity') return 'opacity'
+    const corner = ui.corners.find(corner => corner.property === property)
+    if (corner) return corner.icon
     if (property === 'horizontal-padding' || property === 'padding-left' || property === 'padding-right') return 'paddingHorizontal'
     if (property === 'vertical-padding' || property === 'padding-top' || property === 'padding-bottom') return 'paddingVertical'
     if (property === 'gap' || property === 'row-gap' || property === 'column-gap') return 'gapHorizontal'

@@ -2,6 +2,12 @@
   'use strict'
   const ui = window.LocalhostInspector = window.LocalhostInspector || {}
   const markup = {
+  "opacity": '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="5.5"/><path fill="currentColor" stroke="none" d="M8 2.5v11a5.5 5.5 0 0 1 0-11Z"/></svg>',
+  "independentCorners": '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="2.75" y="2.75" width="2.5" height="2.5" rx=".5"/><rect x="10.75" y="2.75" width="2.5" height="2.5" rx=".5"/><rect x="2.75" y="10.75" width="2.5" height="2.5" rx=".5"/><rect x="10.75" y="10.75" width="2.5" height="2.5" rx=".5"/></svg>',
+  "cornerTopLeft": '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 12.5V7a3.5 3.5 0 0 1 3.5-3.5h5.5"/></svg>',
+  "cornerTopRight": '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path transform="rotate(90 8 8)" d="M3.5 12.5V7a3.5 3.5 0 0 1 3.5-3.5h5.5"/></svg>',
+  "cornerBottomLeft": '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path transform="rotate(270 8 8)" d="M3.5 12.5V7a3.5 3.5 0 0 1 3.5-3.5h5.5"/></svg>',
+  "cornerBottomRight": '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path transform="rotate(180 8 8)" d="M3.5 12.5V7a3.5 3.5 0 0 1 3.5-3.5h5.5"/></svg>',
   // Lucide External Link • https://lucide.dev/icons/external-link
   "openOccurrences": '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>',
   "instance": '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linejoin="round"><path d="m8 1.5 6.5 6.5L8 14.5 1.5 8z"/></svg>',
@@ -26,6 +32,12 @@
   "lineHeight": "<svg fill=\"none\" viewBox=\"0 0 16 16\"><path stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M2.5 2.5h11m-11 11h11M5 11l3-8 3 8M6 8.5h4\"/></svg>",
   "letterSpacing": "<svg fill=\"none\" viewBox=\"0 0 16 16\"><path stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M2.5 2.5v11m11-11v11m-8.5-3 2.5-6 2.5 6m-4-2h3\"/></svg>",
   "strokeWeight": "<svg fill=\"none\" viewBox=\"0 0 16 16\"><path stroke=\"currentColor\" stroke-linecap=\"round\" d=\"M2.5 2.5h11\"/><path stroke=\"currentColor\" d=\"M2.5 5.5h11v2h-11zm0 5h11v3h-11z\"/></svg>",
+  "strokeAll": '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linejoin="round"><path d="M2.5 2.5h11v11h-11z"/></svg>',
+  "strokeTop": '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round"><rect x="2.5" y="2.5" width="11" height="11" rx="1" opacity=".32"/><path d="M2.5 2.5h11"/></svg>',
+  "strokeRight": '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round"><rect x="2.5" y="2.5" width="11" height="11" rx="1" opacity=".32"/><path d="M13.5 2.5v11"/></svg>',
+  "strokeBottom": '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round"><rect x="2.5" y="2.5" width="11" height="11" rx="1" opacity=".32"/><path d="M2.5 13.5h11"/></svg>',
+  "strokeLeft": '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round"><rect x="2.5" y="2.5" width="11" height="11" rx="1" opacity=".32"/><path d="M2.5 2.5v11"/></svg>',
+  "strokeCustom": '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 5v-2.5H5m6 0h2.5V5m0 6v2.5H11m-6 0H2.5V11"/></svg>',
   "paddingLeft": "<svg xmlns=\"http://www.w3.org/2000/svg\" fill=\"none\" viewBox=\"0 0 16 16\"><rect width=\"11\" height=\"11\" x=\"2.5\" y=\"2.5\" stroke=\"currentColor\" rx=\"1\"/><path stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M4.5 4.5v7\"/></svg>",
   "paddingTop": "<svg xmlns=\"http://www.w3.org/2000/svg\" fill=\"none\" viewBox=\"0 0 16 16\"><rect width=\"11\" height=\"11\" x=\"2.5\" y=\"2.5\" stroke=\"currentColor\" rx=\"1\"/><path stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M4.5 4.5h7\"/></svg>",
   "paddingRight": "<svg xmlns=\"http://www.w3.org/2000/svg\" fill=\"none\" viewBox=\"0 0 16 16\"><rect width=\"11\" height=\"11\" x=\"2.5\" y=\"2.5\" stroke=\"currentColor\" rx=\"1\"/><path stroke=\"currentColor\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M11.5 4.5v7\"/></svg>",

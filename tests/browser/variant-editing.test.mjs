@@ -83,10 +83,10 @@ test('the variant Inspector edits, restores, undoes and reverts only the selecte
     // Also select from Layers and verify the right panel follows.
     await draft.getByRole('treeitem', { name: 'Overview', exact: true }).press('Enter')
     await draft.getByRole('treeitem', { name: 'Review', exact: true }).press('Enter')
-    await properties.getByRole('spinbutton', { name: 'Corner radius', exact: true }).waitFor()
+    await properties.getByRole('textbox', { name: 'Corner radius', exact: true }).waitFor()
   }
   async function setRadius(value, count) {
-    const input = properties.getByRole('spinbutton', { name: 'Corner radius', exact: true })
+    const input = properties.getByRole('textbox', { name: 'Corner radius', exact: true })
     await input.fill(String(value))
     await input.press('Enter')
     await properties.getByRole('tab', { name: 'Edits ' + count, exact: true }).waitFor()

@@ -62,7 +62,7 @@ test('pending operations stay visible across pages and removing a middle value p
     await remove.click()
     await h.host.getByRole('tab', { name: 'Edits 4' }).waitFor()
     assert.equal(await h.css('border-radius'), '16px')
-    assert.deepEqual((await h.journal()).slice(-2).map(edit => [edit.before, edit.requested]),
+    assert.deepEqual((await h.operations()).slice(-2).map(edit => [edit.before, edit.requested]),
       [['0px', '8px'], ['8px', '16px']])
 
     const sort = scope.getByRole('button', { name: 'Sort pending edits: By page' })
@@ -412,7 +412,9 @@ test('a pending eye toggles only its saved operation and preserves later layers 
     assert.equal(await h.css('padding-right'), '16px')
     assert.equal(await h.host.locator('#edits-tab').innerText(), 'Edits 3')
     const journal = await h.journal()
-    assert.deepEqual(journal.map(edit => Boolean(edit.previewHidden)), [false, true, true, true])
+    assert.deepEqual(journal.map(edit => Boolean(edit.previewHidden)), [
+      false, false, false, false, true, true, true, true, true, true,
+    ])
     await h.previewAction('Show original')
     assert.equal(await h.css('border-radius'), '0px')
     await h.previewAction('Show previews')
@@ -429,7 +431,7 @@ test('a pending eye toggles only its saved operation and preserves later layers 
       await fresh.settled()
       assert.equal(await fresh.css('padding-left'), '24px')
       assert.equal(await fresh.css('padding-right'), '24px')
-      assert.equal((await fresh.journal()).length, 4)
+      assert.equal((await fresh.operations()).length, 3)
     } finally { await fresh.close() }
   } finally { await h.close() }
 })

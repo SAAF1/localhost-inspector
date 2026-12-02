@@ -1,10 +1,44 @@
 import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
 import test from 'node:test'
 import { pendingEdits, removePendingEdit, setPreviewVisibility } from '../journal-edits.mjs'
+import { applyJournalOperation } from '../journal-operations.mjs'
+import { journalValidators } from '../journal-records.mjs'
+import { cornerProperties } from '../journal-values.mjs'
 import { buildSourceHandoff } from '../source-handoff.mjs'
 
 const change = (id, before, requested, target) => ({
   id, route: '/orders', property: 'gap', before, requested, observed: requested, target, restore: 'unique',
+})
+
+test('the journal accepts exactly four matching physical corners as one operation', async () => {
+  const journal = { edits: [], revision: 0 }
+  const route = value => value
+  const context = { validators: journalValidators(route), journalRoute: route }
+  const target = { tag: 'div', key: 'card', id: null, slot: null }
+  const records = cornerProperties.map((property, index) => ({
+    ...change(randomUUID(), index + 'px', '10px', target), property, intent: 'selected occurrence only',
+  }))
+  const save = records => applyJournalOperation({ type: 'saveCornerRadii', records }, journal, context)
+  for (const changed of [
+    records.slice(1),
+    [...records.slice(0, 3), { ...records[3], property: records[0].property }],
+    [...records.slice(0, 3), { ...records[3], route: '/another' }],
+    [...records.slice(0, 3), { ...records[3], target: { ...target, key: 'other' } }],
+    [...records.slice(0, 3), { ...records[3], frameState: 'a'.repeat(64) }],
+    [...records.slice(0, 3), { ...records[3], observed: '9px' }],
+    records.map(record => ({ ...record, requested: '-1px', observed: '-1px' })),
+  ]) {
+    await assert.rejects(save(changed), /Invalid corner radius operation/)
+    assert.deepEqual(journal, { edits: [], revision: 0 })
+  }
+  const { value } = await save(records)
+  assert.equal(value.revision, 1)
+  assert.equal(value.pending.length, 1)
+  assert.deepEqual([value.pending[0].property, value.pending[0].before, value.pending[0].requested], ['border-radius', 'Mixed', '10px'])
+  assert.ok(journal.edits.every(edit => edit.group === records[0].id))
+  await applyJournalOperation({ type: 'undo', id: records[0].id }, journal, context)
+  assert.deepEqual(journal, { edits: [], revision: 2 })
 })
 
 test('identical values on separately identified elements do not form a removal chain', () => {
@@ -98,4 +132,13 @@ test('removing a baseline shared by two branches cannot strand a later preview',
   }
   const returned = change('returned', '16px', '8px', target)
   assert.deepEqual(removePendingEdit([first, middle, returned, later], first.id).rebased, [{ id: 'middle', before: '0px' }])
+})
+
+test('removing a border shorthand cannot strand grouped Stroke longhands on the same target', () => {
+  const target = { tag: 'div', key: 'item' }
+  const shorthand = { ...change('legacy', '1px', '2px', target), property: 'border-width' }
+  const preset = { ...change('top', '2px', '0px', target), property: 'border-top-width', stroke: true, group: 'top' }
+  assert.throws(() => removePendingEdit([shorthand, preset], shorthand.id), /Remove the newer edit first/)
+  const other = { ...preset, target: { ...target, key: 'other' } }
+  assert.deepEqual(removePendingEdit([shorthand, other], shorthand.id).edits, [other])
 })

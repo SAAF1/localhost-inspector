@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { cornerProperties } from '../../journal-values.mjs'
 import { createHarness } from './harness.mjs'
 
 test('registered Button Size and CSS share history, comparison, and Undo', async () => {
@@ -18,7 +19,7 @@ test('registered Button Size and CSS share history, comparison, and Undo', async
     assert.equal(await prop(), 'lg')
     await h.enter('Corner radius', 13)
     await h.settled()
-    assert.deepEqual((await h.journal()).map(edit => edit.property), ['button-size', 'border-radius'])
+    assert.deepEqual((await h.journal()).map(edit => edit.property), ['button-size', ...cornerProperties])
 
     await h.previewAction('Show original')
     await h.settled()
