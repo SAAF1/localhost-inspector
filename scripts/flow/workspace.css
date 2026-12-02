@@ -151,6 +151,8 @@ body[data-expanded] #app-preview[data-frame-selected] { outline: 3px solid #2563
 .flow-frame[data-opening] :is(img, .flow-preview-unavailable) { outline: 2px solid #2563c9; }
 .flow-frame[data-loading] { cursor: progress; }
 .flow-frame.active :is(img, .flow-preview-unavailable) { visibility: hidden; }
+#viewport[data-spa-switching] #app-preview { visibility: hidden; }
+#viewport[data-spa-switching] .flow-frame.active :is(img, .flow-preview-unavailable) { visibility: visible; }
 #viewport[data-pinching] #app-preview { pointer-events: none; }
 .flow-preview-unavailable { display: grid; place-items: center; box-sizing: border-box; background: #fff; border: 2px solid #d5d8d1; color: #626662; }
 .flow-frame[data-preview-pending] .flow-preview-unavailable { position: absolute; inset: 45px 0 auto; }

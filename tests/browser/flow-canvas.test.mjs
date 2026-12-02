@@ -1367,6 +1367,8 @@ test('SPA frame switches reuse the live iframe with theme emulation, dynamic UUI
           return;
         }
         root.innerHTML = '<h1>Draft</h1>';
+      } else if (p === '/missing') {
+        root.innerHTML = '<h1>Thread unavailable</h1>';
       } else {
         root.innerHTML = '<h1>Home</h1>';
       }
@@ -1386,6 +1388,7 @@ test('SPA frame switches reuse the live iframe with theme emulation, dynamic UUI
     writeFile(join(mapDir, 'frame-3.png'), png1x1),
     writeFile(join(mapDir, 'frame-4.png'), png1x1),
     writeFile(join(mapDir, 'frame-5.png'), png1x1),
+    writeFile(join(mapDir, 'frame-6.png'), png1x1),
     writeFile(join(mapDir, 'canvas-project.json'), JSON.stringify({ version: 1 })),
     writeFile(join(mapDir, 'map.json'), JSON.stringify({
       origin: `http://127.0.0.1:${port}`,
@@ -1396,6 +1399,7 @@ test('SPA frame switches reuse the live iframe with theme emulation, dynamic UUI
         { id: 'settings', label: 'Settings', route: '/settings', heading: 'Settings', image: 'frame-3.png', steps: [], checkpoint: [] },
         { id: 'settings-modal', label: 'Edit binding', route: '/settings', heading: 'Settings', image: 'frame-5.png', steps: [{ action: 'click', role: 'button', label: 'Deep Option' }], checkpoint: [{ role: 'dialog', label: 'Edit binding' }] },
         { id: 'draft', label: 'Draft', route: '/draft/11111111-2222-3333-4444-555555555555', heading: 'Draft', image: 'frame-4.png', steps: [], checkpoint: [] },
+        { id: 'missing', label: 'New thread', route: '/missing', heading: 'New thread', image: 'frame-6.png', steps: [], checkpoint: [] },
       ],
       connections: [],
     })),
@@ -1407,7 +1411,7 @@ test('SPA frame switches reuse the live iframe with theme emulation, dynamic UUI
   })])
   const browser = await chromium.launch({ headless: true, ...(process.env.INSPECTOR_BROWSER ? { executablePath: process.env.INSPECTOR_BROWSER } : {}) })
   t.after(() => browser.close())
-  const page = await browser.newPage({ viewport: { width: 1400, height: 900 } })
+  const page = await browser.newPage({ viewport: { width: 1400, height: 1600 } })
   const pageErrors = []
   page.on('pageerror', err => pageErrors.push(err.message))
   await page.addInitScript(() => {
@@ -1461,7 +1465,34 @@ test('SPA frame switches reuse the live iframe with theme emulation, dynamic UUI
   }))
   assert.deepEqual(baseState, { tag: 'same-spa', scrollTop: 0 })
 
-  // 4. Command-hover on a patched SPA activates the frame live in-place without spawning a cold iframe (2-hop stale draft redirect too)
+  // 4. Stale/unavailable entity page fails fast with the actual heading while keeping the outgoing card visible
+  const failStart = Date.now()
+  await page.locator('[data-frame="missing"]').click()
+  await page.waitForFunction(() => document.querySelector('#viewport')?.hasAttribute('data-spa-switching'), { timeout: 1500 })
+  const switchingState = await page.evaluate(() => ({
+    imgVisibility: getComputedStyle(document.querySelector('[data-frame="settings"] img')).visibility,
+    previewVisibility: getComputedStyle(document.querySelector('#app-preview')).visibility,
+  }))
+  assert.deepEqual(switchingState, { imgVisibility: 'visible', previewVisibility: 'hidden' })
+  await page.locator('#notice').filter({ hasText: 'page showed "Thread unavailable"' }).waitFor({ timeout: 2500 })
+  assert.ok(Date.now() - failStart < 2500, 'unavailable entity fails fast without cold reload retry')
+  assert.equal(await page.locator('.flow-candidate').count(), 0)
+  const afterFail = await page.evaluate(() => ({
+    switching: document.querySelector('#viewport')?.hasAttribute('data-spa-switching'),
+    settingsActive: document.querySelector('[data-frame="settings"]')?.classList.contains('active'),
+    previewVisibility: getComputedStyle(document.querySelector('#app-preview')).visibility,
+    heading: document.querySelector('#app-preview')?.contentDocument?.querySelector('h1')?.textContent,
+    tag: document.querySelector('#app-preview')?.contentWindow?.__keepTag,
+  }))
+  assert.deepEqual(afterFail, {
+    switching: false,
+    settingsActive: true,
+    previewVisibility: 'visible',
+    heading: 'Settings',
+    tag: 'same-spa',
+  })
+
+  // 5. Command-hover on a patched SPA activates the frame live in-place without spawning a cold iframe (2-hop stale draft redirect too)
   await page.locator('[data-frame="draft"] img').hover()
   await page.keyboard.down('Meta')
   await page.locator('[data-frame="draft"].active').waitFor({ timeout: 3000 })
@@ -1469,7 +1500,7 @@ test('SPA frame switches reuse the live iframe with theme emulation, dynamic UUI
   await page.keyboard.up('Meta')
   assert.equal(await page.locator('#app-preview').evaluate(f => f.contentWindow.__keepTag), 'same-spa')
 
-  // 5. Unexpected async in-app navigation away from the active card invalidates its live overlay instead of showing the wrong screen
+  // 6. Unexpected async in-app navigation away from the active card invalidates its live overlay instead of showing the wrong screen
   await page.locator('#app-preview').evaluate(f => f.contentWindow.history.replaceState(null, '', '/unexpected'))
   await page.waitForFunction(() => {
     const card = document.querySelector('[data-frame="draft"]')

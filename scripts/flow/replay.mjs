@@ -168,9 +168,38 @@ export async function replayStepsAndCheckpoint(doc, app, frame, current, timeout
   }
   try {
     const checkpointTimeout = frame.kind === 'component-matrix' ? 25000 : timeoutMs
-    await waitFor(() => routeStillMatches() && matchesCheckpoint(doc, frame), current, () => doc, checkpointTimeout)
+    let mismatchHeading = null
+    let mismatchSince = 0
+    await waitFor(() => {
+      if (!routeStillMatches()) return false
+      if (matchesCheckpoint(doc, frame)) return true
+      // Fail fast on step-free, checkpoint-free frames when a different non-empty
+      // heading (e.g. "404 Not Found" or "Thread unavailable") stays settled.
+      if (frame.heading && !frame.steps.length && !frame.checkpoint.length && frame.kind !== 'component-matrix') {
+        const actualHeading = observePage(doc, 'heading')
+        if (actualHeading && actualHeading !== frame.heading) {
+          if (actualHeading !== mismatchHeading) {
+            mismatchHeading = actualHeading
+            mismatchSince = performance.now()
+          } else if (performance.now() - mismatchSince >= 700) {
+            const err = Error('Page showed ' + actualHeading)
+            err.stage = 'checkpoint'
+            err.actualHeading = actualHeading
+            throw err
+          }
+        } else {
+          mismatchHeading = null
+          mismatchSince = 0
+        }
+      }
+      return false
+    }, current, () => doc, checkpointTimeout)
   } catch (error) {
     if (!error.stage) error.stage = 'checkpoint'
+    if (error.stage === 'checkpoint' && !error.actualHeading && frame.heading) {
+      const actualHeading = observePage(doc, 'heading')
+      if (actualHeading && actualHeading !== frame.heading) error.actualHeading = actualHeading
+    }
     throw error
   }
   let finishedAnimation = false

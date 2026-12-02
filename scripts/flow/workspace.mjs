@@ -1086,13 +1086,15 @@ async function trySpaReuse(frame, expectedState, hoverOnly, viewBeforeActivation
   const signal = request
   const spaSignal = ++spaReuseRequest
   const current = () => signal === request && spaSignal === spaReuseRequest
-  const prevTheme = currentFrame()?.theme || 'light'
+  const prevFrame = active ? framesById.get(active) : currentFrame()
+  const prevTheme = prevFrame?.theme || 'light'
   const prevVisibility = preview.style.visibility
   const prevView = active ? viewOf(active) : viewBeforeActivation
   const targetView = viewOf(frame.id)
-  const prevState = win.history.state
   const pushPatched = isPushStatePatched(win)
-  preview.style.visibility = 'hidden'
+  // Keep the outgoing active card's photo visible underneath while the live iframe
+  // transitions invisibly so the previously active card never disappears.
+  viewport.toggleAttribute('data-spa-switching', true)
   contextTransitions++
   try {
     sizeFrame(preview, presets[targetView.preset])
@@ -1184,28 +1186,66 @@ async function trySpaReuse(frame, expectedState, hoverOnly, viewBeforeActivation
     }
     setActive(frame.id, hoverOnly)
     preview.style.visibility = ''
+    if (spaSignal === spaReuseRequest) viewport.removeAttribute('data-spa-switching')
     position()
     sidebar?.changed()
     if (!hoverOnly) deliverInspectPoint(preview)
     return true
-  } catch {
+  } catch (err) {
     if (!current()) return false
+    const settledMismatch = !sameRoute && !frame.steps.length && !frame.checkpoint.length &&
+      err?.stage === 'checkpoint' && err?.actualHeading
     try {
-      if (routeOf(preview) !== prevRoute) {
-        win.history.replaceState(prevState ?? {}, '', prevRoute)
+      const navigatedAway = routeOf(preview) !== prevRoute
+      let rollbackPopstateTimer = null
+      if (navigatedAway) {
+        win.history.replaceState({}, '', prevRoute)
+        const dispatchRollbackPopstate = () => {
+          try { win.dispatchEvent(new win.PopStateEvent('popstate', { state: {} })) }
+          catch { /* Frame navigated or closed. */ }
+        }
         if (!pushPatched) {
-          win.setTimeout(() => {
-            try { win.dispatchEvent(new win.PopStateEvent('popstate', { state: prevState ?? {} })) }
-            catch { /* Frame navigated or closed. */ }
-          }, 0)
+          rollbackPopstateTimer = win.setTimeout(dispatchRollbackPopstate, 0)
+        } else if (prevFrame && !prevFrame.steps.length) {
+          rollbackPopstateTimer = win.setTimeout(() => {
+            if (!matchesCheckpoint(doc, prevFrame)) dispatchRollbackPopstate()
+          }, 60)
         }
       }
       applyFrameTheme(doc, prevTheme)
       sizeFrame(preview, prevView)
+      if (navigatedAway && active && prevFrame) {
+        let restored = false
+        if (!prevFrame.steps.length) {
+          try {
+            await waitFor(() => routesEquivalent(routeOf(preview), prevRoute) && matchesCheckpoint(doc, prevFrame), current, () => doc, 450)
+            restored = true
+          } catch { /* Fall back to saved photo below. */ }
+        }
+        if (rollbackPopstateTimer !== null) win.clearTimeout(rollbackPopstateTimer)
+        if (!restored && current()) {
+          // Rollback didn't restore the previous live state cleanly; show its saved photo instead.
+          const prevCard = cards.get(active)
+          prevCard?.button.classList.remove('active')
+          prevCard?.button.setAttribute('aria-pressed', 'false')
+          active = null
+          setFrameSelected(false)
+          preview.style.visibility = 'hidden'
+        }
+      } else if (rollbackPopstateTimer !== null) {
+        win.clearTimeout(rollbackPopstateTimer)
+      }
     } catch { /* Fall through to clean iframe reload. */ }
-    preview.style.visibility = prevVisibility
+    if (!current()) return false
+    if (active) preview.style.visibility = prevVisibility
+    if (settledMismatch) {
+      if (!hoverOnly) message(`Could not reopen ${frame.label} (page showed "${err.actualHeading}")`)
+      setPending(null)
+      return false
+    }
     return null
   } finally {
+    if (spaSignal === spaReuseRequest) viewport.removeAttribute('data-spa-switching')
     contextTransitions--
   }
 }
@@ -1315,9 +1355,11 @@ async function activate(frame, expectedState, hoverOnly = false, clickEvent = nu
           ? ` (redirected to ${error.actualRoute})`
           : error?.stage === 'control' && error.controlLabel
             ? ` (control "${error.controlLabel}" not found)`
-            : error?.stage === 'checkpoint'
-              ? ' (expected state did not appear)'
-              : ''
+            : error?.stage === 'checkpoint' && error.actualHeading
+              ? ` (page showed "${error.actualHeading}")`
+              : error?.stage === 'checkpoint'
+                ? ' (expected state did not appear)'
+                : ''
       const action = authRedirect
         ? {
           label: 'Open App to sign in',
