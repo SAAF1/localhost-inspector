@@ -79,14 +79,14 @@
         if (!active) {
           active = true
           field.setAttribute('data-scrubbing', '')
-          ui.closeMenu()
+          if (!plan.keepPopup) ui.closeMenu()
         }
         lastX = event.clientX
         let rate = 0.5
         if (event.shiftKey) rate *= 10
         if (event.altKey) rate *= 0.1
         position = Math.min(max, Math.max(min, position + delta * rate))
-        const next = Math.abs(position - seed) < 1e-8 ? seed : Number(position.toFixed(2))
+        const next = Math.abs(position - seed) < 1e-8 ? seed : Number(position.toFixed(plan.integer ? 0 : 2))
         if (next === value) return
         if (!session.preview(next)) return
         value = next

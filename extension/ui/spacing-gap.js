@@ -135,6 +135,7 @@
 
   ui.supportsSpacingVariable = (node, property) => {
     if (property === 'gap') return ui.supportsSpacingGap(node)
+    if (ui.gapAxes.includes(property)) return ui.gridGapState(node, property).editable
     if (!/^padding-(top|right|bottom|left)$/.test(property)) return false
     const inline = node.style
     const previous = inline.getPropertyValue(property)
@@ -156,9 +157,10 @@
     const properties = settings.properties ?? [property]
     const canBind = () => properties.every(side => ui.supportsSpacingVariable(node, side))
     const eligible = settings.offerVariable !== false && spacingCatalog && canBind()
-    const authored = properties.map(side => ui.authoredProperty(node, side) ?? '')
+    const readBinding = settings.readBinding ?? (side => ui.authoredProperty(node, side))
+    const authored = properties.map(side => readBinding(side) ?? '')
     const name = reference.exec(authored[0])?.[1]
-    const hasBinding = (side, id) => reference.exec(ui.authoredProperty(node, side) ?? '')?.[1] === id &&
+    const hasBinding = (side, id) => reference.exec(readBinding(side) ?? '')?.[1] === id &&
       ui.spacingVariableMatches(node, side, id)
     const bound = (eligible || settings.showExistingBinding) && spacingCatalog?.names.includes(name) &&
       properties.every(side => hasBinding(side, name))

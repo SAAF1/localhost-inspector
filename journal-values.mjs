@@ -18,11 +18,52 @@ const keywords = {
 const modernColor = /^(?:oklch|oklab|lch|lab|color)\((?:[a-z][a-z0-9-]* )?[-\d.%e+ /]+\)$/i
 export const colors = new Set(['color','background-color','border-color'])
 export const physicalBorderStyle = /^border-(top|right|bottom|left)-style$/
+export const gridTrackProperties = ['grid-template-columns', 'grid-template-rows']
+export const gridLayoutProperties = [...gridTrackProperties, 'gap', 'row-gap', 'column-gap',
+  'justify-items', 'align-items', 'justify-content', 'align-content']
+const gridNumber = '(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:e[+-]?\\d+)?'
+const gridLength = new RegExp('^(-?' + gridNumber + ')(?:%|px|cm|mm|q|in|pc|pt|cap|ch|em|ex|ic|lh|' +
+  'r(?:cap|ch|em|ex|ic|lh)|(?:[sld]?v|cq)(?:w|h|i|b|min|max))$')
+const finiteLength = term => Number.isFinite(Number(gridLength.exec(term)?.[1]))
+const gridRepeat = new RegExp('^repeat\\((?:[1-9]|1\\d|2[0-4]), (' +
+  '(' + gridNumber + ')fr|minmax\\((.+), (' + gridNumber + ')fr\\))\\)$')
+
+function validGridMinimum(minimum) {
+  if (['auto', 'min-content', 'max-content', '0'].includes(minimum) || (!minimum.startsWith('-') && finiteLength(minimum))) return true
+  // Accept sums and differences of lengths and percentages. A verified inner
+  // function has the same dimension and can be checked as a length in its parent.
+  let reduced = minimum
+  for (;;) {
+    const next = reduced.replace(/\b(calc|min|max|clamp)\(([^()]*)\)/g, (call, fn, body) => {
+      const args = body.split(', ')
+      const count = fn === 'calc' ? 1 : fn === 'clamp' ? 3 : args.length
+      return args.length === count && args.every(part => part.split(/ [+-] /).every(finiteLength)) ? '0px' : call
+    })
+    if (next === '0px') return true
+    if (next === reduced) return false
+    reduced = next
+  }
+}
+
+export function gridTrackPrimitive(value) {
+  if (typeof value !== 'string' || value.length > 100) return null
+  const match = gridRepeat.exec(value)
+  if (!match) return null
+  const [, primitive, bareFactor, minimum, innerFactor] = match
+  const factor = Number(bareFactor ?? innerFactor)
+  return factor > 0 && Number.isFinite(factor) && (!minimum || validGridMinimum(minimum)) ? primitive : null
+}
+
 export function validValue(property, value) {
   if (typeof value !== 'string' || value.length > (property === 'font-family' ? 512 : 100)) return false
   if (property === 'width' && ['100%', 'fit-content'].includes(value)) return true
   if (['min-width', 'min-height'].includes(property) && value === 'auto') return true
   if (['max-width', 'max-height'].includes(property) && value === 'none') return true
+  if (gridTrackProperties.includes(property)) return Boolean(gridTrackPrimitive(value))
+  if (property === 'gap' && value.includes(' ')) {
+    const parts = value.split(' ')
+    return parts.length === 2 && parts.every(part => validValue('row-gap', part))
+  }
   if (pixelProperties.has(property)) {
     if (!/^-?\d+(\.\d+)?px$/.test(value)) return false
     const number = Number.parseFloat(value)

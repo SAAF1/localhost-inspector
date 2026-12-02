@@ -29,7 +29,7 @@
     }
     return true
   }
-  const layoutProperties = new Set(['gap', ...ui.gapAxes, 'flex-direction', 'flex-wrap', 'justify-content', 'align-content'])
+  const layoutProperties = new Set([...ui.gridLayoutProperties, 'flex-direction', 'flex-wrap'])
   ui.canRestoreLayoutDeclaration = (style, property) => {
     if (!layoutProperties.has(property) || style.getPropertyValue(property)) return true
     const names = property === 'gap' ? ui.gapAxes : [property]
@@ -62,7 +62,7 @@
     }
   }
 
-  ui.createStylePreview = catalogs => {
+  ui.createStylePreview = (catalogs, originalGridInline) => {
     const temporary = new Set()
     const radiusShorthands = new WeakMap()
     const corners = ui.corners.map(({ property }) => property)
@@ -88,9 +88,21 @@
       if (!owned || preservedParts?.size) {
         // A later app change can take over just one side or axis of a shorthand.
         // Restore only the parts Inspector still owns and leave app-owned parts alone.
+        if (property === 'gap' && prior && !priorParts) {
+          const peers = ui.gapAxes.filter(part => preservedParts?.has(part) || (!owned &&
+            (node.style.getPropertyValue(part) !== ui.previewPartValue(entry, part) || node.style.getPropertyPriority(part))))
+            .map(part => inlineValue(node.style, part))
+          if (peers.length < ui.gapAxes.length) {
+            node.style.setProperty(property, prior, priorPriority)
+            for (const peer of peers) {
+              if (peer.value) node.style.setProperty(peer.property, peer.value, peer.priority)
+              else node.style.removeProperty(peer.property)
+            }
+          }
+        }
         for (const { property: part, value, priority } of priorParts ?? []) {
           if (preservedParts?.has(part)) continue
-          if (!owned && (node.style.getPropertyValue(part) !== entry.requested || node.style.getPropertyPriority(part))) continue
+          if (!owned && (node.style.getPropertyValue(part) !== ui.previewPartValue(entry, part) || node.style.getPropertyPriority(part))) continue
           if (value) node.style.setProperty(part, value, priority)
           else node.style.removeProperty(part)
         }
@@ -111,6 +123,17 @@
       else node.style.removeProperty(property)
       if (!hadInlineStyle && node.getAttribute('style') === '') node.removeAttribute('style')
     }
+    function trackEdit(node, property, requested) {
+      if (!ui.gridTrackProperties.includes(property)) return null
+      const current = ui.gridTrackState(node, property)
+      const next = ui.parseGridTrack(requested)
+      if (!current.count || next?.canonical !== requested || next.primitive !== current.primitive) {
+        throw Error('The grid template changed or can no longer be edited safely.')
+      }
+      const gridOriginalInline = originalGridInline(node, property)
+      return { priority: current.priority, gridOriginalInline,
+        gridSource: ui.gridTrackSource(node, property, gridOriginalInline), before: current.canonical }
+    }
     function stage(node, property, requested, before) {
       if (!ui.canRestoreStrokeDeclaration(node.style, property)) {
         throw Error('This inline border declaration cannot be restored safely.')
@@ -126,9 +149,15 @@
       if (property === 'padding' && [...node.style].some(key => /^padding-(top|right|bottom|left)$/.test(key))) {
         throw Error('Use individual sides when padding is already set inline')
       }
-      node.style.setProperty(property, requested)
-      const entry = { node, property, requested: node.style.getPropertyValue(property), before, prior, priorPriority, priorRadius, hadInlineStyle }
+      const track = trackEdit(node, property, requested)
+      node.style.setProperty(property, requested, track?.priority)
+      const entry = { ...track, node, property, requested: node.style.getPropertyValue(property), before, prior, priorPriority,
+        priorRadius, hadInlineStyle }
       temporary.add(entry)
+      if (track && (!ui.ownsPreviewDeclaration(entry) || !ui.gridTrackCurrent(entry))) {
+        discardTemporary(entry)
+        throw Error('The browser kept a different grid template.')
+      }
       return entry
     }
     function scrub(node, properties) {
@@ -146,7 +175,7 @@
       }
       return { owns, clear, replace }
     }
-    async function apply(node, property, requested, isCurrent, { colorToken, pendingColor, spacingToken, textStyleToken, pendingTextStyle } = {}) {
+    async function apply(node, property, requested, isCurrent, { colorToken, pendingColor, spacingToken, textStyleToken, pendingTextStyle, gridLayout } = {}) {
       const { colorCatalog, spacingCatalog, textStyleCatalog } = catalogs()
       if (colorToken && (
         !ui.supportsColorVariable(node, property) || requested !== ui.colorVariableValue(colorToken.name) ||
@@ -179,7 +208,9 @@
         throw Error('This inline layout declaration cannot be restored safely.')
       }
       if (!CSS.supports(property, requested)) throw Error('That value is not valid for this control')
-      const baseline = getComputedStyle(node).getPropertyValue(property)
+      if (gridLayout && !ui.gridLayoutSupports(node, property)) throw Error('The selected container no longer supports this Grid edit.')
+      const track = trackEdit(node, property, requested)
+      const baseline = track?.before ?? getComputedStyle(node).getPropertyValue(property)
       const hadInlineStyle = node.hasAttribute('style')
       const prior = node.style.getPropertyValue(property)
       const priorPriority = node.style.getPropertyPriority(property)
@@ -195,12 +226,14 @@
       }
       const dimensions = property === 'width' || property === 'height'
       const beforeSize = dimensions ? measure() : 0
-      node.style.setProperty(property, requested)
+      node.style.setProperty(property, requested, track?.priority)
       const declared = node.style.getPropertyValue(property)
       const entry = { node, property, requested: declared, before: baseline, prior, priorPriority, priorRadius, priorParts, hadInlineStyle,
-        colorToken, pendingColor, spacingToken, textStyleToken, pendingTextStyle }
+        colorToken, pendingColor, spacingToken, textStyleToken, pendingTextStyle, gridLayout,
+        ...track }
       temporary.add(entry)
-      let observed = getComputedStyle(node).getPropertyValue(property)
+      const readObserved = () => track ? ui.gridTrackState(node, property).canonical : getComputedStyle(node).getPropertyValue(property)
+      let observed = readObserved()
       const mode = ['100%', 'fit-content'].includes(requested)
       const changedSize = () => Math.abs(measure() - beforeSize) > 0.5
       const strokeWidth = /^border-(top|right|bottom|left)-width$/.test(property)
@@ -209,6 +242,8 @@
         (dimensions && ui.dimensionMatches(requested, observed)) ||
         (['min-width', 'min-height'].includes(property) && requested === 'auto' && observed === '0px')
       const verified = () => {
+        if (track) return ui.ownsPreviewDeclaration(entry) && observed === requested &&
+          ui.gridTrackSource(node, property, track.gridOriginalInline) === track.gridSource
         if (colorToken) return ui.ownsPreviewDeclaration(entry) && observed === ui.resolveColorVariable(node, colorToken.name)
         if (spacingToken) return ui.ownsPreviewDeclaration(entry) && ui.spacingVariableMatches(node, property, spacingToken.name, observed)
         if (textStyleToken || pendingTextStyle) return ui.ownsPreviewDeclaration(entry) && ui.textStyleMatches(
@@ -221,7 +256,7 @@
       const deadline = performance.now() + 550
       while (isCurrent() && node.isConnected && !verified() && performance.now() < deadline) {
         await new Promise(requestAnimationFrame)
-        observed = getComputedStyle(node).getPropertyValue(property)
+        observed = readObserved()
       }
       if (!isCurrent() || !node.isConnected || !verified()) {
         discardTemporary(entry)

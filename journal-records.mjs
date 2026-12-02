@@ -1,7 +1,7 @@
 import { constants } from 'node:fs'
 import { access } from 'node:fs/promises'
 import { featureTemplateScope, sourceContextFrom } from './source-handoff.mjs'
-import { colors, cornerProperties, declaresVariable, journalTarget, targetFingerprint, templateFingerprint, textStyleProperties,
+import { colors, cornerProperties, declaresVariable, gridLayoutProperties, gridTrackPrimitive, gridTrackProperties, journalTarget, targetFingerprint, templateFingerprint, textStyleProperties,
   validRoute, validScopedTarget, validSourceLocation, validTargetKey, validTextStyleValue, validValue, variableName } from './journal-values.mjs'
 
 const buttonSizes = ['default', 'sm', 'lg', 'icon']
@@ -24,7 +24,8 @@ export function journalValidators(journalRoute) {
             : validTextStyleValue(record.property, record.requested)
       )
     const validRequest = group ? validTextStyleRequest : reference
-      ? !(token && spacing) && catalog && (spacing ? /^(gap|padding-(top|right|bottom|left))$/.test(record.property) : colors.has(record.property)) &&
+      ? !(token && spacing) && catalog && (spacing ? /^(gap|padding-(top|right|bottom|left))$/.test(record.property) ||
+        (record.gridLayout === true && ['row-gap', 'column-gap'].includes(record.property)) : colors.has(record.property)) &&
         reference.source === catalog.source && catalog.names.includes(reference.name) &&
         record.requested === 'var(' + reference.name + ')' &&
         (!spacing || /^(?:\d+\.?\d*|\.\d+)px$/.test(record.observed) && Number.parseFloat(record.observed) <= 2000)
@@ -36,7 +37,13 @@ export function journalValidators(journalRoute) {
       pending.source === catalog.source && pending.value === record.requested && pending.value === record.observed &&
       /^(?:rgba?\(|(?:oklch|oklab|lch|lab|color)\()/i.test(pending.value))
     const target = record?.target
-    if (!record || !/^[a-f0-9-]{36}$/.test(record.id) || !validRoute(record.route) || !validRequest || !validPending ||
+    const gridTracks = gridTrackProperties.includes(record?.property)
+    const validGrid = (record?.gridLayout === undefined || (record.gridLayout === true && !group && !record.template &&
+      gridLayoutProperties.includes(record.property))) &&
+      (!gridTracks || (!record.template && gridTrackPrimitive(record.before) === gridTrackPrimitive(record.requested) &&
+        record.observed === record.requested)) &&
+      (record?.property !== 'gap' || !record.requested?.includes?.(' ') || record.gridLayout === true)
+    if (!record || !/^[a-f0-9-]{36}$/.test(record.id) || !validRoute(record.route) || !validRequest || !validPending || !validGrid ||
         Object.hasOwn(record, 'group') || (!group && Object.hasOwn(record, 'textStyleToken')) ||
         ((Object.hasOwn(record, 'pendingTextStyle') || Object.hasOwn(record, 'pendingTextStyleName')) && !pendingTextStyle) ||
         !(group ? validTextStyleValue(record.property, record.observed) : validValue(record.property, record.observed)) ||
@@ -67,6 +74,7 @@ export function journalValidators(journalRoute) {
       id, route: journalRoute(route), property, requested, observed, before, restore,
       target: journalTarget(target), viewport, frameState: record.frameState, template: record.template,
       templateSourceFingerprint: record.templateSourceFingerprint,
+      ...(record.gridLayout ? { gridLayout: true } : {}),
       colorToken, pendingColor, spacingToken, textStyleToken, group, intent, sourceContext,
     }
   }

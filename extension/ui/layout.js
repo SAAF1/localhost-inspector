@@ -3,8 +3,10 @@
   ui.layoutControls = (context, controls, refresh) => {
     const { node, style } = context
     const content = []
+    const grid = ui.isGrid(style)
     const hasWrap = Boolean(context.commitGap) && ui.supportsPhysicalGaps(style)
-    if (ui.supported('flex-direction', node, style)) {
+    if (grid) content.push(ui.gridFlow(controls))
+    else if (ui.supported('flex-direction', node, style)) {
       const direction = controls.value('flex-direction')
       const column = direction.startsWith('column')
       const reversed = direction.endsWith('-reverse')
@@ -32,13 +34,16 @@
       content.push(ui.stack('Flow', row))
     }
     if (!context.contentSized) content.push(...ui.resizingControls(context, controls, refresh))
-    if (['flex', 'inline-flex'].includes(style.display)) {
+    if (grid) content.push(ui.gridControls(context, controls))
+    else if (['flex', 'inline-flex'].includes(style.display)) {
       content.push(ui.alignmentControls(context, controls))
     }
     content.push(ui.paddingControls(context, controls, refresh))
+    if (grid) content.push(...ui.gridGapHints(context))
     const section = ui.section('Auto layout', ...content)
     section.classList.add('li-layout-section')
     if (hasWrap) section.classList.add('li-wrap-layout')
+    if (grid) section.classList.add('li-grid-layout')
     return section
   }
 })()

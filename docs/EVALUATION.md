@@ -23,6 +23,12 @@ Record `git rev-parse --short HEAD` before testing. The tested development basel
 
 A useful evaluation report marks each check as passed, blocked, or still unknown, records the evidence, and names any extra steps the evaluator had to take.
 
+### Edit an existing CSS grid
+
+On a `grid` or `inline-grid` container, open the Grid tile to change the number of explicit columns or rows. An editable axis has 1–24 identical fractional tracks, optionally with a shared `minmax()` minimum. The Inspector preserves the track sizing when you change its count. A Custom axis shows its authored CSS when available. The quick picker saves each changed axis separately, so a two-axis change can be undone one axis at a time.
+
+Use the Horizontal and Vertical gap fields on horizontal-writing grids. Normal uses a zero gap. Edit percentages and other unsupported units in source. The Grid alignment settings adjust how items sit in cells and how tracks sit in the container. Original view disables editing and shows the underlying app values. A saved count preview can replay only against a compatible authored template.
+
 ## Register an existing CSS source
 
 Run these commands from the Inspector checkout after binding the app. Use the same state directory and port as the app connection. The stylesheet path is relative to the **connected app working copy**. The names below are synthetic. Substitute real declarations from your project.

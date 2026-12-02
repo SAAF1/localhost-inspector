@@ -141,7 +141,7 @@
   const revertDialog = ui.createRevertDialog(root)
   const { apply, scrub, remove, temporary, discardTemporary } = ui.createStylePreview(() => ({
     colorCatalog, spacingCatalog, textStyleCatalog,
-  }))
+  }), (node, property) => recovery.originalGridInline(node, property))
   const recovery = ui.createPreviewRecovery({
     apply: applyRestored, remove, canEdit, readFrameState, projectTextStyles: () => textStyleDefinitions,
     removeButtonSize: entry => changeSessionEntry(entry, false),
@@ -409,6 +409,7 @@
   function canScrub({ target, properties }) {
     return properties.every(property => {
       if (!canEdit(target, property) || !ui.canRestoreStrokeDeclaration(target.style, property)) return false
+      if (!ui.canRestoreLayoutDeclaration(target.style, property)) return false
       if (property.startsWith('padding-') && !ui.supportsSpacingVariable(target, property)) return false
       const names = [property]
       if (/^border-.+-radius$/.test(property)) names.push('border-radius')
@@ -460,7 +461,7 @@
       finish(value) {
         const save = valid() && value !== seed
         cancel()
-        if (save) void run(() => submit(value))
+        if (save) void run(() => submit(value), { keepPopup: plan.keepPopup }).then(plan.afterSubmit)
       },
     }
     numericScrub = session
@@ -611,6 +612,19 @@
           return commitEdit(node, property, requested, undefined, true)
         },
         commitCorners: requested => commitCorners(node, version, requested),
+        commitGrid: (property, requested, options) => {
+          requireLayoutTarget()
+          return commitGrid(node, property, requested, options)
+        },
+        originalGridInline: property => recovery.originalGridInline(node, property),
+        commitGridPick: edits => {
+          requireLayoutTarget()
+          for (const [property, , baseline] of edits) requireGridTrack(node, property, baseline)
+          return ui.commitChanges((property, requested, baseline) => {
+            requireLayoutTarget()
+            return commitGrid(node, property, requested, baseline)
+          }, edits.filter(([, requested]) => requested !== null))
+        },
         commitGap: (property, requested) => {
           requireLayoutTarget()
           return commitGap(node, version, property, requested)
@@ -911,9 +925,9 @@
   }
   ui.bindInspectorShortcuts({ root, panel, selection, undo: get('undo'), parent: get('parent') })
   window.addEventListener('pagehide', () => { ui.dismissTooltip(); ui.closeMenu(); revertDialog.dismiss() })
-  async function commitEdit(node, property, requested, tokenOptions, selectionOnly = false) {
+  async function commitEdit(node, property, requested, tokenOptions, selectionOnly = false, gridLayout = false) {
     if (comparing || !canEdit(node, property)) {
-      if (tokenOptions) throw Error('The selected property cannot be edited.')
+      if (tokenOptions || gridLayout) throw Error('The selected property cannot be edited.')
       return
     }
     const editRoute = currentRoute
@@ -925,10 +939,13 @@
     const template = source !== null && (source === undefined || templateSourcePreviews) ? marker : undefined
     const sourceContext = ui.describeSourceContext(node)
     const selected = selection.current
+    const selectedVersion = selectionVersion
     const evidence = ++evidenceVersion
-    const entry = await apply(node, property, requested, isCurrent, tokenOptions)
+    const targetCurrent = () => isCurrent() && (!gridLayout || selectedVersion === selectionVersion && selection.current === selected)
+    const entry = await apply(node, property, requested, targetCurrent, { ...tokenOptions, gridLayout })
     entry.liveTarget = target
-    const sameTarget = () => ui.matchesPreviewTarget(node, target) && (!template ||
+    const sameTarget = () => targetCurrent() && ui.matchesPreviewTarget(node, target) && (!gridLayout ||
+      (ui.gridLayoutSupports(node, property) && (!ui.gridTrackProperties.includes(property) || ui.gridTrackCurrent(entry)))) && (!template ||
       (ui.templatePreview.of(node) === template && recovery.templateSource(node, property, entry) === source))
     if (!isCurrent() || !sameTarget() || !ui.ownsPreviewDeclaration(entry)) {
       discardTemporary(entry)
@@ -959,8 +976,11 @@
           selection.current === selected && sameTarget() && ui.ownsPreviewDeclaration(entry))
       }
     } else {
+      const owned = ui.ownsPreviewDeclaration(entry)
+      const trackChanged = ui.gridTrackProperties.includes(property) && !ui.gridTrackCurrent(entry)
+      if (gridLayout && node.isConnected && (!owned || trackChanged)) recovery.rememberInterruptedGrid(edit, entry, owned)
+      else recovery.remember(edit)
       discardTemporary(entry)
-      recovery.remember(edit)
       recoveryRequested = true
     }
     if (template) await restore(editRoute, version)
@@ -974,6 +994,31 @@
       throw Error('The selected corner radii cannot be edited.')
     }
     return commitStyleGroup(node, version, properties.map(property => [property, requested]), 'saveCornerRadii')
+  }
+
+  function requireGridTrack(node, property, { gridBefore, gridPriority, gridSource }) {
+    const current = ui.gridTrackState(node, property)
+    if (!current.count || current.canonical !== gridBefore || current.priority !== gridPriority ||
+        ui.gridTrackSource(node, property, recovery.originalGridInline(node, property)) !== gridSource) {
+      throw Error('The grid template changed. Review the current grid tracks and try again.')
+    }
+  }
+
+  function commitGrid(node, property, requested, options = {}) {
+    const { spacingToken, detachGap } = options
+    if (!ui.gridLayoutSupports(node, property)) throw Error('The selected container no longer supports this Grid edit.')
+    if (ui.gridTrackProperties.includes(property)) {
+      requireGridTrack(node, property, options)
+    } else if (property === 'gap') {
+      const style = getComputedStyle(node)
+      if (!detachGap || !ui.gapAxes.every(axis => ui.gridGapState(node, axis, style).shared && ui.validGapPixels(style.getPropertyValue(axis))) ||
+          requested !== style.gap) throw Error('The shared gap variable changed. Select the current gap to detach it.')
+    } else if (ui.gapAxes.includes(property)) {
+      const { editable, variable, value } = ui.gridGapState(node, property)
+      if (!editable || (detachGap ? !variable || !ui.validGapPixels(value) || requested !== value :
+        !spacingToken && (variable || !ui.validGapPixels(requested)))) throw Error('This grid gap cannot be edited safely.')
+    }
+    return commitEdit(node, property, requested, spacingToken ? { spacingToken } : undefined, true, true)
   }
 
   async function commitGap(node, version, property, requested) {
@@ -1283,6 +1328,7 @@
     return {
       id: crypto.randomUUID(), route: editRoute, target: await ui.previewTargetForJournal(journalTarget), property: entry.property, before: journalValue(entry.before),
       requested: journalValue(entry.requested), observed: journalValue(entry.observed), ...tokenOptions,
+      ...(entry.gridLayout ? { gridLayout: true } : {}),
       restore: template || (capturedState !== 'unverified' && ui.findPreviewTarget(journalTarget, entry.node) === entry.node) ? 'unique' : 'ambiguous',
       viewport: { width: innerWidth, height: innerHeight }, frameState, ...(template ? { template } : {}),
       ...(templateSourceFingerprint ? { templateSourceFingerprint } : {}),
@@ -1635,7 +1681,7 @@
     confirmedButton = null
     status('')
     for (const entry of Array.from(temporary).reverse()) discardTemporary(entry)
-    recovery.clear()
+    recovery.clear({ keepMountedGridState: true })
     renderActions()
     try {
       const [revision, catalog, spacing, textStyles, families] = await Promise.all([
@@ -1758,10 +1804,19 @@
       style.getPropertyValue(property) !== pill.textContent + 'px',
     ))) renderFields({ keepPopup: true })
   }
+  function refreshResponsiveLayout() {
+    if (recovery.hasGridEdits && !comparing) {
+      recoveryRequested = true
+      queueRecovery()
+    }
+    const node = selection.current
+    if (!busy && !loadingRoute && node && (fields.querySelector('.li-grid-layout') || ui.isGrid(getComputedStyle(node)))) renderFields()
+    else refreshResponsiveSpacing()
+  }
   window.addEventListener('focus', () => void refreshJournal())
-  window.addEventListener('resize', refreshResponsiveSpacing)
+  window.addEventListener('resize', refreshResponsiveLayout)
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
-    refreshResponsiveSpacing()
+    refreshResponsiveLayout()
     if (!isCanvasExpanded?.() || !colorCatalog) return
     if (fields.querySelector('.li-canvas-section')) renderFields({ keepPopup: true })
     else ui.syncCanvasBackground(host, colorCatalog)

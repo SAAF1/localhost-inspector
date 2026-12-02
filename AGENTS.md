@@ -35,7 +35,7 @@ Before committing to a new host or storage model, broad component integration, a
 
 ## Scope and visual verification
 
-- Keep editing inside the supported contexts described in the evaluation guide. Grid editing, direct font-family editing, and broader paint controls are outside the current scope. Component editing is limited to the opt-in direct Button Size proof.
+- Keep editing inside the supported contexts described in the evaluation guide. Grid controls edit existing grid containers. Direct font-family editing and broader paint controls are outside the current scope. Component editing is limited to the opt-in direct Button Size proof.
 - Keep direct numeric and literal controls usable where they are supported. Preserve the distinction between an intentional named binding and a coincidentally equal value.
 - Reuse the existing Inspector controls and tokens when introducing a state or interaction.
 - Compare a screenshot of the assembled implementation with each relevant source-photo section. Check field geometry, optical alignment, icons, labels, menus, and states. A component gallery alone is insufficient.

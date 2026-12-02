@@ -140,7 +140,8 @@ export function removePendingEdit(edits, id) {
     if (!sameVerifiedTarget(next)) {
       throw Error('Inspector can’t tell whether a newer edit uses this value. Remove the newer edit first.')
     }
-    if (next.before !== edit.observed || !literal(edit) || !literal(next) || edit.restore !== 'unique' || next.restore !== 'unique') {
+    if (next.before !== edit.observed || Boolean(edit.gridLayout) !== Boolean(next.gridLayout) ||
+        !literal(edit) || !literal(next) || edit.restore !== 'unique' || next.restore !== 'unique') {
       throw Error('A newer edit on this element may use this value. Remove the newer edit first.')
     }
     // A hidden intermediate preview lets two later edits use this same baseline.

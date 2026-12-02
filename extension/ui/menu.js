@@ -145,7 +145,8 @@
     const selected = Math.max(0, options.findIndex(([value]) => value === current))
     const strokeGrid = stroke && anchor.closest('.li-stack')?.querySelector('.li-stroke-grid')
     const close = mountPopup(anchor, menu, (rect, width) => [
-      align === 'start' ? rect.left : rect.right - width,
+      align === 'panel' ? anchor.closest('.li-layout-section').getBoundingClientRect().right - width - 8 :
+        align === 'start' ? rect.left : rect.right - width,
       stroke ? (strokeGrid ? strokeGrid.getBoundingClientRect().bottom : rect.bottom) + 4 :
         parent ? rect.bottom + 3 : rect.top - selected * 24 - 8,
     ], { parent, onClose, below, closeOnPanelScroll: below || stroke })

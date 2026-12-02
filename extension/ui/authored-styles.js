@@ -176,16 +176,18 @@
     const names = audit?.names ?? declarationNames(node, property)
     const shorthand = /^(?:font-|line-height$)/.test(property) ? 'font'
       : property === 'background-color' ? 'background' : property === 'border-color' ? 'border' : null
+    const read = style => declaration(style, names, forTemplate, audit?.project) ??
+      (audit?.pendingShorthands && declaration(style, audit.pendingShorthands, false))
     const inline = originalInline
       ? originalInline.value && { value: originalInline.value, important: originalInline.priority === 'important' }
-      : declaration(node.style, names, forTemplate, audit?.project)
+      : read(node.style)
     // A renderer can write equal inline values from independent component settings.
-    const inlineValue = () => forTemplate || inline?.uncertain ? null : inline?.value
+    const inlineValue = () => forTemplate || inline?.uncertain ? null : audit?.winner ? inline : inline?.value
     if (inline?.important) return inlineValue()
     const entries = candidates(node)
-    if (!entries || entries.some(({ rule }) => rule.cssRules?.length)) return !forTemplate && inline && !inline.uncertain ? inline.value : null
+    if (!entries || entries.some(({ rule }) => rule.cssRules?.length)) return audit?.winner ? null : inlineValue()
     const values = entries.flatMap(({ rule, layer, uncertain, source, rulePath, ownerPath }) => {
-      const entry = declaration(rule.style, names, forTemplate, audit?.project)
+      const entry = read(rule.style)
       if (!entry && (!shorthand || !rule.style.getPropertyValue(shorthand))) return []
       if (!entry) return [{ important: rule.style.getPropertyPriority(shorthand) === 'important', uncertain: true }]
       const rank = layer ?? Number.POSITIVE_INFINITY
@@ -200,6 +202,7 @@
     const rank = Math.max(...values.filter(entry => entry.important === important).map(entry => entry.rank))
     const winners = values.filter(entry => entry.important === important && entry.rank === rank)
     if (winners.some(entry => entry.uncertain)) return null
+    if (audit?.winner) return strongestRule(winners)
     if (forTemplate) {
       const winner = strongestRule(winners)
       if (!winner || /^(?:inherit|unset|revert|revert-layer|currentcolor)$/i.test(winner.value)) return null
@@ -227,10 +230,18 @@
 
   ui.authoredProperty = (node, property) => node.getRootNode() === node.ownerDocument
     ? propertySource(node, property) : node.style.getPropertyValue(property) || null
+  ui.authoredGridTrack = (node, property, originalInline) => {
+    if (node.getRootNode() !== node.ownerDocument) return null
+    // A shorthand's expanded longhand already carries its CSS value. If it
+    // needs variable substitution, keep the shorthand as a read-only hint.
+    const result = localDeclaration(node, property, false, originalInline, false, { names: [property], winner: true,
+      pendingShorthands: ['grid-template', 'grid'] })
+    return result ? { value: result.value, priority: result.important ? 'important' : '', inline: !result.selector } : null
+  }
   // CSSOM can retain a var() only on the shorthand. Project the winning
   // declaration onto the audited edge. Complex substitutions stay unnamed.
-  ui.auditDeclaration = (node, property) => {
-    if (node.getRootNode() !== node.ownerDocument) return ui.authoredProperty(node, property)
+  ui.auditDeclaration = (node, property, strict = false) => {
+    if (node.getRootNode() !== node.ownerDocument) return strict ? null : ui.authoredProperty(node, property)
     const axis = ['row-gap', 'column-gap'].indexOf(property)
     const paddingSide = ['padding-top', 'padding-right', 'padding-bottom', 'padding-left'].indexOf(property)
     const borderSide = /^border-(top|right|bottom|left)-color$/.exec(property)?.[1]
@@ -253,7 +264,8 @@
       }
       return value
     }
-    return localDeclaration(node, property, false, undefined, false, { names, project })
+    const result = localDeclaration(node, property, false, undefined, false, { names, project, winner: strict })
+    return strict && result ? result.value : result
   }
   ui.authoredTemplateSource = (node, property, originalInline, positional) => {
     if (node.getRootNode() !== node.ownerDocument) return null

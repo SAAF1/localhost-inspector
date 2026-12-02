@@ -40,9 +40,10 @@ const assets = new Map([
   ['variant-sections.mjs', ['variant-sections.mjs', 'text/javascript']],
   ['workspace.mjs', ['workspace.mjs', 'text/javascript']],
   ...['tokens', 'styles', 'panel-styles', 'icons', 'tooltip', 'dom', 'menu', 'variables-panel',
-    'variables-typography', 'variables-styles', 'authored-styles', 'policy', 'text-style-values', 'color-bindings', 'solid-color-picker', 'spacing-gap'].map(
+    'variables-typography', 'variables-styles', 'authored-styles', 'policy', 'text-style-values', 'color-bindings', 'solid-color-picker', 'spacing-gap', 'grid'].map(
     name => [name + '.js', ['../../extension/ui/' + name + '.js', 'text/javascript']]),
   ['variables-audit.js', ['../../extension/variables-audit.js', 'text/javascript']],
+  ['grid-tracks.js', ['../../extension/grid-tracks.js', 'text/javascript']],
   ['color-preview.mjs', ['color-preview.mjs', 'text/javascript']],
   ['spacing-preview.mjs', ['spacing-preview.mjs', 'text/javascript']],
   ['variant-review.mjs', ['variant-review.mjs', 'text/javascript']],
@@ -84,7 +85,7 @@ export function serveWorkspaceAsset(path, response, canvasEditor = false) {
 
 const previewAssets = new Set(['inventory-ui.mjs', 'panel-styles.js', 'menu.js', 'variables-styles.js', 'variables-typography.js',
   'variables-panel.js', 'policy.js', 'authored-styles.js', 'text-style-values.js', 'color-bindings.js', 'solid-color-picker.js',
-  'spacing-gap.js', 'variables-audit.js', 'sidebar.css', 'color-preview.mjs', 'spacing-preview.mjs', 'inspector-request.mjs', 'variant-editor.html', 'variant-editor.mjs', 'variant-runtime.mjs', 'component-preview.js',
+  'spacing-gap.js', 'grid-tracks.js', 'grid.js', 'variables-audit.js', 'sidebar.css', 'color-preview.mjs', 'spacing-preview.mjs', 'inspector-request.mjs', 'variant-editor.html', 'variant-editor.mjs', 'variant-runtime.mjs', 'component-preview.js',
   'inter-latin.woff2', 'preview-wheel.mjs', 'variant-inspection.mjs', 'variant-layers.mjs',
   'variant-layers.html', 'workspace-layers.mjs', 'workspace-layer-row.mjs', 'workspace-layer-hover.mjs', 'workspace-layer-flows.mjs', 'workspace-layer-details.mjs', 'workspace-layers.css', 'tokens.js', 'styles.js',
   'icons.js', 'dom.js', 'tooltip.js'].map(name => flowPath + name))

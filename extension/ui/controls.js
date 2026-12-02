@@ -109,11 +109,11 @@
         input.inputMode = 'decimal'
       } else {
         input.type = 'number'
-        input.step = 'any'
-        input.min = property === 'letter-spacing' ? '-20' : '0'
-        input.max = '2000'
+        input.step = settings.integer ? '1' : 'any'
+        input.min = settings.integer ? '1' : property === 'letter-spacing' ? '-20' : '0'
+        input.max = settings.integer ? '24' : '2000'
       }
-      if (settings.parse || settings.clampMinimum) {
+      if (settings.parse || settings.clampMinimum || settings.integer) {
         input.onfocus = event => {
           if (!event.currentTarget.readOnly) event.currentTarget.select()
         }
@@ -139,7 +139,7 @@
         input.title = settings.description
         input.setAttribute('aria-description', settings.description)
       }
-      if (settings.placeholder === 'Auto') input.setAttribute('aria-valuetext', 'Auto')
+      if (['Auto', 'Normal'].includes(settings.placeholder)) input.setAttribute('aria-valuetext', settings.placeholder)
       else if (current === null) input.setAttribute('aria-valuetext', 'Mixed')
       inputEvents(input, (entry, parsed) => {
         const number = entry.valueAsNumber
@@ -165,11 +165,11 @@
         field.append(trigger)
       }
       if (settings.menu?.options.length) {
-        const { label: menuLabel, options, choose, current: selected = '', radio = false } = settings.menu
+        const { label: menuLabel, options, choose, current: selected = '', radio = false, placement } = settings.menu
         const trigger = button(menuLabel, 'chevronDown', () => {})
         trigger.classList.add('li-field-trigger')
         if (property === 'width' || property === 'height') trigger.classList.add('li-width-mode-trigger')
-        attachMenu(trigger, menuLabel, options, selected, choose, { commands: !radio })
+        attachMenu(trigger, menuLabel, options, selected, choose, { commands: !radio, ...placement })
         field.append(trigger)
       }
       return field

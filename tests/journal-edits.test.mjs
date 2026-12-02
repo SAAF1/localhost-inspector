@@ -11,6 +11,63 @@ const change = (id, before, requested, target) => ({
   id, route: '/orders', property: 'gap', before, requested, observed: requested, target, restore: 'unique',
 })
 
+test('Grid track records keep their sizing primitive and reject unbounded or unproven templates', async () => {
+  const route = value => value
+  const journal = { revision: 0, edits: [] }
+  const context = { validators: journalValidators(route), journalRoute: route }
+  const target = { tag: 'div', key: 'product-grid', id: null, slot: null }
+  const make = (property, before, requested, observed = requested) => ({
+    ...change(randomUUID(), before, requested, target), property, observed, gridLayout: true,
+  })
+  const save = record => applyJournalOperation({ type: 'save', record }, journal, context)
+  const columns = 'grid-template-columns'
+  const rows = 'grid-template-rows'
+  for (const next of ['repeat(0, 1fr)', 'repeat(25, 1fr)', 'repeat(auto-fit, 1fr)', 'repeat(3, 0fr)',
+    'repeat(3, -1fr)', 'repeat(3, var(--track))', 'repeat(3, minmax(var(--minimum), 1fr))',
+    'repeat(3, 1fr 1fr)', 'repeat(3, 2fr)', 'repeat(3,1fr)']) {
+    await assert.rejects(save(make(columns, 'repeat(2, 1fr)', next)), /Invalid edit record/)
+  }
+  await assert.rejects(save(make(columns, '100px 100px', 'repeat(3, 1fr)')), /Invalid edit record/)
+  await assert.rejects(save(make(columns, 'repeat(2, 1fr)', 'repeat(3, 1fr)', '100px 100px 100px')), /Invalid edit record/)
+  assert.deepEqual(journal, { revision: 0, edits: [] })
+
+  const first = make(columns, 'repeat(2, 1fr)', 'repeat(3, 1fr)')
+  const second = make(columns, 'repeat(3, 1fr)', 'repeat(24, 1fr)')
+  await save(first)
+  await save(make(rows, 'repeat(1, minmax(0px, 2fr))', 'repeat(8, minmax(0px, 2fr))'))
+  await save(second)
+  assert.deepEqual(pendingEdits(journal.edits).map(edit => edit.property), [columns, rows, columns])
+  assert.ok(journal.edits.every(edit => edit.gridLayout && !edit.group))
+  const removal = removePendingEdit(journal.edits, first.id)
+  assert.deepEqual(removal.rebased, [{ id: second.id, before: first.before }])
+  assert.equal(validValue(columns, 'repeat(6, minmax(calc(2% + 1rem), 2fr))'), true)
+  assert.equal(validValue(columns, 'repeat(6, minmax(calc(2% + ), 2fr))'), false)
+  for (const minimum of ['calc(1px + 1)', 'calc(1px * 1px)', '1e999px', 'min(1em, 1e999%)']) {
+    const before = `repeat(2, minmax(${minimum}, 1fr))`
+    const requested = `repeat(3, minmax(${minimum}, 1fr))`
+    await assert.rejects(save(make(columns, before, requested)), /Invalid edit record/)
+  }
+  assert.equal(validValue(columns, 'repeat(6, minmax(clamp(1px, calc(2% - 1px), 2rem), 2fr))'), true)
+})
+
+test('Grid gap records support axis tokens and a detached two-value shorthand', async () => {
+  const route = value => value
+  const catalog = { source: 'src/spacing.css', names: ['--space-4'] }
+  const context = { validators: journalValidators(route), journalRoute: route, readCatalog: async () => catalog }
+  const journal = { revision: 0, edits: [] }
+  const target = { tag: 'div', key: 'product-grid', id: null, slot: null }
+  const axis = { ...change(randomUUID(), 'normal', 'var(--space-4)', target), property: 'column-gap',
+    observed: '16px', spacingToken: { source: catalog.source, name: '--space-4' }, gridLayout: true }
+  const shorthand = { ...change(randomUUID(), '12px 16px', '12px 16px', target), gridLayout: true }
+  const save = record => applyJournalOperation({ type: 'save', record }, journal, context)
+  await assert.rejects(save({ ...axis, gridLayout: undefined }), /Invalid edit record/)
+  await assert.rejects(save({ ...shorthand, requested: '12px 2001px' }), /Invalid edit record/)
+  await save(axis)
+  await save(shorthand)
+  assert.deepEqual(pendingEdits(journal.edits).map(edit => [edit.property, edit.requested]),
+    [['column-gap', '--space-4'], ['gap', '12px 16px']])
+})
+
 test('the journal accepts exactly four matching physical corners as one operation', async () => {
   const journal = { edits: [], revision: 0 }
   const route = value => value
