@@ -151,7 +151,7 @@ export function connectSidebar({ data, dock, getFrame, selectedRoute, livePage, 
   const pageScope = () => selectedRoute() ?? livePage()?.id
   const panel = ui.createVariablesPanel({
     renderLayers: layers.render,
-    onInventoryOpen: () => schedule(true),
+    onInventoryOpen: () => { ensureCapturedAudit(); schedule(true) },
     onOpenProject: openVariables,
     currentPageId: () => selectedRoute() ?? livePage()?.id,
     onColorPreview: colorPreview,
@@ -367,6 +367,16 @@ export function connectSidebar({ data, dock, getFrame, selectedRoute, livePage, 
     if (open) readCatalog()
   }, true)
 
+  function ensureCapturedAudit() {
+    if (captured) return
+    captured = fetch('./audit.json').then(response => response.ok ? response.json() : null).then(audit => {
+      for (const scan of audit?.scans ?? []) {
+        if (!scans.has(scan.page.id)) { scans.set(scan.page.id, scan); inventoryChanged = true }
+      }
+      if (open && inventoryChanged) publish()
+    }).catch(() => {}) // Legacy maps collect pages as the designer opens them.
+  }
+
   function show(view, entry) {
     destination = view
     reviewPane.hidden = split.hidden = view !== 'File'
@@ -374,14 +384,7 @@ export function connectSidebar({ data, dock, getFrame, selectedRoute, livePage, 
     file.setAttribute('aria-pressed', String(view === 'File'))
     variables.setAttribute('aria-pressed', String(view === 'Variables'))
     if (open && view === 'File') resizeReview(reviewHeight)
-    if (open && !captured) {
-      captured = fetch('./audit.json').then(response => response.ok ? response.json() : null).then(audit => {
-        for (const scan of audit?.scans ?? []) {
-          if (!scans.has(scan.page.id)) { scans.set(scan.page.id, scan); inventoryChanged = true }
-        }
-        if (open && inventoryChanged) publish()
-      }).catch(() => {}) // Legacy maps collect pages as the designer opens them.
-    }
+    if (open && (view === 'Variables' || !panel.showingLayers)) ensureCapturedAudit()
     if (open) {
       activeScope = pageScope()
       if (inventoryChanged) publish()

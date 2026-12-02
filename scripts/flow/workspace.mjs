@@ -171,7 +171,8 @@ function mappedRoute(route) {
 const framesByRoute = Map.groupBy(data.frames, frame => frame.route)
 const frameStates = new Map(await Promise.all(data.frames.filter(frame => scenarioRoutes.has(frame.route)).map(async frame => {
   const state = new TextEncoder().encode(JSON.stringify(frame.steps.length
-    ? [frame.steps, frame.checkpoint] : [frame.route, frame.heading, frame.checkpoint]))
+    ? [frame.steps, frame.checkpoint, frame.theme ?? null, frame.edgeState ?? null]
+    : [frame.route, frame.heading, frame.checkpoint, frame.theme ?? null, frame.edgeState ?? null]))
   const bytes = await crypto.subtle.digest('SHA-256', state)
   return [frame.id, Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('')]
 })))
@@ -808,19 +809,21 @@ function setPending(card, destination) {
   refreshViewControls()
 }
 
+const isReopenableBase = frame => !frame.steps.length && frame.reopenable !== false && !frame.theme && !frame.edgeState
+
 function currentFrame() {
   const route = routeOf(preview)
   const doc = preview.contentDocument
   if (!route || !doc?.body?.innerText.trim()) return
-  const onRoute = framesByRoute.get(mappedRoute(route)) ?? []
+  const onRoute = (framesByRoute.get(mappedRoute(route)) ?? []).filter(frame => frame.reopenable !== false && !frame.theme && !frame.edgeState)
   if (!onRoute.length && route.includes('?')) {
-    return data.frames.find(frame => frame.route === route.split('?')[0] && !frame.steps.length)
+    return data.frames.find(frame => frame.route === route.split('?')[0] && isReopenableBase(frame))
   }
   const surfaces = observeSurfaces(doc)
   const exact = onRoute.filter(frame => frame.steps.length && matchesCheckpoint(doc, frame, surfaces))
   if (exact.length === 1) return exact[0]
-  if (exact.length > 1) return exact.find(frame => frame.id === active) ?? onRoute.find(frame => !frame.steps.length)
-  return onRoute.find(frame => !frame.steps.length)
+  if (exact.length > 1) return exact.find(frame => frame.id === active) ?? onRoute.find(isReopenableBase)
+  return onRoute.find(isReopenableBase)
 }
 
 function verifiedFrameState(frame) {
@@ -829,7 +832,7 @@ function verifiedFrameState(frame) {
   const doc = frame.contentDocument
   if (!doc?.body) return 'unverified'
   const surfaces = observeSurfaces(doc)
-  const onRoute = data.frames.filter(item => item.route === route)
+  const onRoute = data.frames.filter(item => item.route === route && item.reopenable !== false && !item.theme && !item.edgeState)
   const scenarios = onRoute.filter(item => item.steps.length)
   const matches = scenarios.filter(item => matchesCheckpoint(doc, item, surfaces))
   // An empty checkpoint can only distinguish a scenario by a different heading.
@@ -952,6 +955,10 @@ function clearHover() {
 
 async function activate(frame, expectedState, hoverOnly = false) {
   if (resizing) return
+  if (frame.reopenable === false || (frame.theme && frame.theme !== 'light') || frame.edgeState) {
+    if (!hoverOnly) message(frame.reopenReason || `${frame.label} is a screenshot-only preview.`)
+    return false
+  }
   if (!hoverOnly) pendingInspectTarget = null
   clearHoverTimers()
   navigationHover = null
@@ -1015,8 +1022,17 @@ async function activate(frame, expectedState, hoverOnly = false) {
       }
     }
     return true
-  } catch {
-    if (current()) message('Could not reopen ' + frame.label)
+  } catch (error) {
+    if (current()) {
+      const suffix = error?.stage === 'redirect'
+        ? ` (redirected to ${error.actualRoute} — sign in in App view to inspect live)`
+        : error?.stage === 'control' && error.controlLabel
+          ? ` (control "${error.controlLabel}" not found)`
+          : error?.stage === 'checkpoint'
+            ? ' (expected state did not appear)'
+            : ''
+      message('Could not reopen ' + frame.label + suffix)
+    }
   } finally {
     if (current()) {
       candidate?.inspectorStartup?.cancel()

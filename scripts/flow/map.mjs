@@ -18,6 +18,7 @@ function parseArgs(argv) {
   let storageStatePath = null
   let presets = null
   let themes = []
+  let onlyRoutes = null
   let edgeStates = false
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]
@@ -29,12 +30,13 @@ function parseArgs(argv) {
     else if (arg === '--storage-state' && argv[i + 1]) storageStatePath = argv[++i]
     else if (arg === '--presets' && argv[i + 1]) presets = argv[++i].split(',').map(s => s.trim()).filter(Boolean)
     else if (arg === '--themes' && argv[i + 1]) themes = argv[++i].split(',').map(s => s.trim()).filter(Boolean)
+    else if (arg === '--routes' && argv[i + 1]) onlyRoutes = argv[++i].split(',').map(s => s.trim()).filter(Boolean)
     else if (arg === '--edge-states') edgeStates = true
     else if (arg === '--seed' && argv[i + 1]) seeds.push(argv[++i])
     else positional.push(arg)
   }
   return {
-    positional, seeds, bootstrapUrl, storageStatePath, presets, themes, edgeStates,
+    positional, seeds, bootstrapUrl, storageStatePath, presets, themes, onlyRoutes, edgeStates,
     routeLimit: Math.max(1, Number.isFinite(routeLimit) ? routeLimit : 80),
     triggerLimit: Math.max(1, Number.isFinite(triggerLimit) ? triggerLimit : 24),
     concurrency: Math.max(1, Math.min(8, Number.isFinite(concurrency) ? concurrency : 4)),
@@ -42,7 +44,7 @@ function parseArgs(argv) {
   }
 }
 
-const { positional, seeds, bootstrapUrl, storageStatePath, presets, themes, edgeStates, routeLimit, triggerLimit, concurrency, maxDepth } = parseArgs(process.argv.slice(2))
+const { positional, seeds, bootstrapUrl, storageStatePath, presets, themes, onlyRoutes, edgeStates, routeLimit, triggerLimit, concurrency, maxDepth } = parseArgs(process.argv.slice(2))
 const [repo, url, destination, stateRoute, stateLabel] = positional
 if (!repo || !url || !destination || Boolean(stateRoute) !== Boolean(stateLabel)) {
   throw Error('Usage: node scripts/flow/map.mjs REPO DISPOSABLE_LOCALHOST_URL OUTPUT_DIRECTORY [STATE_ROUTE STATE_LABEL]')
@@ -79,33 +81,37 @@ function schedule(targetUrl) {
   return route
 }
 
+const timings = { session: 0, open: 0, probe: 0, sweep: 0, screenshot: 0, audit: 0, previews: 0 }
+const timed = async (key, fn) => { const t = Date.now(); try { return await fn() } finally { timings[key] += Date.now() - t } }
 let frameCounter = 0
 async function capture(page, route, label, steps = [], checkpoint = [], heading, extra = {}) {
   const id = 'frame-' + (++frameCounter)
-  await page.screenshot({ path: join(output, id + '.png'), animations: 'disabled', timeout: 5000 })
+  await timed('screenshot', () => page.screenshot({ path: join(output, id + '.png'), animations: 'disabled', timeout: 5000 }))
   const frame = { id, route, label, steps, checkpoint, heading, image: id + '.png', ...extra }
   frames.push(frame)
   return frame
 }
 
 async function open(page, route) {
-  const target = new URL(route, start)
-  const current = new URL(page.url())
-  if (current.origin === target.origin && current.pathname === target.pathname &&
-      current.search === target.search && current.hash !== target.hash) {
-    await page.goto('about:blank')
-  }
-  const response = await page.goto(target.href, { timeout: 8000, waitUntil: 'domcontentloaded' })
-  if (response && !response.ok()) throw Error('HTTP ' + response.status())
-  if (new URL(page.url()).origin !== start.origin) throw Error('Left the mapped app')
-  await page.waitForFunction(() => Boolean(document.body.innerText.trim()), { timeout: 3000 })
-  const initial = await page.evaluate(observePage)
-  if (!/^loading[. …]*$/i.test(initial.heading.trim())) return initial
-  await page.waitForFunction(() => {
-    const heading = document.querySelector('main h1, main h2, h1')?.innerText.trim() || document.title
-    return heading && !/^loading[. …]*$/i.test(heading)
-  }, undefined, { timeout: 1500 })
-  return page.evaluate(observePage)
+  return timed('open', async () => {
+    const target = new URL(route, start)
+    const current = new URL(page.url())
+    if (current.origin === target.origin && current.pathname === target.pathname &&
+        current.search === target.search && current.hash !== target.hash) {
+      await page.goto('about:blank')
+    }
+    const response = await page.goto(target.href, { timeout: 12000, waitUntil: 'domcontentloaded' })
+    if (response && !response.ok()) throw Error('HTTP ' + response.status())
+    if (new URL(page.url()).origin !== start.origin) throw Error('Left the mapped app')
+    await page.waitForFunction(() => Boolean(document.body.innerText.trim()), undefined, { timeout: 10000 })
+    const initial = await page.evaluate(observePage)
+    if (!/^loading[. …]*$/i.test(initial.heading.trim())) return initial
+    await page.waitForFunction(() => {
+      const heading = document.querySelector('main h1, main h2, h1')?.innerText.trim() || document.title
+      return heading && !/^loading[. …]*$/i.test(heading)
+    }, undefined, { timeout: 1500 })
+    return page.evaluate(observePage)
+  })
 }
 
 async function waitSurfaceDelta(page, route, baseSurfaces, baseId, actionLabel) {
@@ -174,13 +180,18 @@ async function observeInteraction(page, route, steps, parentId, seenStates, dept
   }
 }
 
-schedule(start.href)
-for (const seed of seeds) schedule(seed)
+if (onlyRoutes?.length) {
+  for (const r of onlyRoutes) schedule(r)
+} else {
+  schedule(start.href)
+  for (const seed of seeds) schedule(seed)
+}
+const runStarted = Date.now()
 await mkdir(output, { recursive: true })
 if ((await readdir(output)).length) throw Error('Choose an empty output directory')
 const browser = await chromium.launch({ headless: true })
 try {
-  const contextOptions = await resolveSessionOptions(browser, start, viewport, { bootstrapUrl, storageStatePath })
+  const contextOptions = await timed('session', () => resolveSessionOptions(browser, start, viewport, { bootstrapUrl, storageStatePath }))
   const context = await captureContext(browser, start.origin, viewport, 1, contextOptions)
   const audit = await createAuditCapture(context, appRoot)
   const scans = []
@@ -201,28 +212,30 @@ try {
       frameForRoute.set(targetRoute, base.id)
       if (actual !== route) frameForRoute.set(route, base.id)
       try {
-        const scan = await audit(page, base, start.origin)
+        const scan = await timed('audit', () => audit(page, base, start.origin))
         if (!scan) throw Error('Page changed during audit')
         scans.push(scan)
       } catch (error) {
         gaps.push({ route: base.route, reason: 'Variables audit: ' + error.message.split('\n')[0] })
       }
       if (themes.length) {
-        await captureThemeSweeps(page, { base, route: targetRoute, origin: start.origin, themes, capture, audit, connections, scans })
+        await timed('sweep', () => captureThemeSweeps(page, { base, route: targetRoute, origin: start.origin, themes, capture, audit, connections, scans }))
       }
-      for (const link of observed.links) {
-        const path = schedule(link.href)
-        if (path && path !== targetRoute && link.label) pendingLinks.push({ from: base.id, route: path, action: link.label })
+      if (!onlyRoutes?.length) {
+        for (const link of observed.links) {
+          const path = schedule(link.href)
+          if (path && path !== targetRoute && link.label) pendingLinks.push({ from: base.id, route: path, action: link.label })
+        }
       }
       const distinct = new Map(observed.triggers.map(trigger => [trigger.role + ':' + trigger.label, trigger]))
       if (distinct.size > triggerLimit) gaps.push({ route: targetRoute, reason: 'Control budget reached', skipped: distinct.size - triggerLimit })
       const seenStates = new Set()
       for (const trigger of [...distinct.values()].slice(0, triggerLimit)) {
-        try { await observeInteraction(page, targetRoute, [trigger], base.id, seenStates, 1) }
+        try { await timed('probe', () => observeInteraction(page, targetRoute, [trigger], base.id, seenStates, 1)) }
         catch { gaps.push({ route: targetRoute, action: trigger.label, reason: 'Could not reopen the control' }) }
       }
       if (edgeStates) {
-        await captureEdgeStates(page, { base, route: targetRoute, origin: start.origin, open, capture, connections })
+        await timed('sweep', () => captureEdgeStates(page, { base, route: targetRoute, origin: start.origin, open, capture, connections }))
       }
     } catch (error) {
       gaps.push({ route, reason: error.message.split('\n')[0] })
@@ -230,7 +243,7 @@ try {
   }
 
   let visited = 0
-  let seededStatic = false
+  let seededStatic = Boolean(onlyRoutes?.length)
   while (visited < routeLimit) {
     if (!queue.length && !seededStatic) {
       seededStatic = true
@@ -256,7 +269,7 @@ try {
     connections.push({ from: base, to: frame.id, action: stateLabel, observed: true })
     frameForRoute.set(route, frame.id)
     try {
-      const scan = await audit(pages[0], frame, start.origin)
+      const scan = await timed('audit', () => audit(pages[0], frame, start.origin))
       if (!scan) throw Error('Page changed during audit')
       scans.push(scan)
     } catch (error) {
@@ -282,6 +295,7 @@ try {
     staticRoutesTotal: topology.staticRoutes.length, staticRoutesCaptured: capturedStatic,
     dynamicRoutesNeedingSeeds: topology.dynamicRoutes, staticSurfaceFiles: topology.surfaces.length,
     interactiveStatesCaptured: frames.filter(frame => frame.steps.length > 0).length,
+    timingsMs: timings,
   }
   const orderOf = route => scheduled.get(route) ?? Number.MAX_SAFE_INTEGER
   frames.sort((a, b) => orderOf(a.route) - orderOf(b.route) || a.steps.length - b.steps.length || a.label.localeCompare(b.label))
@@ -290,8 +304,10 @@ try {
   const map = { projectName, origin: start.origin, viewport, frames, connections, gaps, coverage }
   await writeFile(join(output, 'map.json'), JSON.stringify(map, null, 2))
   await context.close()
-  await capturePreviews(browser, output, map, { ...contextOptions, presets, concurrency })
-  console.log('Mapped', frames.length, 'frames and', connections.length, 'connections. Gaps:', gaps.length)
+  await timed('previews', () => capturePreviews(browser, output, map, { ...contextOptions, presets, concurrency }))
+  timings.total = Date.now() - runStarted
+  await writeFile(join(output, 'map.json'), JSON.stringify(map, null, 2))
+  console.log('Mapped', frames.length, 'frames and', connections.length, 'connections. Gaps:', gaps.length, 'Timings(ms):', JSON.stringify(timings))
 } finally {
   await browser.close()
 }

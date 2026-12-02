@@ -83,6 +83,7 @@ export async function capturePreviews(browser, output, map, contextOptions = {})
     const work = []
     for (const [preset, size] of chosenPresets) {
       for (const frame of frames) {
+        if (frame.reopenable === false) continue
         const url = new URL(frame.route, origin)
         if (/^frame-\d+$/.test(frame.id) && url.origin === origin) work.push({ preset, size, frame, url })
       }
@@ -95,14 +96,17 @@ export async function capturePreviews(browser, output, map, contextOptions = {})
       try {
         while (next < work.length) {
           const { preset, size: { width, height }, frame, url } = work[next++]
+          let stage = 'goto'
           try {
             await page.setViewportSize({ width, height })
-            const response = await page.goto(url.href, { waitUntil: 'domcontentloaded', timeout: 5500 })
-            if (!response?.ok()) throw Error('Page unavailable')
-            await page.waitForFunction(() => document.body.innerText.trim(), null, { timeout: 1600 })
+            const response = await page.goto(url.href, { waitUntil: 'domcontentloaded', timeout: 12000 })
+            if (!response?.ok()) throw Error('HTTP ' + (response?.status() ?? 'unavailable'))
+            stage = 'body-text'
+            await page.waitForFunction(() => document.body.innerText.trim(), undefined, { timeout: 10000 })
+            stage = 'step-click'
             for (const step of frame.steps) {
               try {
-                await locateTrigger(page, step).click({ timeout: 1400 })
+                await locateTrigger(page, step).click({ timeout: 2000 })
               } catch (error) {
                 const trigger = locateTrigger(page, step, true)
                 const opened = new URL(page.url())
@@ -114,16 +118,22 @@ export async function capturePreviews(browser, output, map, contextOptions = {})
                 throw error
               }
             }
-            const deadline = Date.now() + 800
+            stage = 'verify-state'
+            const deadline = Date.now() + 1200
             while (!(await verifyCaptureState(page, frame, origin))) {
-              if (Date.now() >= deadline) throw Error('Mapped state changed at this size')
+              if (Date.now() >= deadline) {
+                const actual = flowRoute(new URL(page.url()))
+                throw Error(actual !== frame.route ? `Redirected to ${actual}` : 'Mapped state changed at this size')
+              }
               await pause(40)
             }
+            stage = 'capture'
             const prefix = frame.id + '-' + preset
             const fixed = prefix + '.webp'
             const sharp = await capture(page, encoder, output, fixed)
             const variants = (previews[frame.id] ??= {})
             variants[preset] = { fixed, sharp }
+            stage = 'hug'
             const expandedHeight = await growToContents(height, () => page.evaluate(contentOverflow), async nextHeight => {
               await page.setViewportSize({ width, height: nextHeight })
               await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
@@ -134,9 +144,14 @@ export async function capturePreviews(browser, output, map, contextOptions = {})
               const hugSharp = await capture(page, encoder, output, hug)
               Object.assign(variants[preset], { hug, hugSharp, height: expandedHeight })
             }
-          } catch {
-            if (!previews[frame.id]?.[preset]?.fixed) gaps.push({ id: frame.id, label: frame.label, preset,
-              reason: previews[frame.id]?.[preset]?.unavailable ?? 'capture-failed' })
+          } catch (error) {
+            if (!previews[frame.id]?.[preset]?.fixed) {
+              gaps.push({
+                id: frame.id, label: frame.label, preset, stage,
+                reason: previews[frame.id]?.[preset]?.unavailable ?? 'capture-failed',
+                detail: error?.message?.split('\n')[0]?.slice(0, 140),
+              })
+            }
           }
         }
       } finally {

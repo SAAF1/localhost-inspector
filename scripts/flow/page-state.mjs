@@ -78,7 +78,12 @@ export function observePage(doc = document, mode = 'page', find) {
   }
   for (const node of visibleSurfaces) {
     const surfaceRole = node.getAttribute('role') || (node.matches('dialog[open]') ? 'dialog' : 'popover')
-    const surfaceLabel = (doc.getElementById(node.getAttribute('aria-labelledby'))?.textContent || label(node)).trim().slice(0, 120)
+    const labelled = node.getAttribute('aria-labelledby')?.trim().split(/\s+/)
+      .map(id => doc.getElementById(id)?.textContent?.trim()).filter(Boolean).join(' ')
+    const headingText = node.querySelector('h1, h2, h3, [role="heading"]')?.textContent?.trim()
+    const ariaLabel = node.getAttribute('aria-label')?.trim()
+    const raw = labelled || ariaLabel || headingText || label(node)
+    const surfaceLabel = raw.replace(/\s+/g, ' ').trim().slice(0, 60)
     addSurface(surfaceRole, surfaceLabel)
   }
   for (const trigger of doc.querySelectorAll('button[aria-expanded="true"][aria-controls]')) {

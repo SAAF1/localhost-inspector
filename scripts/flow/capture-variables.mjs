@@ -31,10 +31,23 @@ export async function createAuditCapture(context, repo) {
   }
 }
 
+export function compactAuditScans(scans) {
+  const seenZero = new Set()
+  return scans.map(scan => ({
+    ...scan,
+    entries: (scan.entries ?? []).filter(entry => {
+      if (entry.occurrences?.length) return true
+      if (seenZero.has(entry.id)) return false
+      seenZero.add(entry.id)
+      return true
+    }),
+  }))
+}
+
 export async function writeAudit(output, scans) {
   const target = join(output, 'audit.json')
   const temp = target + '.' + randomUUID() + '.tmp'
-  await writeFile(temp, JSON.stringify({ scans }))
+  await writeFile(temp, JSON.stringify({ scans: compactAuditScans(scans) }))
   await rename(temp, target)
 }
 

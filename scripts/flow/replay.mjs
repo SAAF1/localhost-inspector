@@ -54,16 +54,42 @@ export function matchesCheckpoint(doc, frame, surfaces) {
 }
 
 export async function replayFrame(app, frame, current) {
-  const doc = await waitFor(() => {
-    const loaded = app.contentDocument
-    return loaded && flowRoute(loaded.location) === frame.route && loaded.readyState !== 'loading' &&
-      loaded.body?.innerText.trim() && loaded
-  }, current, () => app.contentDocument)
+  let lastRoute = null
+  let doc
+  try {
+    doc = await waitFor(() => {
+      const loaded = app.contentDocument
+      if (!loaded || loaded.readyState === 'loading') return false
+      const actual = flowRoute(loaded.location)
+      if (loaded.body?.innerText.trim()) lastRoute = actual
+      return actual === frame.route && loaded.body?.innerText.trim() && loaded
+    }, current, () => app.contentDocument)
+  } catch (error) {
+    if (lastRoute && lastRoute !== frame.route) {
+      error.stage = 'redirect'
+      error.actualRoute = lastRoute
+    } else {
+      error.stage = 'load'
+    }
+    throw error
+  }
   for (const step of frame.steps) {
-    const control = await waitFor(() => doc === app.contentDocument && findControl(doc, step), current, () => doc)
+    let control
+    try {
+      control = await waitFor(() => doc === app.contentDocument && findControl(doc, step), current, () => doc)
+    } catch (error) {
+      error.stage = 'control'
+      error.controlLabel = step.label
+      throw error
+    }
     openControl(control)
   }
-  await waitFor(() => doc === app.contentDocument && matchesCheckpoint(doc, frame), current, () => doc)
+  try {
+    await waitFor(() => doc === app.contentDocument && matchesCheckpoint(doc, frame), current, () => doc)
+  } catch (error) {
+    error.stage = 'checkpoint'
+    throw error
+  }
   for (const animation of doc.getAnimations()) {
     if (animation.playState === 'running' && animation.playbackRate > 0 &&
         Number.isFinite(animation.effect?.getComputedTiming().endTime)) animation.finish()

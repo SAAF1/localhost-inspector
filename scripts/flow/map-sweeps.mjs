@@ -28,6 +28,11 @@ export async function resolveSessionOptions(browser, start, viewport, { bootstra
 export async function captureThemeSweeps(page, { base, route, origin, themes = [], capture, audit, connections, scans }) {
   const extras = themes.filter(theme => theme && theme !== 'light')
   if (!extras.length) return
+  const prior = await page.evaluate(() => ({
+    dark: document.documentElement.classList.contains('dark'),
+    dataTheme: document.documentElement.getAttribute('data-theme'),
+    colorScheme: document.documentElement.style.colorScheme,
+  })).catch(() => ({ dark: false, dataTheme: null, colorScheme: '' }))
   for (const theme of extras) {
     try {
       await page.emulateMedia({ colorScheme: theme === 'dark' ? 'dark' : 'light' })
@@ -38,17 +43,22 @@ export async function captureThemeSweeps(page, { base, route, origin, themes = [
       }, theme)
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
       const label = `${base.label} (${theme === 'dark' ? 'Dark' : theme})`
-      const frame = await capture(page, route, label, [], base.checkpoint, base.heading, { theme })
+      const frame = await capture(page, route, label, [], base.checkpoint, base.heading, {
+        theme,
+        reopenable: false,
+        reopenReason: `Captured in ${theme} theme preview — switch theme in App view to inspect live.`,
+      })
       connections.push({ from: base.id, to: frame.id, action: theme === 'dark' ? 'Dark theme' : theme, observed: true })
       const scan = await audit(page, frame, origin).catch(() => null)
       if (scan) scans.push({ ...scan, theme })
     } finally {
       await page.emulateMedia({ colorScheme: 'light' }).catch(() => {})
-      await page.evaluate(() => {
-        document.documentElement.classList.remove('dark')
-        document.documentElement.removeAttribute('data-theme')
-        document.documentElement.style.colorScheme = ''
-      }).catch(() => {})
+      await page.evaluate(prev => {
+        document.documentElement.classList.toggle('dark', prev.dark)
+        if (prev.dataTheme === null) document.documentElement.removeAttribute('data-theme')
+        else document.documentElement.setAttribute('data-theme', prev.dataTheme)
+        document.documentElement.style.colorScheme = prev.colorScheme
+      }, prior).catch(() => {})
     }
   }
 }
@@ -77,7 +87,11 @@ export async function captureEdgeStates(page, { base, route, origin, open, captu
       if (!intercepted) continue
       const nextText = await page.evaluate(() => document.body.innerText.trim().slice(0, 600)).catch(() => '')
       if (!nextText || nextText === baselineText) continue
-      const frame = await capture(page, route, `${base.label} · ${mode.label}`, [], [], base.heading, { edgeState: mode.key })
+      const frame = await capture(page, route, `${base.label} · ${mode.label}`, [], [], base.heading, {
+        edgeState: mode.key,
+        reopenable: false,
+        reopenReason: `Synthetic ${mode.key} preview (screenshot only).`,
+      })
       connections.push({ from: base.id, to: frame.id, action: mode.label, observed: true })
     } catch { /* Skip routes that refuse synthetic fault injection. */ }
     finally {
