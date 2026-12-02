@@ -4,8 +4,8 @@ import { readFile, realpath, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 const allowed = new Set(('load check colorCatalog spacingCatalog textStyleCatalog fontFamilyCatalog variablesCatalog ' +
-  'save saveTextStyleDefinition saveButtonSize saveComponentProperty saveSharedPadding savePairedPadding saveSelectionPaint ' +
-  'saveTextStyle setPreviewVisibility removeEdit undo reset resetAll').split(' '))
+  'save saveTextStyleDefinition saveButtonSize saveComponentProperty saveSharedPadding savePairedPadding saveSelectionPaint saveStroke ' +
+  'saveTextStyle saveCornerRadii setPreviewVisibility removeEdit undo reset resetAll').split(' '))
 
 export async function canvasHelper(canvas, project, origin, configured) {
   const marker = join(canvas, 'paired-helper.local.json')
@@ -41,7 +41,8 @@ export async function canvasHelper(canvas, project, origin, configured) {
       const key = (await readFile(join(state, 'pairing-key'), 'utf8')).trim()
       const response = await fetch('http://127.0.0.1:5188/inspector', {
         method: 'POST', redirect: 'error', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key },
-        body: JSON.stringify({ ...message, origin, expectedBindingId: binding.id }), signal: AbortSignal.timeout(5000),
+        body: JSON.stringify({ ...message, origin, expectedBindingId: binding.id }),
+        signal: AbortSignal.timeout(message?.type === 'undoSourceSnapshot' ? 50_000 : 5000),
       }).catch(() => { throw Error('The paired Inspector helper is offline. Restart it and reload to edit.') })
       const result = await response.json()
       if (!response.ok) throw Object.assign(Error(result.error || 'The paired Inspector rejected this change'), {code:result.code})

@@ -6,6 +6,8 @@ import { join } from 'node:path'
 import { journalValidators } from '../../journal-records.mjs'
 import { applyJournalOperation, journalSnapshot, requireRevision } from '../../journal-operations.mjs'
 import { validRoute } from '../../journal-values.mjs'
+import { createSourceApplyManager, undoSnapshotWithAiFallback } from '../../source-apply-worker.mjs'
+import { listSnapshots } from '../../source-snapshots.mjs'
 import { variantCatalogs } from './variant-catalogs.mjs'
 
 // Separate preview instances use separate stores. Conditional database updates
@@ -18,7 +20,7 @@ function useDatabase(file, action) {
   } finally { db.close() }
 }
 
-export function variantJournal(directory, id, { seed = 'edits.json', catalogs = variantCatalogs(directory), onEdit } = {}) {
+export function variantJournal(directory, id, { seed = 'edits.json', catalogs = variantCatalogs(directory), onEdit, sourceRoot } = {}) {
   const file = join(directory, 'edits.sqlite')
   const routeKey = route => route.split('#').map(part => {
     const i = part.indexOf('?')
@@ -39,6 +41,33 @@ export function variantJournal(directory, id, { seed = 'edits.json', catalogs = 
     return journal
   }
 
+  async function retireApplied(appliedIds) {
+    if (!appliedIds.length) return
+    const retired = new Set(appliedIds)
+    const seeded = await read()
+    let changed = false
+    useDatabase(file, db => {
+      const row = db.prepare('SELECT revision, body FROM journal WHERE id = 1').get()
+      const journal = row ? JSON.parse(row.body) : seeded
+      const before = journal.edits.length
+      journal.edits = journal.edits.filter(edit => !retired.has(edit.id) && !retired.has(edit.group))
+      if (journal.edits.length === before) return
+      journal.revision++
+      if (row) {
+        db.prepare('UPDATE journal SET revision = ?, body = ? WHERE id = 1').run(journal.revision, JSON.stringify(journal))
+      } else {
+        db.prepare('INSERT OR REPLACE INTO journal VALUES (1, ?, ?)').run(journal.revision, JSON.stringify(journal))
+      }
+      changed = true
+    })
+    if (changed) onEdit?.()
+  }
+
+  const sourceApply = sourceRoot ? createSourceApplyManager({
+    stateDir: directory,
+    onApplied: (_binding, appliedIds) => retireApplied(appliedIds),
+  }) : null
+
   return {
     async status() {
       const journal = await read()
@@ -55,8 +84,25 @@ export function variantJournal(directory, id, { seed = 'edits.json', catalogs = 
       if (!message || typeof message.type !== 'string') throw Error('Expected an Inspector operation')
       if (message.type === 'ping') return true
       if (message.type === 'check') return { id, visualEvidence: false }
+      if (message.type === 'applyStatus') {
+        if (!sourceApply) return { status: 'idle', supported: false, appliedIds: [], snapshots: [], skipped: [], error: null }
+        return { ...sourceApply.getStatus(id), supported: true, snapshots: await listSnapshots(directory, id) }
+      }
+      if (message.type === 'undoSourceSnapshot') {
+        if (!sourceApply) throw Error('Undo source is only available on live source frames.')
+        const result = await undoSnapshotWithAiFallback(directory, id, sourceRoot, message.snapshotId)
+        return { ...result, snapshots: await listSnapshots(directory, id) }
+      }
       if (message.type.endsWith('Catalog')) return catalogs.get(message.type)
       const journal = await read()
+      if (message.type === 'applyToSource') {
+        if (!sourceApply) throw Error('Direct source apply is only available on live source frames (not pre-built static variants).')
+        const filter = Array.isArray(message.editIds) && message.editIds.length ? new Set(message.editIds) : null
+        const pending = journal.edits.filter(edit => !edit.undone && (!filter || filter.has(edit.id) || filter.has(edit.group)))
+        const job = await sourceApply.startApply({ id, source: sourceRoot }, pending)
+        const updated = await read()
+        return { ...job, revision: updated.revision, snapshots: await listSnapshots(directory, id) }
+      }
       if (message.type === 'load') {
         if (!validRoute(message.route)) throw Error('Expected a route')
         return journalSnapshot(message, journal, routeKey, await catalogs.button())

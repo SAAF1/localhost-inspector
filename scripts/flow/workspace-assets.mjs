@@ -4,6 +4,12 @@ import { flowPath } from '../../extension/flow-attachment.js'
 
 const assets = new Map([
   ['', ['workspace.html', 'text/html']],
+  ['recorded-journey.html', ['recorded-journey.html', 'text/html']],
+  ['recorded-journey.css', ['recorded-journey.css', 'text/css']],
+  ['journey-suite.html', ['journey-suite.html', 'text/html']],
+  ['journey-suite.css', ['journey-suite.css', 'text/css']],
+  ['journey-suite-view.mjs', ['journey-suite-view.mjs', 'text/javascript']],
+  ['recorded-journey.mjs', ['recorded-journey.mjs', 'text/javascript']],
   ['variant-editor.html', ['variant-editor.html', 'text/html']],
   ['inspector-request.mjs', ['inspector-request.mjs', 'text/javascript']],
   ['variant-editor.mjs', ['variant-editor.mjs', 'text/javascript']],

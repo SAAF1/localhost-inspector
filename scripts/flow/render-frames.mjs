@@ -67,15 +67,21 @@ export function groupFlowFrames(frames) {
   return [...groups.values()]
 }
 
-export function renderFrames(map, data, groups, activate, viewOf, previews, switchToDesktop) {
+export function renderFrames(map, data, groups, activate, viewOf, previews, switchToDesktop,
+  { gap = frameGap, ordered = false, windowing = false } = {}) {
   const cards = new Map()
   const headings = new Map()
+  const useWindowing = windowing && data.frames.length >= 40
   const missingPreview = previews ? 'Couldn’t load preview' : 'Open live preview'
   for (const frame of data.frames) {
     const button = document.createElement('button')
     button.className = 'flow-frame'
     button.type = 'button'
     button.dataset.frame = frame.id
+    if (frame.recorded) {
+      button.dataset.recordedFrame = ''
+      button.setAttribute('aria-description', 'Recorded checkpoint')
+    }
     button.setAttribute('aria-pressed', 'false')
     const text = document.createElement('span')
     text.textContent = frame.label
@@ -102,9 +108,9 @@ export function renderFrames(map, data, groups, activate, viewOf, previews, swit
       else void activate(frame, undefined, false, event)
     })
     const card = { id: frame.id, button, image, unavailable, updatePreviewState, hiddenControl: false,
-      labelHeight: frameLabelHeight, desktop: frame.image, thumb: frame.thumb, file: null }
+      labelHeight: frameLabelHeight, desktop: frame.image, thumb: frame.thumb, file: null, recorded: frame.recorded }
     cards.set(frame.id, card)
-    if (data.frames.length < 40) map.append(button)
+    if (!useWindowing) map.append(button)
   }
   for (const group of groups) {
     const first = cards.get(group.frames[0].id)
@@ -121,8 +127,9 @@ export function renderFrames(map, data, groups, activate, viewOf, previews, swit
     heading.className = 'flow-heading'
     heading.dataset.outlineFlow = 'flow:' + group.key
     heading.textContent = group.label
+    if (group.recorded) heading.dataset.recordedFlow = ''
     headings.set(group, heading)
-    if (data.frames.length < 40) first.button.before(heading)
+    if (!useWindowing) first.button.before(heading)
   }
   const wireLayer = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
   wireLayer.classList.add('connections')
@@ -135,12 +142,12 @@ export function renderFrames(map, data, groups, activate, viewOf, previews, swit
   const wires = data.connections.flatMap(edge => {
     const from = cards.get(edge.from)
     const to = cards.get(edge.to)
-    return edge.observed && from && to ? [{ from, to }] : []
+    return edge.observed && from && to ? [{ from, to, isOrdered: ordered || Boolean(from.recorded && to.recorded) }] : []
   })
   const cellSize = 2048
   const cells = new Map()
-  const mountedCards = new Set(data.frames.length < 40 ? cards.values() : [])
-  const mountedHeadings = new Set(data.frames.length < 40 ? headings.values() : [])
+  const mountedCards = new Set(!useWindowing ? cards.values() : [])
+  const mountedHeadings = new Set(!useWindowing ? headings.values() : [])
   const headingRects = new Map()
   let lastView = null
 
@@ -151,8 +158,9 @@ export function renderFrames(map, data, groups, activate, viewOf, previews, swit
   }
 
   function applyCardSrc(card) {
-    if (card.file && card.image.getAttribute('src') !== './' + card.file) card.image.src = './' + card.file
-    else if (!card.file) card.image.removeAttribute('src')
+    const desired = card.file ? './' + card.file + (card.rev ? '?v=' + card.rev : '') : null
+    if (desired && card.image.getAttribute('src') !== desired) card.image.src = desired
+    else if (!desired) card.image.removeAttribute('src')
     card.updatePreviewState()
   }
 
@@ -182,12 +190,14 @@ export function renderFrames(map, data, groups, activate, viewOf, previews, swit
     const visible = []
     for (const edge of wires) {
       if (edge.from.y !== edge.to.y) continue
-      const x1 = edge.from.x + edge.from.width / 2
-      const x2 = edge.to.x + edge.to.width / 2
-      const y = edge.from.y - 52
+      const x1 = edge.isOrdered ? edge.from.x + edge.from.width + 12 : edge.from.x + edge.from.width / 2
+      const x2 = edge.isOrdered ? edge.to.x - 12 : edge.to.x + edge.to.width / 2
+      const y = edge.isOrdered ? edge.from.y + edge.from.labelHeight + 36 : edge.from.y - 52
       const lo = Math.min(x1, x2), hi = Math.max(x1, x2)
-      if (bounds && (hi < bounds.left || lo > bounds.right || y + 52 < bounds.top || y - 16 > bounds.bottom)) continue
-      visible.push({ x1, x2, y })
+      const top = edge.isOrdered ? y - 12 : y - 16
+      const bottom = edge.isOrdered ? y + 12 : y + 52
+      if (bounds && (hi + 16 < bounds.left || lo - 16 > bounds.right || bottom < bounds.top || top > bounds.bottom)) continue
+      visible.push({ x1, x2, y, isOrdered: edge.isOrdered })
       if (lo < minX) minX = lo
       if (y < minY) minY = y
     }
@@ -199,8 +209,9 @@ export function renderFrames(map, data, groups, activate, viewOf, previews, swit
       }
       return
     }
-    const d = visible.map(({ x1, x2, y }) => {
+    const d = visible.map(({ x1, x2, y, isOrdered }) => {
       const sx = x1 - minX, sy = y - minY, dist = x2 - x1
+      if (isOrdered) return `M ${sx} ${sy} H ${sx + dist} m -9 -8 9 8 -9 8`
       return `M ${sx} ${sy + 48} V ${sy} H ${sx + dist} V ${sy + 46} m -13 -13 13 13 13 -13`
     }).join(' ')
     const key = `${minX},${minY}|${d}`
@@ -213,9 +224,9 @@ export function renderFrames(map, data, groups, activate, viewOf, previews, swit
 
   function updateVisible(expanded, view, width, height) {
     lastView = expanded && view && width && height ? { view: { ...view }, width, height } : null
-    if (!expanded && data.frames.length >= 40) return
-    const windowing = data.frames.length >= 40 && expanded && lastView && !map.hasAttribute('data-read-all-sections')
-    if (!windowing) {
+    if (!expanded && useWindowing) return
+    const activeWindowing = useWindowing && expanded && lastView && !map.hasAttribute('data-read-all-sections')
+    if (!activeWindowing) {
       if (allMounted) return
       for (const heading of headings.values()) if (!mountedHeadings.has(heading)) { mountedHeadings.add(heading); map.append(heading) }
       for (const card of cards.values()) mountCard(card)
@@ -268,7 +279,10 @@ export function renderFrames(map, data, groups, activate, viewOf, previews, swit
       let rowHeight = 0
       for (const frame of group.frames) {
         const card = cards.get(frame.id)
-        const { width, height, preset, mode, fixedHeight } = viewOf(card.id)
+        const recordedWidth = card.recorded && Math.min(data.viewport.width, frame.width)
+        const { width, height, preset, mode, fixedHeight } = card.recorded
+          ? { width: recordedWidth, height: Math.round(recordedWidth * frame.height / frame.width), preset: 'desktop', mode: 'fixed' }
+          : viewOf(card.id)
         const variants = previews?.[card.id]
         const saved = variants?.[preset]
         const hiddenControl = saved?.unavailable === 'hidden-control'
@@ -321,7 +335,7 @@ export function renderFrames(map, data, groups, activate, viewOf, previews, swit
           bucket.push(card)
         })
         const occupied = placeExtras?.(card)
-        x += width + frameGap + ((occupied?.slotWidth ?? width) + frameGap) * (occupied?.columns ?? 0)
+        x += width + gap + ((occupied?.slotWidth ?? width) + gap) * (occupied?.columns ?? 0)
         if (x > maxRight) maxRight = x
         rowHeight = Math.max(rowHeight, cardHeight + card.labelHeight + (occupied?.extraHeight ?? 0))
       }

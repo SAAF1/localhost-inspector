@@ -26,13 +26,17 @@ export function createSharpPreviews(cards) {
     return w * h * (/-2x\.webp$/.test(file) ? 16 : 4)
   }
 
-  function rememberDecoded(file, image, bytes) {
-    const existing = decodedCache.get(file)
+  function keyOf(card, file) {
+    return file + (card.rev ? '?v=' + card.rev : '')
+  }
+
+  function rememberDecoded(key, image, bytes) {
+    const existing = decodedCache.get(key)
     if (existing) {
       cachedBytes -= existing.bytes
-      decodedCache.delete(file)
+      decodedCache.delete(key)
     }
-    decodedCache.set(file, { image, bytes })
+    decodedCache.set(key, { image, bytes })
     cachedBytes += bytes
     while (cachedBytes > maxCacheBytes && decodedCache.size > 1) {
       const [oldestFile, oldest] = decodedCache.entries().next().value
@@ -47,7 +51,20 @@ export function createSharpPreviews(cards) {
     const idx = queue.findIndex(item => item.card === card)
     if (idx !== -1) queue.splice(idx, 1)
     restoreStandardPreview(card)
-    if (request && !decodedCache.has(request.file)) request.image.removeAttribute('src')
+    if (request && !decodedCache.has(request.key)) request.image.removeAttribute('src')
+  }
+
+  function invalidate(card) {
+    clear(card)
+    failed.delete(card)
+    const names = [card.file, card.midFile, card.sharpFile].filter(Boolean)
+    for (const [key, entry] of [...decodedCache]) {
+      const bare = key.split('?')[0]
+      if (names.includes(bare)) {
+        decodedCache.delete(key)
+        cachedBytes -= entry.bytes
+      }
+    }
   }
 
   function applyImage(card, image) {
@@ -60,23 +77,26 @@ export function createSharpPreviews(cards) {
   }
 
   function startDecode(card, file, bytes) {
-    if (!file || requests.get(card)?.file === file || !card.button.isConnected) return
+    const key = keyOf(card, file)
+    if (!file || requests.get(card)?.key === key || !card.button.isConnected) return
+    const startRev = card.rev
     const w = card.imageWidth || card.image.width
     const h = card.imageHeight || card.image.height
     const image = new Image(w, h)
     image.alt = ''
     image.decoding = 'async'
-    image.src = './' + file
-    const request = { file, image, ready: false }
+    image.src = './' + key
+    const request = { file, key, image, ready: false }
     requests.set(card, request)
     inFlight++
     void image.decode().then(() => {
-      rememberDecoded(file, image, bytes)
+      if (card.rev !== startRev) return
+      rememberDecoded(key, image, bytes)
       if (requests.get(card) !== request || !card.button.isConnected) return
       request.ready = true
       if (!frozen) applyImage(card, image)
     }).catch(() => {
-      if (requests.get(card) !== request) return
+      if (requests.get(card) !== request || card.rev !== startRev) return
       failed.set(card, file)
       if (!frozen) clear(card)
       else requests.delete(card)
@@ -89,7 +109,7 @@ export function createSharpPreviews(cards) {
   function drain() {
     while (!frozen && inFlight < maxConcurrent && queue.length) {
       const { card, file, bytes } = queue.shift()
-      if (requests.get(card)?.file !== file && card.button.isConnected) startDecode(card, file, bytes)
+      if (requests.get(card)?.key !== keyOf(card, file) && card.button.isConnected) startDecode(card, file, bytes)
     }
   }
 
@@ -114,15 +134,16 @@ export function createSharpPreviews(cards) {
   }
 
   function load(card, file, bytes) {
+    const key = keyOf(card, file)
     const existing = requests.get(card)
-    if (existing?.file === file) {
+    if (existing?.key === key) {
       if (existing.ready && card.sharpImage !== existing.image) applyImage(card, existing.image)
       return
     }
-    const cached = decodedCache.get(file)
+    const cached = decodedCache.get(key)
     if (cached && cached.image.complete && cached.image.naturalWidth > 0 && (!cached.image.isConnected || card.sharpImage === cached.image)) {
-      rememberDecoded(file, cached.image, cached.bytes)
-      requests.set(card, { file, image: cached.image, ready: true })
+      rememberDecoded(key, cached.image, cached.bytes)
+      requests.set(card, { file, key, image: cached.image, ready: true })
       applyImage(card, cached.image)
       return
     }
@@ -138,7 +159,7 @@ export function createSharpPreviews(cards) {
     for (const card of cards.values()) {
       if (!card.button.isConnected || card.id === activeId) continue
       const file = card.midFile
-      if (!file || file === card.file || decodedCache.has(file) || failed.get(card) === file) continue
+      if (!file || file === card.file || decodedCache.has(keyOf(card, file)) || failed.get(card) === file) continue
       const w = card.imageWidth || card.width
       const h = card.imageHeight || card.image.height
       const left = camera.x + card.x * camera.scale
@@ -155,16 +176,18 @@ export function createSharpPreviews(cards) {
     const next = candidates[0]
     if (cachedBytes + next.bytes > maxCacheBytes) return
     warming = true
+    const startRev = next.card.rev
+    const key = keyOf(next.card, next.file)
     const w = next.card.imageWidth || next.card.image.width
     const h = next.card.imageHeight || next.card.image.height
     const image = new Image(w, h)
     image.alt = ''
     image.decoding = 'async'
-    image.src = './' + next.file
+    image.src = './' + key
     void image.decode().then(() => {
-      rememberDecoded(next.file, image, next.bytes)
+      if (next.card.rev === startRev) rememberDecoded(key, image, next.bytes)
     }).catch(() => {
-      failed.set(next.card, next.file)
+      if (next.card.rev === startRev) failed.set(next.card, next.file)
     }).finally(() => {
       warming = false
       if (!frozen) setTimeout(() => warmNearby(expanded, camera, width, height, activeId), 30)
@@ -210,10 +233,11 @@ export function createSharpPreviews(cards) {
     }
     if (cachedOnly) {
       for (const { card, file } of wanted.values()) {
-        const cached = decodedCache.get(file)
+        const key = keyOf(card, file)
+        const cached = decodedCache.get(key)
         if (cached && cached.image.complete && cached.image.naturalWidth > 0 && (!cached.image.isConnected || card.sharpImage === cached.image)) {
-          rememberDecoded(file, cached.image, cached.bytes)
-          requests.set(card, { file, image: cached.image, ready: true })
+          rememberDecoded(key, cached.image, cached.bytes)
+          requests.set(card, { file, key, image: cached.image, ready: true })
           applyImage(card, cached.image)
         }
       }
@@ -222,7 +246,7 @@ export function createSharpPreviews(cards) {
     for (const [card, request] of requests) {
       const target = wanted.get(card)
       if (!target) clear(card)
-      else if (request.file !== target.file && !decodedCache.has(target.file)) {
+      else if (request.key !== keyOf(card, target.file) && !decodedCache.has(keyOf(card, target.file))) {
         // Keep current image visible while the next tier decodes cleanly.
         if (!request.ready) clear(card)
       }
@@ -235,5 +259,6 @@ export function createSharpPreviews(cards) {
   }
 
   update.warmNearby = warmNearby
+  update.invalidate = invalidate
   return update
 }

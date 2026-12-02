@@ -92,12 +92,38 @@
     order.id = 'pending-order'
     order.classList.add('li-pending-order')
     pendingHeader.append(order)
+    const pendingScroll = ui.element('div', 'li-edits-scroll')
+    pendingScroll.id = 'edits-scroll'
+    const pendingSection = ui.element('section', 'li-pending-section')
+    pendingSection.id = 'pending-section'
+    pendingSection.setAttribute('aria-label', 'Pending edits')
+    const pendingSectionHeader = ui.element('div', 'li-edits-section-header')
+    pendingSectionHeader.id = 'pending-section-header'
+    const pendingHeading = ui.element('div', 'li-edits-section-title')
+    const pendingTitle = ui.element('span', 'li-edits-section-label', 'Pending')
+    const pendingCountBadge = ui.element('span', 'li-edits-section-count', '0')
+    pendingCountBadge.id = 'pending-section-count'
+    pendingHeading.append(pendingTitle, pendingCountBadge)
+    const discardAll = ui.element('button', 'li-edits-section-action li-edits-section-action-muted', 'Discard all')
+    discardAll.id = 'discard-all-pending'
+    discardAll.type = 'button'
+    discardAll.hidden = true
+    pendingSectionHeader.append(pendingHeading, discardAll)
     const pendingList = ui.element('div', 'li-pending-list')
     pendingList.id = 'pending-list'
+    pendingSection.append(pendingSectionHeader, pendingList)
+    pendingScroll.append(pendingSection)
+    const jumpToPending = ui.element('button', 'li-jump-pending-fab')
+    jumpToPending.id = 'jump-to-pending'
+    jumpToPending.type = 'button'
+    jumpToPending.hidden = true
+    jumpToPending.setAttribute('aria-label', 'Jump to pending edits')
+    ui.setTooltip(jumpToPending, 'Jump to pending')
+    jumpToPending.append(ui.icon('arrowDown'))
     const pendingStatus = ui.element('output', 'li-status')
     pendingStatus.id = 'pending-status'
     pendingStatus.setAttribute('aria-live', 'polite')
-    pending.append(pendingHeader, pendingStatus, pendingList)
+    pending.append(pendingHeader, pendingStatus, pendingScroll, jumpToPending)
     const pendingLauncher = ui.element('button', 'li-pending-launcher')
     pendingLauncher.id = 'pending-launcher'
     pendingLauncher.type = 'button'

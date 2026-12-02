@@ -11,7 +11,7 @@ import { createRecord, createSketchNode, draw, isRegion, kindLabel, maxSize, nam
 const endpoint = './sketches.json'
 const solid = value => typeof value === 'string' && CSS.supports('color', value)
 
-export function connectSketch({ viewport, dock, background, getCamera, selectCanvas, onOutline, onHover }) {
+export function connectSketch({ viewport, dock, background, getCamera, selectCanvas, onOutline, onHover, sketchesPromise }) {
   const layer = document.createElement('div')
   layer.id = 'canvas-sketch'
   layer.setAttribute('aria-label', 'Canvas sketch')
@@ -33,10 +33,7 @@ export function connectSketch({ viewport, dock, background, getCamera, selectCan
   const toolbar = connectSketchToolbar(viewport.querySelector('#sketch-toolbar'), kind => {
     if (kind === null) finish(true)
     const next = tool === kind ? null : kind
-    if (next && dock.firstElementChild && !dock.hasAttribute('data-inspector-open')) {
-      if (!selectCanvas()) return
-      document.querySelector('#inspector-toggle').click()
-    }
+    if (next && !selectCanvas()) return
     setTool(next)
   })
   const saveNotice = document.createElement('div')
@@ -703,6 +700,110 @@ export function connectSketch({ viewport, dock, background, getCamera, selectCan
       return
     }
   }, true)
+  let lastPointer = null
+  viewport.addEventListener('pointermove', event => {
+    if (event.pointerType !== 'touch') lastPointer = { clientX: event.clientX, clientY: event.clientY }
+  }, { passive: true })
+
+  function decodePastedImage(file) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file)
+      const img = new Image()
+      img.onload = async () => {
+        const width = img.naturalWidth || 320
+        const height = img.naturalHeight || 240
+        try {
+          let blob = file
+          let type = file.type?.toLowerCase() || ''
+          if (!/^image\/(png|jpeg|webp|gif)$/.test(type)) {
+            const offscreen = document.createElement('canvas')
+            offscreen.width = width
+            offscreen.height = height
+            offscreen.getContext('2d')?.drawImage(img, 0, 0)
+            blob = await new Promise((done, fail) => offscreen.toBlob(b => b ? done(b) : fail(Error('Could not encode image.')), 'image/png'))
+            type = 'image/png'
+          }
+          resolve({ width, height, blob, type })
+        } catch (error) { reject(error) }
+        finally { URL.revokeObjectURL(url) }
+      }
+      img.onerror = () => { URL.revokeObjectURL(url); reject(Error('Could not read pasted image.')) }
+      img.src = url
+    })
+  }
+  const isTextInputEvent = event => event.composedPath().some(node => node.isContentEditable ||
+    node.matches?.('input, textarea, select, [role="textbox"]'))
+  const pasteCatcher = document.createElement('div')
+  pasteCatcher.contentEditable = 'true'
+  pasteCatcher.tabIndex = -1
+  pasteCatcher.setAttribute('aria-hidden', 'true')
+  pasteCatcher.style.cssText = 'position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0;pointer-events:none;overflow:hidden'
+  document.body.append(pasteCatcher)
+
+  async function pasteImageFile(file) {
+    if (!file) return
+    try {
+      const decoded = await decodePastedImage(file)
+      const upload = await fetch('./sketch-assets', { method: 'POST', headers: { 'content-type': decoded.type }, body: decoded.blob })
+      if (!upload.ok) throw Error('Could not save pasted image.')
+      const { asset } = await upload.json()
+      const maxEdge = 640
+      const scale = Math.max(decoded.width, decoded.height) > maxEdge ? maxEdge / Math.max(decoded.width, decoded.height) : 1
+      const width = Math.max(24, Math.min(maxSize, Math.round(decoded.width * scale)))
+      const height = Math.max(24, Math.min(maxSize, Math.round(decoded.height * scale)))
+      const view = getCamera()
+      const box = viewport.getBoundingClientRect()
+      const pt = lastPointer ?? cursor
+      const clientX = pt?.clientX ?? (box.left + box.width / 2)
+      const clientY = pt?.clientY ?? (box.top + box.height / 2)
+      const worldX = (clientX - box.left - view.x) / view.scale
+      const worldY = (clientY - box.top - view.y) / view.scale
+      const parent = regionHierarchy().regionAt(worldX, worldY)
+      const record = {
+        id: crypto.randomUUID(), kind: 'image',
+        x: Math.round(worldX - width / 2), y: Math.round(worldY - height / 2),
+        width, height, radius: 0, stroke: '#23252D', weight: 0, asset,
+        parentId: parent?.record.id ?? null,
+        paint: { color: '#FFFFFF', opacity: 0, visible: false },
+      }
+      const item = add(record)
+      select(item)
+      item.node.focus({ preventScroll: true })
+      refreshStructure()
+      commit()
+    } catch (error) {
+      announce(error.message || 'Could not paste image onto the canvas.')
+    }
+  }
+  async function handlePaste(event) {
+    if (!document.body.matches('[data-expanded]:not([data-variant-review], [data-variant-focus])')) return
+    const fromCatcher = event.target instanceof Node && pasteCatcher.contains(event.target)
+    if (!fromCatcher && isTextInputEvent(event)) return
+    const items = Array.from(event.clipboardData?.items ?? [])
+    const imageItem = items.find(item => item.kind === 'file' && item.type.startsWith('image/'))
+    const file = imageItem?.getAsFile() ?? Array.from(event.clipboardData?.files ?? [])
+      .find(f => f.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp|tiff?|avif)$/i.test(f.name || ''))
+    if (fromCatcher) pasteCatcher.replaceChildren()
+    if (!file) return
+    event.preventDefault()
+    event.stopPropagation()
+    await pasteImageFile(file)
+  }
+  window.addEventListener('paste', handlePaste, true)
+  function armPasteCatcher(event) {
+    if (!document.body.matches('[data-expanded]:not([data-variant-review], [data-variant-focus])') || isTextInputEvent(event)) return
+    if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== 'v') return
+    const prior = document.activeElement
+    pasteCatcher.replaceChildren()
+    pasteCatcher.focus({ preventScroll: true })
+    setTimeout(() => {
+      pasteCatcher.replaceChildren()
+      if (document.activeElement === pasteCatcher && prior instanceof HTMLElement && prior.isConnected) {
+        prior.focus({ preventScroll: true })
+      }
+    }, 80)
+  }
+  window.addEventListener('keydown', armPasteCatcher, true)
   layer.addEventListener('focusin', event => {
     const item = objects.get(event.target.dataset.sketchId)
     if (item && !picked.has(item)) select(item)
@@ -727,7 +828,7 @@ export function connectSketch({ viewport, dock, background, getCamera, selectCan
     }
   })
 
-  const ready = fetch(endpoint).then(async response => {
+  const ready = (sketchesPromise ?? fetch(endpoint)).then(async response => {
     if (!response.ok) throw Error()
     const document = await response.json()
     revision = document.revision
@@ -743,6 +844,9 @@ export function connectSketch({ viewport, dock, background, getCamera, selectCan
 
   return {
     clearSelection,
+    pasteImage: handlePaste,
+    armPaste: armPasteCatcher,
+    setPointer(clientX, clientY) { lastPointer = { clientX, clientY } },
     ready,
     openOutline,
     hoverOutline(id) {

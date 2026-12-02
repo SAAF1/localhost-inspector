@@ -96,6 +96,7 @@ body[data-expanded] #viewport[data-canvas-background-hidden] {
   body[data-expanded] #viewport[data-canvas-colored] #map { color: contrast-color(var(--canvas-page-background)); }
 }
 #app-preview { display: block; width: 100%; height: 100%; border: 0; background: white; }
+html[data-reloading-canvas] #app-preview { visibility: hidden; position: absolute; top: 0; left: 0; width: 0; height: 0; }
 #localhost-inspector-dock {
   position: relative;
   z-index: 0;
@@ -146,7 +147,7 @@ body[data-expanded] #app-preview[data-frame-selected] { outline: 3px solid #2563
 .flow-frame { grid-template-rows: 33px auto; align-content: start; cursor: pointer; position: absolute; display: grid; gap: 12px; padding: 0; background: none; border: 0; text-align: left; font: 500 27px system-ui; color: inherit; }
 .flow-frame.single-screen { display:block; }
 .flow-frame img { width: 100%; display: block; object-fit: cover; object-position: top left; border-radius: 5px; outline: 2px solid #d5d8d1; background: white; }
-#map:not([data-gesturing]) .flow-frame:hover img,
+#map:not([data-gesturing]) .flow-frame:not([data-source-applying]):hover img,
 .flow-frame:where(:focus-visible, [data-loading], [aria-pressed="true"]) img { outline-color: #2563c9; }
 .flow-frame[data-opening] :is(img, .flow-preview-unavailable) { outline: 2px solid #2563c9; }
 .flow-frame[data-loading] { cursor: progress; }
@@ -154,6 +155,104 @@ body[data-expanded] #app-preview[data-frame-selected] { outline: 3px solid #2563
 #viewport[data-spa-switching] #app-preview { visibility: hidden; }
 #viewport[data-spa-switching] .flow-frame.active :is(img, .flow-preview-unavailable) { visibility: visible; }
 #viewport[data-pinching] #app-preview { pointer-events: none; }
+@property --source-beam-angle {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+@keyframes source-beam-orbit {
+  to { --source-beam-angle: 360deg; }
+}
+@keyframes source-beam-glow {
+  0%, 100% { opacity: .45; }
+  50% { opacity: .75; }
+}
+.flow-frame[data-source-applying] img { outline-color: transparent; }
+.flow-frame[data-source-applying]::before,
+.flow-frame[data-source-applying]::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  background:
+    conic-gradient(
+      from var(--source-beam-angle),
+      transparent 0deg,
+      transparent 205deg,
+      rgb(139 92 246 / 0.28) 245deg,
+      #8b5cf6 282deg,
+      #0074cc 318deg,
+      #38bdf8 346deg,
+      #bae6fd 356deg,
+      transparent 360deg
+    ),
+    linear-gradient(
+      color-mix(in srgb, var(--li-active, #0074cc) 22%, transparent),
+      color-mix(in srgb, var(--li-active, #0074cc) 22%, transparent)
+    );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  animation: source-beam-orbit 2.2s linear infinite;
+}
+.flow-frame[data-source-applying]::before {
+  inset: 39px -6px -6px;
+  padding: 6px;
+  border-radius: 11px;
+  filter: blur(10px);
+  animation: source-beam-orbit 2.2s linear infinite, source-beam-glow 2.2s ease-in-out infinite;
+}
+.flow-frame[data-source-applying]::after {
+  inset: 42px -3px -3px;
+  padding: 3px;
+  border-radius: 8px;
+}
+.flow-frame.single-screen[data-source-applying]::before { inset: -6px; }
+.flow-frame.single-screen[data-source-applying]::after { inset: -3px; }
+body[data-expanded] #app-preview[data-source-applying] {
+  box-sizing: content-box;
+  border: 3px solid transparent;
+  margin: -3px;
+  transform-origin: 3px 3px;
+  border-radius: 8px;
+  outline: none;
+  background:
+    linear-gradient(#fff, #fff) padding-box,
+    conic-gradient(
+      from var(--source-beam-angle),
+      transparent 0deg,
+      transparent 205deg,
+      rgb(139 92 246 / 0.28) 245deg,
+      #8b5cf6 282deg,
+      #0074cc 318deg,
+      #38bdf8 346deg,
+      #bae6fd 356deg,
+      transparent 360deg
+    ) border-box,
+    linear-gradient(
+      color-mix(in srgb, var(--li-active, #0074cc) 22%, transparent),
+      color-mix(in srgb, var(--li-active, #0074cc) 22%, transparent)
+    ) border-box;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--li-active, #0074cc) 18%, transparent),
+    calc(sin(var(--source-beam-angle)) * 6px) calc(cos(var(--source-beam-angle)) * -6px) 22px 2px rgb(56 189 248 / 0.28),
+    0 0 24px 2px color-mix(in srgb, var(--li-active, #0074cc) 16%, transparent);
+  animation: source-beam-orbit 2.2s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .flow-frame[data-source-applying]::before { display: none; }
+  .flow-frame[data-source-applying]::after {
+    animation: none;
+    background: var(--li-active, #0074cc);
+  }
+  body[data-expanded] #app-preview[data-source-applying] {
+    animation: none;
+    background:
+      linear-gradient(#fff, #fff) padding-box,
+      linear-gradient(var(--li-active, #0074cc), var(--li-active, #0074cc)) border-box;
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--li-active, #0074cc) 24%, transparent);
+  }
+}
 .flow-preview-unavailable { display: grid; place-items: center; box-sizing: border-box; background: #fff; border: 2px solid #d5d8d1; color: #626662; }
 .flow-frame[data-preview-pending] .flow-preview-unavailable { position: absolute; inset: 45px 0 auto; }
 .flow-frame.single-screen[data-preview-pending] .flow-preview-unavailable { top: 0; }

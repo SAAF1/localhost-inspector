@@ -1,3 +1,5 @@
+import { cornerProperties } from './journal-values.mjs'
+
 function operations(edits) {
   const groups = new Map()
   for (const edit of edits) {
@@ -12,14 +14,17 @@ export function pendingEdits(edits) {
   return Array.from(operations(edits), ([id, group]) => {
     const { route, target, property, before, requested, pendingTextStyle, textStyleToken, spacingToken, colorToken, frameState, template } = group[0]
     const pair = properties => properties.every(name => group.some(edit => edit.property === name))
+    const corners = group.length === cornerProperties.length && pair(cornerProperties)
     const label = pendingTextStyle?.name ?? textStyleToken?.name ?? spacingToken?.name ?? colorToken?.name
     return {
       id, route, frameState, ...(template ? { template } : {}), ...(group[0].previewHidden ? { previewHidden: true } : {}),
       sessionOnly: group.some(edit => edit.restore !== 'unique'), target: { id: target.id, tag: target.tag, slot: target.slot },
-      property: pendingTextStyle || textStyleToken ? 'text-style' :
+      property: group[0].stroke ? 'stroke' : pendingTextStyle || textStyleToken ? 'text-style' :
+        corners ? 'border-radius' :
         pair(['padding-top', 'padding-bottom']) ? 'vertical-padding' :
         pair(['padding-left', 'padding-right']) ? 'horizontal-padding' : property,
-      before, requested: label ?? requested,
+      before: corners && group.some(edit => edit.before !== before) ? 'Mixed' : before,
+      requested: label ?? requested,
     }
   })
 }
@@ -59,9 +64,18 @@ function sameOccurrence(a, b) {
 }
 
 function literal(edit) {
-  return !edit.group && !edit.colorToken && !edit.spacingToken && !edit.pendingColor &&
+  return (!edit.group || cornerProperties.includes(edit.property)) && !edit.colorToken && !edit.spacingToken && !edit.pendingColor &&
     !edit.textStyleToken && !edit.pendingTextStyle && !edit.pendingTextStyleName && edit.property !== 'button-size' &&
     !edit.requested.startsWith('var(')
+}
+
+function strokeDependency(earlier, later) {
+  if (!(earlier.stroke || later.stroke) || earlier.property === later.property) return false
+  const border = /^border-(?:(top|right|bottom|left)-)?(width|style|color)$/
+  const left = border.exec(earlier.property)
+  const right = border.exec(later.property)
+  return left && right && (left[2] === 'style' || left[2] === right[2]) &&
+    (!left[1] || !right[1] || left[1] === right[1])
 }
 
 export function removePendingEdit(edits, id) {
@@ -79,7 +93,15 @@ export function removePendingEdit(edits, id) {
     if (color && edits.some(entry => !removed.has(entry.id) && entry.colorToken?.name === color)) {
       throw Error('Remove edits using this color first.')
     }
+    if (later.some(entry => sameOccurrence(edit, entry) && strokeDependency(edit, entry))) {
+      throw Error('A newer Stroke edit may use this border. Remove the newer edit first.')
+    }
     const possible = later.filter(entry => sameOccurrence(edit, entry) && entry.property === edit.property)
+    if (later.some(entry => sameOccurrence(edit, entry) &&
+      ((entry.property === 'border-radius' && cornerProperties.includes(edit.property)) ||
+        (edit.property === 'border-radius' && cornerProperties.includes(entry.property))))) {
+      throw Error('Remove the newer corner radius edit first.')
+    }
     const guarded = next => edit.target.id || (edit.target.anchor && next.target.anchor)
     const sameVerifiedTarget = next => edit.template || next.template
       ? Boolean(edit.template && edit.template === next.template && edit.templateSourceFingerprint === next.templateSourceFingerprint)

@@ -5,6 +5,16 @@
 <title>App flows</title>
 <link rel="stylesheet" href="./workspace.css">
 <link rel="stylesheet" href="./sketch.css">
+<script>
+try {
+  if (performance.getEntriesByType('navigation')[0]?.type === 'reload') {
+    const saved = JSON.parse(sessionStorage.getItem('inspectorCanvasReloadView') || 'null')
+    if (saved?.url === location.href && [saved.x, saved.y, saved.scale].every(Number.isFinite)) {
+      document.documentElement.setAttribute('data-reloading-canvas', '')
+    }
+  }
+} catch {}
+</script>
 <script type="module" src="./workspace.mjs"></script>
 <body>
 <aside id="workspace-sidebar" aria-label="Workspace sidebar" hidden></aside>

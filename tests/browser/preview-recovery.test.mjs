@@ -37,7 +37,7 @@ test('same-page remount restores ordered previews and Undo still works offscreen
     await remount()
     await waitForRadius('12px')
     await h.settled()
-    assert.deepEqual((await h.journal()).map(edit => edit.requested), ['12px'])
+    assert.deepEqual((await h.operations()).map(edit => edit.requested), ['12px'])
     assert.equal(await notice.innerText(), '')
   } finally { await h.close() }
 })
@@ -217,7 +217,7 @@ test('an unkeyed edit records cell position for source handoff without using it 
     })
     const example = 'td:first-child > div'
     await h.open(); await h.select(example)
-    await h.enter('Corner radius', 18); await h.settled()
+    await h.enter('Font size', 18); await h.settled()
     const [record] = await h.journal()
     assert.equal(record.intent, 'feature-template')
     assert.equal(record.restore, 'ambiguous')
@@ -232,7 +232,7 @@ test('an unkeyed edit records cell position for source handoff without using it 
       node.replaceWith(replacement)
     })
     await h.host.getByText('Some saved previews could not be restored.').waitFor()
-    assert.equal(await h.css('border-radius', example), '0px')
+    assert.equal(await h.css('font-size', example), '12px')
     assert.equal((await h.journal()).length, 1)
   } finally { await h.close() }
 })
@@ -264,7 +264,7 @@ test('an identical replacement reusing an ID in another region does not inherit 
     })
     await h.host.getByText('Some saved previews could not be restored.').waitFor({ timeout: 1700 })
     assert.equal(await h.css('border-radius', lookalike), '0px')
-    const records = await h.journal()
+    const records = await h.operations()
     assert.equal(records.length, 1)
     assert.match(records[0].target.regionFingerprint, /^[a-f0-9]{64}$/)
     assert.doesNotMatch(JSON.stringify(records[0].target), /source-area|other-area/)
@@ -327,7 +327,7 @@ test('recovery checks replacement classes and the latest app value before reappl
     })
     await notice.waitFor()
     assert.equal(await h.css('border-radius'), '9px')
-    assert.equal((await h.journal()).length, 1)
+    assert.equal((await h.operations()).length, 1)
   } finally { await h.close() }
 })
 

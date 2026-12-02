@@ -1,8 +1,8 @@
 import { constants } from 'node:fs'
 import { access } from 'node:fs/promises'
 import { featureTemplateScope, sourceContextFrom } from './source-handoff.mjs'
-import { colors, declaresVariable, journalTarget, targetFingerprint, templateFingerprint, textStyleProperties,
-  validRoute, validScopedTarget, validTargetKey, validTextStyleValue, validValue, variableName } from './journal-values.mjs'
+import { colors, cornerProperties, declaresVariable, journalTarget, targetFingerprint, templateFingerprint, textStyleProperties,
+  validRoute, validScopedTarget, validSourceLocation, validTargetKey, validTextStyleValue, validValue, variableName } from './journal-values.mjs'
 
 const buttonSizes = ['default', 'sm', 'lg', 'icon']
 export function journalValidators(journalRoute) {
@@ -42,7 +42,7 @@ export function journalValidators(journalRoute) {
         !(group ? validTextStyleValue(record.property, record.observed) : validValue(record.property, record.observed)) ||
         typeof record.before !== 'string' || record.before.length > (record.property === 'font-family' ? 512 : 100) ||
         !['unique', 'ambiguous'].includes(record.restore) || !target || !/^[a-z][a-z0-9-]*$/.test(target.tag) ||
-        !validScopedTarget(target) || !validTargetKey(target.key) || [target.id, target.slot].some(value => value !== null && (typeof value !== 'string' || value.length > 120)) ||
+        !validScopedTarget(target) || !validTargetKey(target.key) || !validSourceLocation(target.sourceLocation) || [target.id, target.slot].some(value => value !== null && (typeof value !== 'string' || value.length > 120)) ||
         (record.frameState !== undefined && !targetFingerprint(record.frameState)) ||
         (record.template !== undefined && (group || pending || record.frameState !== undefined ||
           record.restore !== 'unique' || record.intent !== featureTemplateScope ||
@@ -69,6 +69,23 @@ export function journalValidators(journalRoute) {
       templateSourceFingerprint: record.templateSourceFingerprint,
       colorToken, pendingColor, spacingToken, textStyleToken, group, intent, sourceContext,
     }
+  }
+  function groupedCornerEdits(records, journal) {
+    if (!Array.isArray(records) || records.length !== cornerProperties.length) throw Error('Invalid corner radius operation')
+    const edits = records.map(record => editFrom(record, null))
+    const first = edits[0]
+    const ids = new Set(edits.map(edit => edit.id))
+    const properties = new Set(edits.map(edit => edit.property))
+    if (ids.size !== edits.length || journal.edits.some(edit => ids.has(edit.id)) ||
+        !cornerProperties.every(property => properties.has(property)) ||
+        !/^\d+(?:\.\d+)?px$/.test(first.requested) || parseFloat(first.requested) > 2000 ||
+        edits.some(edit => edit.template || edit.intent !== 'selected occurrence only' ||
+          edit.route !== first.route || edit.frameState !== first.frameState || edit.restore !== first.restore ||
+          JSON.stringify(edit.target) !== JSON.stringify(first.target) ||
+          edit.requested !== first.requested || edit.observed !== first.requested)) {
+      throw Error('Invalid corner radius operation')
+    }
+    return edits.map(edit => ({ ...edit, group: first.id }))
   }
   function groupedPaddingEdits(records, catalog, journal, shared) {
     if (!Array.isArray(records) || (shared ? records.length < 4 || records.length > 40 || records.length % 2 : records.length !== 2)) {
@@ -196,5 +213,5 @@ export function journalValidators(journalRoute) {
     }
   }
 
-  return { editFrom, groupedPaddingEdits, validateTextStyleDefinition, textStyleEdits, componentPropertyEdit, buttonSizeEdit }
+  return { editFrom, groupedCornerEdits, groupedPaddingEdits, validateTextStyleDefinition, textStyleEdits, componentPropertyEdit, buttonSizeEdit }
 }

@@ -31,7 +31,7 @@
         if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); event.currentTarget.click() }
       }
     }
-    const inputEvents = (input, submit, invalidMessage = 'Enter a valid value.') => {
+    const inputEvents = (input, submit, invalidMessage = 'Enter a valid value.', parse) => {
       function clearValidation(input) {
         input.parentElement.querySelector('.li-validation')?.remove()
         input.removeAttribute('aria-invalid')
@@ -59,8 +59,12 @@
         const input = event.currentTarget
         if (!node.isConnected || input.readOnly) return
         clearValidation(input)
-        if (!input.checkValidity() || !input.value.trim()) {
-          const message = ui.element('span', 'li-validation', invalidMessage)
+        if (parse && input.value === input.defaultValue) return
+        const result = parse?.(input.value)
+        const parser = typeof result === 'object' && result !== null
+        if (!input.checkValidity() || !input.value.trim() || result === false || result?.error) {
+          if (parser) input.value = input.defaultValue
+          const message = ui.element('span', 'li-validation', result?.error ?? invalidMessage)
           message.id = input.id + '-error'
           message.setAttribute('role', 'alert')
           input.setAttribute('aria-invalid', 'true')
@@ -69,7 +73,8 @@
           return
         }
         if (input.value === input.defaultValue) return
-        return run(() => submit(input))
+        if (parser) input.value = input.defaultValue
+        return run(() => submit(input, result?.value))
       }
     }
     const numeric = (property, label, glyph, settings = {}) => {
@@ -80,10 +85,25 @@
       const input = ui.element('input')
       input.id = 'control-' + property
       input.setAttribute('aria-label', label)
-      input.type = 'number'
-      input.step = 'any'
-      input.min = property === 'letter-spacing' ? '-20' : '0'
-      input.max = '2000'
+      if (settings.parse) {
+        input.type = 'text'
+        input.inputMode = 'decimal'
+        input.onfocus = event => {
+          if (!event.currentTarget.readOnly) event.currentTarget.select()
+        }
+        input.onpointerdown = event => {
+          const input = event.currentTarget
+          if (event.button === 0 && !input.readOnly && input.getRootNode().activeElement !== input) {
+            event.preventDefault()
+            input.focus()
+          }
+        }
+      } else {
+        input.type = 'number'
+        input.step = 'any'
+        input.min = property === 'letter-spacing' ? '-20' : '0'
+        input.max = '2000'
+      }
       input.disabled = disabled
       if (settings.readOnly) {
         input.readOnly = true
@@ -99,9 +119,9 @@
       }
       if (settings.placeholder === 'Auto') input.setAttribute('aria-valuetext', 'Auto')
       else if (current === null) input.setAttribute('aria-valuetext', 'Mixed')
-      inputEvents(input, entry => settings.submit
-        ? settings.submit(entry.valueAsNumber)
-        : commit(property, entry.valueAsNumber + 'px'), property === 'gap' ? 'Enter a valid gap value.' : undefined)
+      inputEvents(input, (entry, parsed) => settings.submit
+        ? settings.submit(settings.parse ? parsed : entry.valueAsNumber)
+        : commit(property, entry.valueAsNumber + 'px'), settings.invalidMessage ?? (property === 'gap' ? 'Enter a valid gap value.' : undefined), settings.parse)
       field.append(input)
       if (property === 'font-size') {
         const trigger = button('Font size presets', 'chevronDown', () => {})
@@ -158,6 +178,6 @@
       }
       return group
     }
-    return { value, change, button, numeric, color, select, segments, attachMenu }
+    return { value, change, button, numeric, color, select, segments, attachMenu, inputEvents }
   }
 })()

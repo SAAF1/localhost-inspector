@@ -14,7 +14,7 @@ async function helper(key, request) {
     method: 'POST',
     headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key },
     body: JSON.stringify(request),
-    signal: AbortSignal.timeout(4500),
+    signal: AbortSignal.timeout(request?.type === 'undoSourceSnapshot' ? 50_000 : 4500),
   })
   const data = await response.json()
   if (!response.ok) throw Object.assign(Error(data.error), { code: data.code })
@@ -176,7 +176,7 @@ async function handle(message, sender) {
     return result === true
   }
   const result = await call({ ...message, origin })
-  if (['save', 'saveTextStyle', 'saveSharedPadding', 'savePairedPadding'].includes(message.type)) {
+  if (['save', 'saveTextStyle', 'saveSharedPadding', 'savePairedPadding', 'saveCornerRadii', 'saveStroke'].includes(message.type)) {
     pendingCaptures.delete(tabId)
     if (result?.visualEvidence === true && sender.documentId) {
       const { id, route } = message.record ?? message.records[0]

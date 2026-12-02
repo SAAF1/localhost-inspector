@@ -5,6 +5,35 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { authoringStyles, discoverVariablesCatalog } from '../variables-catalog.mjs'
 
+test('discovers public theme declarations around nested rules without promoting local colors', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'variables-catalog-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  await writeFile(join(root, 'theme.css'), `
+    @import "tailwindcss";
+    @layer base {
+      html, :root { --ink: black; }
+    }
+    @theme inline {
+      --color-ink: var(--ink);
+      @keyframes pulse {
+        from { --color-animation: red; }
+      }
+      --spacing-panel: calc(4 * var(--spacing));
+    }
+    .component {
+      color: #f06;
+      --color-local: red;
+      & :root { --color-nested: blue; }
+    }
+    :is(.compact, :root, .wide) { --color-selector-list: purple; }
+    @scope (.feature) { :root { --color-scoped: green; } }
+  `)
+
+  const catalog = await discoverVariablesCatalog(root)
+  assert.deepEqual(catalog.colorCatalog, { names: ['--ink'], source: 'theme.css', aliases: { '--ink': '--color-ink' } })
+  assert.deepEqual(catalog.spacingCatalog, { names: ['--spacing-panel'], source: 'theme.css' })
+})
+
 test('partial registration preserves discovery and the registered category’s owner', async t => {
   const root = await mkdtemp(join(tmpdir(), 'variables-catalog-'))
   t.after(() => rm(root, { recursive: true, force: true }))
@@ -55,10 +84,21 @@ test('parses nested CSS blocks, @theme inline aliases, and atomic typography sca
       --color-border: var(--contrast-border);
       @keyframes pulse { from { opacity: 1; } to { opacity: 0; } }
     }
+    @layer base {
+      @theme { --color-nested-theme: red; }
+    }
+    @layer-private base {
+      :root { --color-fake-layer: red; }
+    }
+    .escaped\\{ { --color-bad: red; }
+    :root[data-theme="dark"] {
+      --accent-dark: var(--missing, rgb(1 2 3));
+      --color-bad name: red;
+    }
     .widget { --color-rogue: #ff0000; --space-rogue: 99px; }
   `)
   const catalog = await discoverVariablesCatalog(root)
-  assert.deepEqual(catalog.colorCatalog.names, ['--background', '--color-border', '--primary'])
+  assert.deepEqual(catalog.colorCatalog.names, ['--accent-dark', '--background', '--color-border', '--primary'])
   assert.deepEqual(catalog.colorCatalog.aliases, { '--primary': '--color-primary', '--color-border': '--contrast-border' })
   assert.deepEqual(catalog.spacingCatalog.names, ['--spacing-seam'])
   assert.deepEqual(catalog.typographyScale, {

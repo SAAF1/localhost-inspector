@@ -134,7 +134,9 @@ body:not([data-expanded]) #canvas-sketch { display: none; }
 .sketch-selection[data-segment] [data-sketch-handle]::after {
   rotate: var(--sketch-segment-angle);
 }
-.sketch-rectangle, .sketch-ellipse, .sketch-frame { border-style: solid; }
+.sketch-rectangle, .sketch-ellipse, .sketch-frame, .sketch-image { border-style: solid; }
+.sketch-image { overflow: hidden; }
+.sketch-image-media { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none; user-select: none; }
 .sketch-ellipse { border-radius: 50%; }
 .sketch-section { border-style: solid; border-radius: calc(4 * var(--sketch-ui-unit)); pointer-events: none; }
 #viewport[data-inspect-command]:not([data-sketch-tool]) .sketch-section { pointer-events: auto; }

@@ -11,6 +11,8 @@ import { declaresVariable, journalTarget, textStyleProperties, validRoute, varia
 import { journalValidators } from './journal-records.mjs'
 import { applyJournalOperation, journalSnapshot, requireRevision } from './journal-operations.mjs'
 import { buildSourceHandoff } from './source-handoff.mjs'
+import { createSourceApplyManager, undoSnapshotWithAiFallback } from './source-apply-worker.mjs'
+import { listSnapshots } from './source-snapshots.mjs'
 import { addVisualEvidence, maxEvidenceLength, removeVisualEvidence, saveVisualEvidence } from './visual-evidence.mjs'
 
 const exec = promisify(execFile)
@@ -311,8 +313,33 @@ const validators = journalValidators(journalRoute)
 
 // Catalogs are independent source reads. Requests arriving during the same
 // listener check can share its result; later reads and all writes verify anew.
-const startupCatalogs = new Set(['colorCatalog', 'fontFamilyCatalog', 'spacingCatalog', 'textStyleCatalog'])
+const startupCatalogs = new Set(['colorCatalog', 'fontFamilyCatalog', 'spacingCatalog', 'textStyleCatalog', 'applyStatus'])
 const pendingVerifications = new Map()
+async function retireJournalEdits(binding, appliedIds) {
+  if (!appliedIds.length) return
+  const retiredSet = new Set(appliedIds)
+  const file = join(root, binding.id + '-changes.json')
+  const journal = await read(file, { version: 2, revision: 0, binding, edits: [] })
+  const before = journal.edits.length
+  journal.edits = journal.edits.filter(edit => !retiredSet.has(edit.id) && !retiredSet.has(edit.group))
+  if (journal.edits.length === before) return
+  journal.revision++
+  await atomic(file, journal)
+  await removeVisualEvidence(root, binding, appliedIds).catch(() => {})
+}
+const sourceApply = createSourceApplyManager({
+  stateDir: root,
+  async onApplied(binding, appliedIds, { mode } = {}) {
+    if (!appliedIds.length) return
+    if (mode === 'direct') {
+      await retireJournalEdits(binding, appliedIds)
+      return
+    }
+    const run = tail.then(() => retireJournalEdits(binding, appliedIds))
+    tail = run.catch(() => {})
+    await run
+  },
+})
 function verifyRead(binding) {
   const key = JSON.stringify([binding.origin, binding.id, binding.source])
   if (!pendingVerifications.has(key)) {
@@ -364,6 +391,13 @@ async function handle(message) {
     return { source: catalog.source, names: catalog.names, canCreate, canCreateDefinition: canCreate }
   }
   if (message.type === 'check') return { id: binding.id, visualEvidence: binding.visualEvidence === true }
+  if (message.type === 'applyStatus') {
+    return { ...sourceApply.getStatus(binding.id), supported: Boolean(binding.source), snapshots: await listSnapshots(root, binding.id) }
+  }
+  if (message.type === 'undoSourceSnapshot') {
+    const result = await undoSnapshotWithAiFallback(root, binding.id, binding.source, message.snapshotId)
+    return { ...result, snapshots: await listSnapshots(root, binding.id) }
+  }
   const file = join(root, binding.id + '-changes.json')
   const journal = await read(file, { version: 2, revision: 0, binding, edits: [] })
   assertJournalBinding(journal, binding)
@@ -372,6 +406,13 @@ async function handle(message) {
     await atomic(file, journal)
   }
   if (journal.version !== 2) throw Error('Unknown journal version')
+  if (message.type === 'applyToSource') {
+    const filter = Array.isArray(message.editIds) && message.editIds.length ? new Set(message.editIds) : null
+    const pending = journal.edits.filter(edit => !edit.undone && (!filter || filter.has(edit.id) || filter.has(edit.group)))
+    const job = await sourceApply.startApply(binding, pending)
+    const updated = await read(file, journal)
+    return { ...job, revision: updated.revision, snapshots: await listSnapshots(root, binding.id) }
+  }
   if (message.type === 'load') {
     return journalSnapshot(message, journal, journalRoute, await readButtonSize(binding).catch(() => null))
   }
@@ -396,14 +437,16 @@ async function handle(message) {
   await atomic(file, journal)
   if (removed.length) await removeVisualEvidence(root, binding, removed.map(edit => edit.id))
   return { file, ...value,
-    ...(binding.visualEvidence === true && ['save', 'saveTextStyle', 'saveSharedPadding', 'savePairedPadding'].includes(message.type) ? { visualEvidence: true } : {}),
+    ...(binding.visualEvidence === true && ['save', 'saveTextStyle', 'saveSharedPadding', 'savePairedPadding', 'saveCornerRadii', 'saveStroke'].includes(message.type) ? { visualEvidence: true } : {}),
   }
 }
+const helperPort = Number(process.env.INSPECTOR_HELPER_PORT || 5188)
+const helperHost = '127.0.0.1:' + helperPort
 createServer(async (req, res) => {
   const authorization = Buffer.from(req.headers.authorization ?? '')
   const expected = Buffer.from('Bearer ' + key)
   const reply = (status, data) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(data)) }
-  if (req.method !== 'POST' || req.url !== '/inspector' || req.headers.host !== '127.0.0.1:5188' ||
+  if (req.method !== 'POST' || req.url !== '/inspector' || req.headers.host !== helperHost ||
       authorization.length !== expected.length || !timingSafeEqual(authorization, expected)) {
     reply(403, { error: 'Pairing required' })
     return
@@ -424,4 +467,4 @@ createServer(async (req, res) => {
     tail = task.catch(() => {})
     reply(200, { value: await task })
   } catch (error) { reply(409, { error: error.message, code: error.code ?? 'WRITE_REJECTED' }) }
-}).listen(5188, '127.0.0.1', () => console.log('Local inspector helper listening on 127.0.0.1:5188'))
+}).listen(helperPort, '127.0.0.1', () => console.log('Local inspector helper listening on ' + helperHost))

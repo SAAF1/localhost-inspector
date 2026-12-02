@@ -163,8 +163,7 @@
       ui.renderInspector(container, { ...context, style: getComputedStyle(context.node) })
       if (focusProperty) container.querySelector('#control-' + focusProperty)?.focus()
     }
-    const appearance = ui.section('Appearance', ui.stack('Corner radius', controls.numeric('border-radius', 'Corner radius', 'cornerRadius')))
-    appearance.classList.add('li-appearance-section')
+    const appearance = ui.appearanceSection(context, controls)
     const fillBinding = ui.colorBinding(context, controls, { property: 'background-color', label: 'Fill color', title: 'Fill' })
     const fill = paintSection('Fill', fillBinding, fillBinding.notice)
     const sections = [
@@ -174,10 +173,8 @@
       typography(context),
       fill,
     ].filter(Boolean)
-    if (ui.supported('border-width', context.node, context.style)) {
-      const binding = ui.colorBinding(context, controls, { property: 'border-color', label: 'Stroke color', title: 'Stroke' })
-      sections.push(paintSection('Stroke', binding, ui.stack('Weight', controls.numeric('border-width', 'Stroke weight', 'strokeWeight'))))
-    }
+    const stroke = ui.strokeSection(context)
+    if (stroke) sections.push(stroke)
     if (palette) sections.push(palette)
     ui.updateInspectorFields(container, sections)
   }

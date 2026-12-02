@@ -31,10 +31,11 @@ const namedColors = new Set([
   'springgreen', 'steelblue', 'tan', 'thistle', 'tomato', 'turquoise', 'violet',
   'wheat', 'whitesmoke', 'yellowgreen',
 ])
-const rootSelector = /^(?::root|html|:where\(:root\)|\[data-theme(?:=[^\]]+)?\]|\.(?:dark|light))$/i
+const rootSelector = /^(?::root|html|:where\(:root\)|(?::root|html)?\[data-theme(?:=[^\]]+)?\]|(?::root|html)?\.(?:dark|light))$/i
 const themeAtRule = /^@theme(?:\s+[\w-]+)*$/i
-const wrapperAtRule = /^@(?:layer|media|supports|variant|container)\b/i
-const varRef = /^var\(\s*(--[\w-]+)(?:\s*,\s*([^)]+))?\s*\)$/
+const wrapperAtRule = /^@(?:layer|media|supports|variant|container)(?:\s|\(|$)/i
+const pureVarRef = /^var\(\s*(--[\w-]+)\s*\)$/
+const validCustomProperty = /^--[\w-]+$/
 const compositeTextSuffix = new RegExp(`-(?:${textFields.join('|')})$`)
 
 export function stripCssComments(css) {
@@ -84,9 +85,10 @@ export function parseCssBlocks(css) {
         else if (ch === quote) quote = ''
         continue
       }
+      if (ch === '\\' && index < text.length) { buffer += ch + text[index++]; continue }
       if (ch === '"' || ch === "'") { quote = ch; buffer += ch; continue }
-      if (ch === '(') { paren++; buffer += ch; continue }
-      if (ch === ')') { if (paren > 0) paren--; buffer += ch; continue }
+      if (ch === '(' || ch === '[') { paren++; buffer += ch; continue }
+      if (ch === ')' || ch === ']') { if (paren > 0) paren--; buffer += ch; continue }
       if (paren === 0 && ch === ';') { flushDecl(); continue }
       if (paren === 0 && ch === '{') {
         const prelude = buffer.trim()
@@ -108,8 +110,30 @@ export function parseCssBlocks(css) {
   return readBody(false).children
 }
 
+function splitTopLevelCommas(prelude) {
+  const parts = []
+  let start = 0, depth = 0, quote = ''
+  for (let i = 0; i < prelude.length; i++) {
+    const ch = prelude[i]
+    if (quote) {
+      if (ch === '\\') i++
+      else if (ch === quote) quote = ''
+      continue
+    }
+    if (ch === '"' || ch === "'") { quote = ch; continue }
+    if (ch === '(' || ch === '[') { depth++; continue }
+    if (ch === ')' || ch === ']') { if (depth > 0) depth--; continue }
+    if (depth === 0 && ch === ',') {
+      parts.push(prelude.slice(start, i))
+      start = i + 1
+    }
+  }
+  parts.push(prelude.slice(start))
+  return parts
+}
+
 function isRootSelector(prelude) {
-  return prelude.split(',').some(part => rootSelector.test(part.trim()))
+  return splitTopLevelCommas(prelude).some(part => rootSelector.test(part.trim()))
 }
 
 function addDecl(map, name, value) {
@@ -123,12 +147,33 @@ function isColorLiteral(value) {
   return hexColor.test(v) || colorFunc.test(v) || namedColors.has(v.toLowerCase())
 }
 
+function parseVarRef(value) {
+  const v = value.trim()
+  if (!v.startsWith('var(') || !v.endsWith(')')) return null
+  const inner = v.slice(4, -1)
+  let depth = 0, quote = '', comma = -1
+  for (let i = 0; i < inner.length; i++) {
+    const ch = inner[i]
+    if (quote) { if (ch === '\\') i++; else if (ch === quote) quote = ''; continue }
+    if (ch === '"' || ch === "'") { quote = ch; continue }
+    if (ch === '\\') { i++; continue }
+    if (ch === '(' || ch === '[') { depth++; continue }
+    if (ch === ')' || ch === ']') { if (depth === 0) return null; depth--; continue }
+    if (depth === 0 && ch === ',' && comma === -1) comma = i
+  }
+  if (depth !== 0 || quote) return null
+  const target = (comma === -1 ? inner : inner.slice(0, comma)).trim()
+  if (!validCustomProperty.test(target)) return null
+  const fallback = comma === -1 ? null : inner.slice(comma + 1).trim()
+  return { target, fallback }
+}
+
 function resolvesToColor(value, allDecls, seen = new Set()) {
   const v = value.trim()
   if (isColorLiteral(v)) return true
-  const ref = varRef.exec(v)
+  const ref = parseVarRef(v)
   if (!ref) return false
-  const [, target, fallback] = ref
+  const { target, fallback } = ref
   if (/^--color-/.test(target)) return true
   if (seen.has(target)) return false
   seen.add(target)
@@ -144,7 +189,7 @@ export function extractCssTokens(css) {
 
   function record(target, declarations) {
     for (const { name, value } of declarations) {
-      if (!name.startsWith('--')) continue
+      if (!validCustomProperty.test(name)) continue
       addDecl(target, name, value)
       addDecl(allDecls, name, value)
     }
@@ -153,12 +198,12 @@ export function extractCssTokens(css) {
   function walk(nodes, scope) {
     for (const block of nodes) {
       const prelude = block.prelude.trim()
-      if (/^@(?:-\w+-)?keyframes\b/i.test(prelude) || /^@custom-variant\b/i.test(prelude)) continue
+      if (/^@(?:-\w+-)?keyframes(?:\s|$)/i.test(prelude) || /^@custom-variant(?:\s|$)/i.test(prelude)) continue
       const utility = /^@utility\s+([\w-]+)$/.exec(prelude)
       if (utility) {
         const mapped = new Map()
         for (const { name, value } of block.declarations) {
-          const ref = varRef.exec(value)
+          const ref = pureVarRef.exec(value)
           if (ref) mapped.set(name, ref[1])
         }
         const family = mapped.get('font-family')
@@ -170,7 +215,7 @@ export function extractCssTokens(css) {
         }
         continue
       }
-      if (themeAtRule.test(prelude)) {
+      if (scope === null && themeAtRule.test(prelude)) {
         record(themeDecls, block.declarations)
         walk(block.children, 'theme')
       } else if (isRootSelector(prelude)) {
@@ -179,7 +224,7 @@ export function extractCssTokens(css) {
       } else if (wrapperAtRule.test(prelude)) {
         if (scope === 'theme') record(themeDecls, block.declarations)
         else if (scope === 'root') record(rootDecls, block.declarations)
-        walk(block.children, scope)
+        walk(block.children, scope === null ? 'wrapper' : scope)
       }
     }
   }
@@ -191,8 +236,7 @@ export function extractCssTokens(css) {
   const aliasedTargets = new Set()
 
   for (const [name, values] of themeDecls) {
-    const first = values[0]
-    const alias = varRef.exec(first)?.[1]
+    const alias = values.map(v => pureVarRef.exec(v.trim())?.[1]).find(Boolean) ?? null
     if (/^--color-/.test(name)) {
       if (alias && rootDecls.has(alias)) {
         colors.add(alias); themeColors.add(alias); aliasedTargets.add(alias)
@@ -203,13 +247,8 @@ export function extractCssTokens(css) {
       }
     }
     if (/^--(?:space|spacing)(?:-|$)/.test(name)) {
-      if (alias && rootDecls.has(alias)) {
-        spacing.add(alias)
-        if (!spacingAliases[alias]) spacingAliases[alias] = name
-      } else {
-        spacing.add(name)
-        if (alias) spacingAliases[name] = alias
-      }
+      spacing.add(name)
+      if (alias) spacingAliases[name] = alias
     }
   }
 

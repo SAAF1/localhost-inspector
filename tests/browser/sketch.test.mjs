@@ -81,6 +81,7 @@ test('draw, style, move and edit canvas sketches, then read them from a fresh br
     await input.fill(value)
     await input.press('Enter')
   }
+  await page.getByRole('button', { name: 'Open Inspector', exact: true }).click()
   await rectangleTool.click()
   const canvasLeft = () => page.locator('#viewport').evaluate(node => node.getBoundingClientRect().left)
   const left = await canvasLeft()
@@ -254,6 +255,8 @@ test('use the bottom sketch toolbar, switch tools, and save the new shapes and r
   assert.equal(await page.locator('#workspace-toolbar').getByRole('button', { name: 'Add text' }).count(), 0)
   await assertDocked()
   await rectangle.click()
+  assert.equal(await page.locator('#localhost-inspector-dock').getAttribute('data-inspector-open'), null)
+  await page.getByRole('button', { name: 'Open Inspector', exact: true }).click()
   await page.locator('#localhost-inspector-dock[data-inspector-open]').waitFor({ state: 'attached' })
   await assertDocked()
   await shapeTools.click()
@@ -1258,4 +1261,52 @@ test('Command-click opens a dismissible Design popover for the exact sketch laye
     assert.equal(await sidebar.isVisible(), false)
   }
   assert.equal(await readFile(file, 'utf8'), saved)
+})
+
+test('pasting an image places it under the canvas cursor and persists its asset', async t => {
+  const { page, file } = await sketchFixture(t)
+  await page.mouse.move(420, 300)
+  await page.evaluate(async () => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 100
+    canvas.height = 60
+    const ctx = canvas.getContext('2d')
+    ctx.fillStyle = '#3366cc'
+    ctx.fillRect(0, 0, 100, 60)
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'))
+    const file = new File([blob], 'photo.png', { type: 'image/png' })
+    const dt = new DataTransfer()
+    dt.items.add(file)
+    window.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }))
+  })
+  const imageNode = page.locator('.sketch-image')
+  await imageNode.waitFor({ timeout: 5000 })
+  await page.waitForFunction(() => {
+    const img = document.querySelector('.sketch-image .sketch-image-media')
+    return img && img.complete && img.naturalWidth === 100
+  })
+  const box = await imageNode.boundingBox()
+  assert.ok(Math.abs((box.x + box.width / 2) - 420) < 12, `expected x center near 420, got ${box.x + box.width / 2}`)
+  assert.ok(Math.abs((box.y + box.height / 2) - 300) < 12, `expected y center near 300, got ${box.y + box.height / 2}`)
+  await page.waitForFunction(() => !document.querySelector('#sketch-save:not([hidden])'))
+  let record
+  for (let attempt = 0; attempt < 20 && !record; attempt++) {
+    const raw = await readFile(file, 'utf8').catch(() => '')
+    if (raw) record = JSON.parse(raw).objects.find(o => o.kind === 'image')
+    if (!record) await new Promise(resolve => setTimeout(resolve, 50))
+  }
+  assert.ok(record && /\.png$/.test(record.asset))
+})
+
+test('pressing sketch tool hotkeys while UI is hidden does not reveal the Inspector or sidebar', async t => {
+  const { page } = await sketchFixture(t)
+  const dock = page.locator('#localhost-inspector-dock')
+  const sidebar = page.locator('#workspace-sidebar')
+  assert.equal(await dock.getAttribute('data-inspector-open'), null)
+  assert.equal(await sidebar.isVisible(), false)
+  for (const key of ['f', 'r', 'o', 'l', 't', 'v']) {
+    await page.keyboard.press(key)
+    assert.equal(await dock.getAttribute('data-inspector-open'), null, `key ${key} should not open Inspector`)
+    assert.equal(await sidebar.isVisible(), false, `key ${key} should not open sidebar`)
+  }
 })

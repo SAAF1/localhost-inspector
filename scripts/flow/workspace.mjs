@@ -36,7 +36,11 @@ const zoomPreset = document.querySelector('#zoom-preset')
 const notice = document.querySelector('#notice')
 const dock = document.querySelector('#localhost-inspector-dock')
 const background = connectCanvasBackground(dock, viewport)
-const data = await fetch('./map.json', { headers: { 'X-Inspector-Preview-Origins': 'on-demand' } }).then(response => response.json())
+const sketchesPromise = document.body.hasAttribute('data-canvas-editor') ? fetch('./sketches.json') : null
+const [data, previewIndex] = await Promise.all([
+  fetch('./map.json', { headers: { 'X-Inspector-Preview-Origins': 'on-demand' } }).then(response => response.json()),
+  fetch('./previews.json').then(response => response.ok ? response.json() : null).catch(() => null),
+])
 if (data.origin !== location.origin) throw Error('This flow map belongs to a different app origin')
 const presets = framePresets(data.viewport)
 let device = 'desktop'
@@ -51,8 +55,10 @@ const saveView = (id, view) => {
   if (view.mode === 'hug') heights.set(key, view.height)
   else heights.delete(key)
 }
-const previewIndex = await fetch('./previews.json').then(response => response.ok ? response.json() : null).catch(() => null)
-const groups = groupFlowFrames(data.frames)
+const recordedFlows = data.recordedFlows ?? []
+const groups = [...groupFlowFrames(data.frames), ...recordedFlows]
+const canvasData = { ...data, frames: [...data.frames, ...recordedFlows.flatMap(flow => flow.frames)],
+  connections: [...data.connections, ...recordedFlows.flatMap(flow => flow.connections)] }
 const groupByFrame = new Map(groups.flatMap(group => group.frames.map(frame => [frame.id, group])))
 let flowFrameId = groups[0]?.frames[0]?.id
 let linkedFrame
@@ -77,8 +83,8 @@ let disclosureRequest
 let disclosureVersion = 0
 let focusedSection
 let focusedRoots = new Set()
-const { cards, headings, layout: layoutFrames, updateVisible: updateFlowWindow, ensureMounted: ensureFlowMounted, boardArea } = renderFrames(map, data, groups, activate, viewOf, previewIndex,
-  anchor => changeView({ preset: 'desktop', anchor }))
+const { cards, headings, layout: layoutFrames, updateVisible: updateFlowWindow, ensureMounted: ensureFlowMounted, boardArea } = renderFrames(map, canvasData, groups, activate, viewOf, previewIndex,
+  anchor => changeView({ preset: 'desktop', anchor }), { windowing: true })
 function layout() {
   const extras = linkedFrame ? [linkedFrame, ...variantFrames.values()] : [...variantFrames.values()]
   const byAnchor = Map.groupBy(extras, frame => frame.id)
@@ -615,12 +621,16 @@ async function onOpenOutline(key, expandedRow) {
     return
   }
   if (key.startsWith('flow:')) {
-    const group = groups.length > 1 && groups.find(group => group.key === key.slice(5))
+    const group = groups.find(group => group.key === key.slice(5) && (groups.length > 1 || group.recorded))
     if (!group || !clearCanvasSelection()) return
     flowFrameId = group.frames[0].id
     markFlow(group)
     sidebar?.changed()
     sidebar?.refreshOutline()
+    if (group.recorded) {
+      fitCards(group.frames.map(frame => cards.get(frame.id)), viewport.clientWidth - dock.offsetWidth, viewport.clientHeight)
+      return
+    }
     const heading = headings.get(group) ?? cards.get(flowFrameId).button.firstElementChild
     const first = cards.get(flowFrameId)
     focusSidebarPoint(first.x + heading.offsetWidth / 2, first.y - flowHeadingSpace + heading.offsetHeight / 2)
@@ -645,7 +655,12 @@ async function onOpenOutline(key, expandedRow) {
     revealSectionRow(frame)
     frame.open()
     focusSidebarFrame(frame.bounds)
-  } else if (key === 'frame:' + id && framesById.has(id)) {
+  } else if (key === 'frame:' + id && cards.has(id)) {
+    const card = cards.get(id)
+    if (card.recorded) {
+      if (selectRecordedFrame(id)) focusSidebarFrame(card)
+      return
+    }
     if (!clearCanvasSelection(id)) return
     if (cards.get(id).hiddenControl) await changeView({ preset: 'desktop', anchor: id })
     await navigateToFrame(id)
@@ -671,10 +686,20 @@ function setFrameSelected(selected) {
   syncFrameSelected()
 }
 
+function selectRecordedFrame(id) {
+  if (!clearCanvasSelection()) return false
+  ensureFlowMounted(id)
+  selectedOriginal = flowFrameId = id
+  cards.get(id).button.setAttribute('aria-pressed', 'true')
+  syncFrameSelected()
+  return true
+}
+
 function syncFrameSelected() {
   const selected = Boolean(active && selectedOriginal === active)
   preview.toggleAttribute('data-frame-selected', selected)
   dock.toggleAttribute('data-canvas-page', expanded && !selected)
+  syncSourceApplyingPreview()
   sidebar?.changed()
   sidebar?.refreshOutline()
 }
@@ -768,6 +793,13 @@ function clearCanvasSelection(destinationId) {
   clearHoverTimers()
   hoverCard = inspectHover = null
   if (candidate && !reuse) cancelCandidate()
+  if (!reuse) {
+    spaReuseRequest++
+    request++
+    pendingInspectPoint = null
+    setPending(null)
+    viewport.removeAttribute('data-spa-switching')
+  }
   markSection(null)
   markFlow(null)
   selectedComparison = false
@@ -880,22 +912,23 @@ function verifiedFrameState(frame) {
 
 function syncLiveFrame() {
   if (!expanded || candidate) return
+  const recordingSelected = selectedFlow?.recorded || cards.get(selectedOriginal)?.recorded
   const frame = currentFrame()
   if (!frame) {
-    if (preview.contentDocument?.readyState !== 'complete') return
-    setActive(null)
+    if (preview.contentDocument?.readyState !== 'complete' || preview.contentDocument?.URL === 'about:blank') return
+    setActive(null, recordingSelected)
     preview.style.visibility = 'hidden'
-    const hasCanvasContent = data.frames.length > 0 || variantFrames.size > 0
+    const hasCanvasContent = cards.size > 0 || variantFrames.size > 0
     dock.inert = !hasCanvasContent
     unmapped = true
     message(hasCanvasContent ? '' : 'The current page is outside this map')
     return
   }
-  setActive(frame.id)
+  setActive(frame.id, recordingSelected)
   if (preview.contentDocument) applyFrameTheme(preview.contentDocument, frame.theme || 'light')
   showLinkedFrame()
   sizeFrame(preview, viewOf(frame.id))
-  if (!keepReloadedPosition) {
+  if (!keepReloadedPosition && !recordingSelected) {
     if (linkedFrame?.id === frame.id) centerLinkedPair(frame.id)
     else center(frame.id)
   }
@@ -1245,6 +1278,13 @@ async function trySpaReuse(frame, expectedState, hoverOnly, viewBeforeActivation
     }
     return null
   } finally {
+    if (!current() && active && prevFrame && active === prevFrame.id && routeOf(preview) !== prevRoute) {
+      const prevCard = cards.get(active)
+      prevCard?.button.classList.remove('active')
+      active = null
+      preview.style.visibility = 'hidden'
+      syncFrameSelected()
+    }
     if (spaSignal === spaReuseRequest) viewport.removeAttribute('data-spa-switching')
     contextTransitions--
   }
@@ -1252,6 +1292,7 @@ async function trySpaReuse(frame, expectedState, hoverOnly, viewBeforeActivation
 
 async function activate(frame, expectedState, hoverOnly = false, clickEvent = null) {
   if (resizing) return
+  if (frame.recorded) return !hoverOnly && selectRecordedFrame(frame.id)
   if (isScreenshotOnly(frame)) {
     if (!hoverOnly) message(frame.reopenReason || `${frame.label} is a screenshot-only preview.`)
     return false
@@ -1612,7 +1653,7 @@ function zoomAt(event, x, y, card) {
   if (event.metaKey && event.deltaY < 0 && card && !resizing && !pendingCard &&
       (camera.scale * Math.exp(-event.deltaY * pinchSensitivity) >= .55 || fillsCanvas(card))) {
     const id = card.dataset.frame
-    if (!cards.get(id).hiddenControl) {
+    if (framesById.has(id) && !cards.get(id).hiddenControl) {
       lastTransitionWheel = performance.now()
       if (id === active) toggleView()
       else void activate(framesById.get(id)).then(opened => {
@@ -1709,6 +1750,107 @@ dock.addEventListener('capture-inspector-edit-state', event => {
   const state = verifiedFrameState(preview)
   if (state) event.target.dataset.editFrameState = state
 }, true)
+
+let sourceApplyingFrameId = null
+let sourceRecapturingFrameId = null
+let sourceApplyingToken = 0
+
+function activeSourceApplyingId() {
+  return sourceApplyingFrameId ?? sourceRecapturingFrameId
+}
+
+function syncSourceApplyingPreview() {
+  const applyingId = activeSourceApplyingId()
+  preview.toggleAttribute('data-source-applying', Boolean(applyingId && active === applyingId))
+}
+
+function setSourceApplyingFrame(id) {
+  const previous = activeSourceApplyingId()
+  if (previous && previous !== id) cards.get(previous)?.button.removeAttribute('data-source-applying')
+  sourceApplyingFrameId = id ?? null
+  sourceRecapturingFrameId = null
+  if (id) cards.get(id)?.button.setAttribute('data-source-applying', '')
+  syncSourceApplyingPreview()
+}
+
+function clearSourceApplyingFrame(id, token) {
+  if (token !== undefined && token !== sourceApplyingToken) return
+  const current = id ?? activeSourceApplyingId()
+  if (current) cards.get(current)?.button.removeAttribute('data-source-applying')
+  if (!id || sourceApplyingFrameId === id) sourceApplyingFrameId = null
+  if (!id || sourceRecapturingFrameId === id) sourceRecapturingFrameId = null
+  syncSourceApplyingPreview()
+}
+
+dock.addEventListener('inspector-source-applying', event => {
+  if (event.detail?.active) {
+    const id = event.detail?.frameId || active || currentFrame()?.id
+    if (!id || !cards.has(id)) return
+    sourceApplyingToken++
+    setSourceApplyingFrame(id)
+    return
+  }
+  if (sourceApplyingFrameId) clearSourceApplyingFrame(sourceApplyingFrameId)
+})
+
+dock.addEventListener('inspector-source-changed', () => {
+  const token = sourceApplyingToken
+  const applyingId = sourceApplyingFrameId
+  if (applyingId) {
+    sourceRecapturingFrameId = applyingId
+    sourceApplyingFrameId = null
+  }
+  const frameId = applyingId ?? active ?? currentFrame()?.id
+  const route = frameId && frameId !== active
+    ? framesById.get(frameId)?.route
+    : (preview ? routeOf(preview) : null) || (frameId ? framesById.get(frameId)?.route : null)
+  if (!frameId && !route) {
+    if (applyingId) clearSourceApplyingFrame(applyingId, token)
+    return
+  }
+  void fetch('./recapture-frame', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ frameId, route }),
+  })
+    .then(res => res.ok ? res.json() : null)
+    .then(result => {
+      const ids = new Set(result?.frameIds ?? [])
+      const rev = String(Date.now())
+      const bust = '?v=' + rev
+      let waitingForApplyingImage = false
+      for (const card of cards.values()) {
+        if (!ids.has(card.id)) continue
+        card.rev = rev
+        updateSharpPreviews.invalidate(card)
+        const current = card.image.getAttribute('src')
+        if (!current) continue
+        if (card.id === applyingId && !card.image.hidden) {
+          waitingForApplyingImage = true
+          let fallbackTimer
+          const finish = () => {
+            clearTimeout(fallbackTimer)
+            card.image.removeEventListener('load', finish)
+            card.image.removeEventListener('error', finish)
+            clearSourceApplyingFrame(applyingId, token)
+            position()
+          }
+          fallbackTimer = setTimeout(finish, 5000)
+          card.image.addEventListener('load', finish, { once: true })
+          card.image.addEventListener('error', finish, { once: true })
+          card.image.src = current.split('?')[0] + bust
+          if (card.image.complete) finish()
+        } else {
+          card.image.src = current.split('?')[0] + bust
+        }
+      }
+      if (ids.size) position()
+      if (applyingId && !waitingForApplyingImage) clearSourceApplyingFrame(applyingId, token)
+    })
+    .catch(() => {
+      if (applyingId) clearSourceApplyingFrame(applyingId, token)
+    })
+})
 
 dock.addEventListener('open-inspector-edit-route', event => {
   if (event.target !== dock.firstElementChild || typeof event.detail !== 'string') return
@@ -1883,7 +2025,7 @@ function warmAt(x, y, inspect = false) {
     clearHover()
     return
   }
-  if (!expanded || !card || cards.get(card.dataset.frame)?.hiddenControl ||
+  if (!expanded || !card || !framesById.has(card.dataset.frame) || cards.get(card.dataset.frame)?.hiddenControl ||
       (!inspect && camera.scale < .5) || card.dataset.frame === active) {
     clearHover()
     return
@@ -2105,11 +2247,13 @@ function watchLiveFrame(frame) {
           const activeFrame = framesById.get(active)
           const liveRoute = routeOf(frame)
           if (activeFrame && liveRoute && !routesEquivalent(liveRoute, activeFrame.route)) {
+            const wasActive = active
             const prevActive = cards.get(active)
             prevActive?.button.classList.remove('active')
-            prevActive?.button.setAttribute('aria-pressed', 'false')
+            if (selectedOriginal === wasActive) prevActive?.button.setAttribute('aria-pressed', 'false')
             active = null
-            setFrameSelected(false)
+            if (selectedOriginal === wasActive) setFrameSelected(false)
+            else syncFrameSelected()
             preview.style.visibility = 'hidden'
           }
         }
@@ -2121,6 +2265,14 @@ function watchLiveFrame(frame) {
       if (frame !== preview || !expanded || event.pointerType === 'touch') return
       pointer = frame
       hoverKey = event.metaKey && active ? 'frame:' + active : null
+      const rect = frame.getBoundingClientRect()
+      sketches?.setPointer?.(rect.left + event.clientX * displayedCamera.scale, rect.top + event.clientY * displayedCamera.scale)
+    }, true)
+    appWindow.addEventListener('paste', event => {
+      if (frame === preview && expanded) sketches?.pasteImage?.(event)
+    }, true)
+    appWindow.addEventListener('keydown', event => {
+      if (frame === preview && expanded) sketches?.armPaste?.(event)
     }, true)
     appWindow.addEventListener('pointerout', event => {
       if (frame === preview && !event.relatedTarget) { pointer = null; setHoverKey(null) }
@@ -2258,7 +2410,7 @@ sidebar = connectSidebar({
 })
 if (document.body.hasAttribute('data-canvas-editor')) {
   sketches = connectSketch({ viewport, dock, background, getCamera: () => displayedCamera, onOutline: () => sidebar?.refreshOutline(),
-    onHover: key => sidebar?.hoverSketch(key),
+    onHover: key => sidebar?.hoverSketch(key), sketchesPromise,
     selectCanvas: () => {
       if (!clearCanvasSelection()) return false
       Object.assign(camera, displayedCamera)
@@ -2395,29 +2547,49 @@ function readReloadView() {
 
 const reloadView = readReloadView()
 const comparisonEntry = proposalEntry(data, location.search)
-if (comparisonEntry) await openContext(comparisonEntry, requestedVariant())
-else preview.src = data.frames.some(frame => frame.route === entry) ? entry : '/'
-if (reloadView) {
-  if (!expanded) {
-    // A canvas without a tracked route may attach its live frame after startup.
-    keepReloadedPosition = true
-    toggleView()
-  }
+if (reloadView && !comparisonEntry) {
   Object.assign(camera, reloadView)
+  Object.assign(displayedCamera, reloadView)
+  keepReloadedPosition = true
+  if (!expanded) toggleView()
+  if (!active) preview.style.visibility = 'hidden'
   position()
+  document.documentElement.removeAttribute('data-reloading-canvas')
 }
+if (comparisonEntry) {
+  await openContext(comparisonEntry, requestedVariant())
+  if (reloadView) {
+    if (!expanded) {
+      keepReloadedPosition = true
+      toggleView()
+    }
+    Object.assign(camera, reloadView)
+    position()
+  }
+} else {
+  preview.src = data.frames.some(frame => frame.route === entry) ? entry : '/'
+}
+document.documentElement.removeAttribute('data-reloading-canvas')
 window.addEventListener('pagehide', () => {
   try {
     if (expanded) sessionStorage.setItem(reloadViewKey, JSON.stringify({ url: location.href, ...displayedCamera }))
     else sessionStorage.removeItem(reloadViewKey)
   } catch { /* Browser storage can be unavailable. */ }
 })
+function openRequestedFlow() {
+  const key = new URLSearchParams(location.hash.slice(1)).get('flow')
+  if (!recordedFlows.some(group => group.key === key)) return
+  if (!expanded) toggleView()
+  void onOpenOutline('flow:' + key)
+}
 window.addEventListener('hashchange', () => {
   const link = proposalEntry(data, location.search)
   if (link) void openContext(link, requestedVariant())
+  else openRequestedFlow()
 })
 document.body.setAttribute('data-workspace-ready', '')
 toggle.disabled = false
+if (!reloadView && !comparisonEntry) openRequestedFlow()
 if (initialSketch && sketches && !reloadView) {
   void sketches.ready.then(() => {
     if (!expanded) toggleView()

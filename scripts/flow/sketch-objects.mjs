@@ -118,7 +118,12 @@ export function draw(record, node) {
       node.style.borderColor = record.stroke
       node.style.borderWidth = record.weight + 'px'
       node.style.setProperty('--sketch-stroke', record.weight + 'px')
-      if (record.kind === 'rectangle') node.style.borderRadius = record.radius + 'px'
+      if (record.kind === 'rectangle' || record.kind === 'image') node.style.borderRadius = record.radius + 'px'
+      if (record.kind === 'image') {
+        const media = node.querySelector('.sketch-image-media')
+        const src = './sketch-assets/' + record.asset
+        if (media && media.getAttribute('src') !== src) media.setAttribute('src', src)
+      }
     }
   }
 }
@@ -142,6 +147,14 @@ export function createSketchNode(record) {
     const copy = document.createElement('span')
     copy.className = 'sketch-text-copy'
     node.append(copy)
+  }
+  if (record.kind === 'image') {
+    const media = document.createElement('img')
+    media.className = 'sketch-image-media'
+    media.alt = ''
+    media.draggable = false
+    media.src = './sketch-assets/' + record.asset
+    node.append(media)
   }
   if (isSegment(record.kind)) node.append(segmentNode())
   if (record.kind === 'triangle') node.append(triangleNode())
