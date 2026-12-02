@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { watch } from 'node:fs'
-import { sketchStore } from './sketch-store.mjs'
+import { sketchAssetStore, sketchStore } from './sketch-store.mjs'
 import { queueVariantCapture } from './variant-capture-queue.mjs'
 import { createServer } from 'node:http'
 import { readFile, realpath } from 'node:fs/promises'
@@ -66,6 +66,7 @@ const editor = durableCanvas && comparison?.role !== 'proposal' && (await canvas
 }))
 
 const sketches = editor && sketchStore(mapRoot)
+const sketchAssets = editor && sketchAssetStore(mapRoot)
 
 async function comparisonForOriginal(origin) {
   try {
@@ -162,6 +163,8 @@ async function serve(request, response) {
   const url = new URL(request.url, origin)
   const path = decodeURIComponent(url.pathname)
   if (sketches && path === flowPath + 'sketches.json') return sketches(request, response, origin)
+  if (sketchAssets && path === flowPath + 'sketch-assets') return sketchAssets(request, response, origin)
+  if (sketchAssets && path.startsWith(flowPath + 'sketch-assets/')) return sketchAssets(request, response, origin, path.slice((flowPath + 'sketch-assets/').length))
   if (editor && path === flowPath + 'workspace-inspector') return handleVariantInspector(request, response, new URL(origin), editor)
   if (editor && mapRoot && path === flowPath + 'recapture-frame' && request.method === 'POST') {
     if (request.headers.origin !== origin) { response.writeHead(403).end(); return }

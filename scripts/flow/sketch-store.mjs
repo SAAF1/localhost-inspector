@@ -1,8 +1,12 @@
 import { randomUUID } from 'node:crypto'
-import { readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 const maxBytes = 2 * 1024 * 1024
+const maxAssetBytes = 15 * 1024 * 1024
+const assetName = /^[\da-f-]{36}\.(png|jpg|webp|gif)$/
+const mimeToExt = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif' }
+const extToMime = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif' }
 const number = (value, min, max) => Number.isFinite(value) && value >= min && value <= max
 const color = value => typeof value === 'string' && value.length <= 100 &&
   /^(#[\da-f]+|(?:rgba?|hsla?|hwb|oklch|oklab|lab|lch|color)\([a-z\d.,% /+-]+\))$/i.test(value)
@@ -52,6 +56,7 @@ function validate(document) {
         (object.dx !== 0 || object.dy !== 0)
     }
     if (!number(object.width, 1, 8192) || !number(object.height, 1, 8192) || !color(object.stroke)) return false
+    if (kind === 'image') return keys === 11 && number(object.radius, 0, 8192) && typeof object.asset === 'string' && assetName.test(object.asset)
     if (kind === 'rectangle') return keys === 10 && number(object.radius, 0, 8192)
     return keys === 9 && (kind === 'ellipse' || kind === 'triangle' || kind === 'frame' || kind === 'section')
   })
@@ -144,5 +149,47 @@ export function sketchStore(directory) {
       if (saved) reply(200, saved)
       else reply(409, { error: 'The sketch changed in another tab. This tab still has your unsaved changes.' })
     } catch { reply(500, { error: 'Could not save the sketch.' }) }
+  }
+}
+
+export function sketchAssetStore(directory) {
+  const dir = join(directory, 'sketch-assets')
+  return async (request, response, origin, name = '') => {
+    const reply = (status, body) => {
+      response.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store',
+        'x-content-type-options': 'nosniff' })
+      response.end(JSON.stringify(body))
+    }
+    if (request.method === 'GET') {
+      if (!assetName.test(name)) { response.writeHead(404).end(); return }
+      const ext = name.split('.').pop()
+      const data = await readFile(join(dir, name)).catch(() => null)
+      if (!data) { response.writeHead(404).end(); return }
+      response.writeHead(200, { 'content-type': extToMime[ext], 'cache-control': 'private, max-age=31536000, immutable',
+        'x-content-type-options': 'nosniff' })
+      response.end(data)
+      return
+    }
+    if (request.method !== 'POST' || request.headers.origin !== origin) {
+      reply(403, { error: 'Only the open canvas can upload images.' })
+      return
+    }
+    const mime = request.headers['content-type']?.split(';')[0].trim().toLowerCase()
+    const ext = mimeToExt[mime]
+    if (!ext) { reply(415, { error: 'Unsupported image type.' }); return }
+    const chunks = []
+    let bytes = 0
+    for await (const chunk of request) {
+      bytes += chunk.length
+      if (bytes > maxAssetBytes) { reply(413, { error: 'Image is too large (max 15 MB).' }); return }
+      chunks.push(chunk)
+    }
+    if (!bytes) { reply(400, { error: 'Empty image.' }); return }
+    const filename = `${randomUUID()}.${ext}`
+    try {
+      await mkdir(dir, { recursive: true })
+      await writeFile(join(dir, filename), Buffer.concat(chunks), { flag: 'wx', mode: 0o600 })
+      reply(200, { asset: filename })
+    } catch { reply(500, { error: 'Could not save image.' }) }
   }
 }

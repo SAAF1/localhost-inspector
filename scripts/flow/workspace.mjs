@@ -1801,6 +1801,14 @@ function watchLiveFrame(frame) {
       if (frame !== preview || !expanded || event.pointerType === 'touch') return
       pointer = frame
       hoverKey = event.metaKey && active ? 'frame:' + active : null
+      const rect = frame.getBoundingClientRect()
+      sketches?.setPointer?.(rect.left + event.clientX * displayedCamera.scale, rect.top + event.clientY * displayedCamera.scale)
+    }, true)
+    appWindow.addEventListener('paste', event => {
+      if (frame === preview && expanded) sketches?.pasteImage?.(event)
+    }, true)
+    appWindow.addEventListener('keydown', event => {
+      if (frame === preview && expanded) sketches?.armPaste?.(event)
     }, true)
     appWindow.addEventListener('pointerout', event => {
       if (frame === preview && !event.relatedTarget) { pointer = null; setHoverKey(null) }

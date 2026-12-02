@@ -1259,3 +1259,38 @@ test('Command-click opens a dismissible Design popover for the exact sketch laye
   }
   assert.equal(await readFile(file, 'utf8'), saved)
 })
+
+test('pasting an image places it under the canvas cursor and persists its asset', async t => {
+  const { page, file } = await sketchFixture(t)
+  await page.mouse.move(420, 300)
+  await page.evaluate(async () => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 100
+    canvas.height = 60
+    const ctx = canvas.getContext('2d')
+    ctx.fillStyle = '#3366cc'
+    ctx.fillRect(0, 0, 100, 60)
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'))
+    const file = new File([blob], 'photo.png', { type: 'image/png' })
+    const dt = new DataTransfer()
+    dt.items.add(file)
+    window.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }))
+  })
+  const imageNode = page.locator('.sketch-image')
+  await imageNode.waitFor({ timeout: 5000 })
+  await page.waitForFunction(() => {
+    const img = document.querySelector('.sketch-image .sketch-image-media')
+    return img && img.complete && img.naturalWidth === 100
+  })
+  const box = await imageNode.boundingBox()
+  assert.ok(Math.abs((box.x + box.width / 2) - 420) < 12, `expected x center near 420, got ${box.x + box.width / 2}`)
+  assert.ok(Math.abs((box.y + box.height / 2) - 300) < 12, `expected y center near 300, got ${box.y + box.height / 2}`)
+  await page.waitForFunction(() => !document.querySelector('#sketch-save:not([hidden])'))
+  let record
+  for (let attempt = 0; attempt < 20 && !record; attempt++) {
+    const raw = await readFile(file, 'utf8').catch(() => '')
+    if (raw) record = JSON.parse(raw).objects.find(o => o.kind === 'image')
+    if (!record) await new Promise(resolve => setTimeout(resolve, 50))
+  }
+  assert.ok(record && /\.png$/.test(record.asset))
+})
