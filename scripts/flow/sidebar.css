@@ -65,4 +65,4 @@
 .workspace-coverage-dynamic { margin-top: var(--li-gap); color: var(--li-muted); }
 .workspace-coverage-dynamic p { margin: 0 0 4px; }
 .workspace-coverage-dynamic ul { margin: 0; padding-left: 16px; }
-.workspace-coverage-dynamic code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; color: var(--li-text); }
+.workspace-coverage-dynamic code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; color: var(--li-text); overflow-wrap: anywhere; }
