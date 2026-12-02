@@ -238,3 +238,78 @@ test('mapper captures sidebar/header triggers, inline redirects, 2-step menu-to-
     await rm(temporary, { recursive: true, force: true })
   }
 })
+
+test('mapper supports --storage-state session attach, --themes light,dark sweeps, and --edge-states synthesis', async () => {
+  const { writeFile } = await import('node:fs/promises')
+  const temporary = await mkdtemp(join(tmpdir(), 'inspector-mapper-m4-'))
+  const output = join(temporary, 'map')
+  const storageFile = join(temporary, 'storage.json')
+  await writeFile(join(temporary, 'theme.css'), ':root { --ink: #111111; } .dark { --ink: #eeeeee; }\n')
+  const server = createServer((request, response) => {
+    const url = new URL(request.url, 'http://127.0.0.1')
+    const authed = (request.headers.cookie || '').includes('session=ok')
+    if (url.pathname === '/api/items') {
+      response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify([{ name: 'Alpha' }]))
+      return
+    }
+    response.setHeader('Content-Type', 'text/html; charset=utf-8')
+    if (!authed) {
+      response.end('<main><h1>Sign in</h1></main>')
+      return
+    }
+    response.end(`<style>
+      :root { --ink: #111111; --surface: #ffffff; }
+      .dark { --ink: #eeeeee; --surface: #111111; }
+      body { background: var(--surface); color: var(--ink); }
+      .hardcoded { color: #111111; }
+    </style>
+    <main>
+      <h1>Items</h1>
+      <p class="hardcoded">Fixed dark ink</p>
+      <div id="list">Loading...</div>
+    </main>
+    <script>
+      fetch('/api/items').then(r => {
+        if (!r.ok) throw new Error('HTTP ' + r.status)
+        return r.json()
+      }).then(items => {
+        document.getElementById('list').textContent = items.length ? items.map(i => i.name).join(', ') : 'No items yet'
+      }).catch(() => {
+        document.getElementById('list').textContent = 'Failed to load items'
+      })
+    </script>`)
+  })
+  try {
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+    const port = server.address().port
+    const origin = 'http://127.0.0.1:' + port
+    await writeFile(storageFile, JSON.stringify({
+      cookies: [{ name: 'session', value: 'ok', domain: '127.0.0.1', path: '/', expires: -1, httpOnly: false, secure: false, sameSite: 'Lax' }],
+      origins: [],
+    }))
+    await exec(process.execPath, [
+      join(project, 'scripts/flow/map.mjs'), temporary, origin, output,
+      '--storage-state', storageFile,
+      '--themes', 'light,dark',
+      '--edge-states',
+      '--presets', 'desktop',
+    ], { timeout: 45000 })
+    const { frames, connections } = JSON.parse(await readFile(join(output, 'map.json'), 'utf8'))
+    const { scans } = JSON.parse(await readFile(join(output, 'audit.json'), 'utf8'))
+    const base = frames.find(f => f.route === '/' && !f.theme && !f.edgeState)
+    const dark = frames.find(f => f.theme === 'dark')
+    const empty = frames.find(f => f.edgeState === 'empty')
+    const err = frames.find(f => f.edgeState === 'error')
+    assert.equal(base?.label, 'Items', 'authenticated route reached via --storage-state')
+    assert.ok(dark, 'dark theme frame captured')
+    assert.ok(empty, 'empty edge-state frame captured')
+    assert.ok(err, 'error edge-state frame captured')
+    assert.ok(connections.some(e => e.from === base.id && e.to === dark.id && e.action === 'Dark theme'))
+    assert.ok(connections.some(e => e.from === base.id && e.to === empty.id && e.action === 'Empty state'))
+    assert.ok(connections.some(e => e.from === base.id && e.to === err.id && e.action === 'Error state'))
+    assert.ok(scans.some(s => s.theme === 'dark'), 'dark theme audit recorded')
+  } finally {
+    if (server.listening) await new Promise(resolve => server.close(resolve))
+    await rm(temporary, { recursive: true, force: true })
+  }
+})

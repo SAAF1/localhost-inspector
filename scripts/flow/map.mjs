@@ -5,6 +5,7 @@ import { locateTrigger, observePage, routeTopology } from './discover.mjs'
 import { captureContext, capturePreviews } from './capture-previews.mjs'
 import { flowRoute } from './page-state.mjs'
 import { createAuditCapture, writeAudit } from './capture-variables.mjs'
+import { captureEdgeStates, captureThemeSweeps, resolveSessionOptions } from './map-sweeps.mjs'
 import { resolveWebAppRoot } from './setup.mjs'
 
 function parseArgs(argv) {
@@ -14,7 +15,10 @@ function parseArgs(argv) {
   let concurrency = Number(process.env.INSPECTOR_CONCURRENCY ?? 4)
   let maxDepth = Number(process.env.INSPECTOR_MAX_DEPTH ?? 2)
   let bootstrapUrl = null
+  let storageStatePath = null
   let presets = null
+  let themes = []
+  let edgeStates = false
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]
     if (arg === '--route-limit' && argv[i + 1]) routeLimit = Number(argv[++i])
@@ -22,12 +26,15 @@ function parseArgs(argv) {
     else if (arg === '--concurrency' && argv[i + 1]) concurrency = Number(argv[++i])
     else if (arg === '--max-depth' && argv[i + 1]) maxDepth = Number(argv[++i])
     else if (arg === '--bootstrap-url' && argv[i + 1]) bootstrapUrl = argv[++i]
+    else if (arg === '--storage-state' && argv[i + 1]) storageStatePath = argv[++i]
     else if (arg === '--presets' && argv[i + 1]) presets = argv[++i].split(',').map(s => s.trim()).filter(Boolean)
+    else if (arg === '--themes' && argv[i + 1]) themes = argv[++i].split(',').map(s => s.trim()).filter(Boolean)
+    else if (arg === '--edge-states') edgeStates = true
     else if (arg === '--seed' && argv[i + 1]) seeds.push(argv[++i])
     else positional.push(arg)
   }
   return {
-    positional, seeds, bootstrapUrl, presets,
+    positional, seeds, bootstrapUrl, storageStatePath, presets, themes, edgeStates,
     routeLimit: Math.max(1, Number.isFinite(routeLimit) ? routeLimit : 80),
     triggerLimit: Math.max(1, Number.isFinite(triggerLimit) ? triggerLimit : 24),
     concurrency: Math.max(1, Math.min(8, Number.isFinite(concurrency) ? concurrency : 4)),
@@ -35,7 +42,7 @@ function parseArgs(argv) {
   }
 }
 
-const { positional, seeds, bootstrapUrl, presets, routeLimit, triggerLimit, concurrency, maxDepth } = parseArgs(process.argv.slice(2))
+const { positional, seeds, bootstrapUrl, storageStatePath, presets, themes, edgeStates, routeLimit, triggerLimit, concurrency, maxDepth } = parseArgs(process.argv.slice(2))
 const [repo, url, destination, stateRoute, stateLabel] = positional
 if (!repo || !url || !destination || Boolean(stateRoute) !== Boolean(stateLabel)) {
   throw Error('Usage: node scripts/flow/map.mjs REPO DISPOSABLE_LOCALHOST_URL OUTPUT_DIRECTORY [STATE_ROUTE STATE_LABEL]')
@@ -73,10 +80,10 @@ function schedule(targetUrl) {
 }
 
 let frameCounter = 0
-async function capture(page, route, label, steps = [], checkpoint = [], heading) {
+async function capture(page, route, label, steps = [], checkpoint = [], heading, extra = {}) {
   const id = 'frame-' + (++frameCounter)
   await page.screenshot({ path: join(output, id + '.png'), animations: 'disabled', timeout: 5000 })
-  const frame = { id, route, label, steps, checkpoint, heading, image: id + '.png' }
+  const frame = { id, route, label, steps, checkpoint, heading, image: id + '.png', ...extra }
   frames.push(frame)
   return frame
 }
@@ -173,24 +180,7 @@ await mkdir(output, { recursive: true })
 if ((await readdir(output)).length) throw Error('Choose an empty output directory')
 const browser = await chromium.launch({ headless: true })
 try {
-  let contextOptions = {}
-  if (bootstrapUrl) {
-    const bootContext = await browser.newContext({ viewport, reducedMotion: 'reduce', serviceWorkers: 'block' })
-    try {
-      const bootPage = await bootContext.newPage()
-      await bootPage.goto(bootstrapUrl, { waitUntil: 'domcontentloaded', timeout: 15000 })
-      const deadline = Date.now() + 8000
-      while (Date.now() < deadline) {
-        const current = new URL(bootPage.url())
-        if (current.origin === start.origin && !current.pathname.startsWith('/pair')) break
-        await new Promise(resolve => setTimeout(resolve, 150))
-      }
-      await bootPage.waitForTimeout(500)
-      contextOptions = { storageState: await bootContext.storageState(), allowSameOriginWebSocket: true }
-    } finally {
-      await bootContext.close()
-    }
-  }
+  const contextOptions = await resolveSessionOptions(browser, start, viewport, { bootstrapUrl, storageStatePath })
   const context = await captureContext(browser, start.origin, viewport, 1, contextOptions)
   const audit = await createAuditCapture(context, appRoot)
   const scans = []
@@ -217,6 +207,9 @@ try {
       } catch (error) {
         gaps.push({ route: base.route, reason: 'Variables audit: ' + error.message.split('\n')[0] })
       }
+      if (themes.length) {
+        await captureThemeSweeps(page, { base, route: targetRoute, origin: start.origin, themes, capture, audit, connections, scans })
+      }
       for (const link of observed.links) {
         const path = schedule(link.href)
         if (path && path !== targetRoute && link.label) pendingLinks.push({ from: base.id, route: path, action: link.label })
@@ -227,6 +220,9 @@ try {
       for (const trigger of [...distinct.values()].slice(0, triggerLimit)) {
         try { await observeInteraction(page, targetRoute, [trigger], base.id, seenStates, 1) }
         catch { gaps.push({ route: targetRoute, action: trigger.label, reason: 'Could not reopen the control' }) }
+      }
+      if (edgeStates) {
+        await captureEdgeStates(page, { base, route: targetRoute, origin: start.origin, open, capture, connections })
       }
     } catch (error) {
       gaps.push({ route, reason: error.message.split('\n')[0] })
