@@ -34,7 +34,11 @@ const zoomPreset = document.querySelector('#zoom-preset')
 const notice = document.querySelector('#notice')
 const dock = document.querySelector('#localhost-inspector-dock')
 const background = connectCanvasBackground(dock, viewport)
-const data = await fetch('./map.json', { headers: { 'X-Inspector-Preview-Origins': 'on-demand' } }).then(response => response.json())
+const sketchesPromise = document.body.hasAttribute('data-canvas-editor') ? fetch('./sketches.json') : null
+const [data, previewIndex] = await Promise.all([
+  fetch('./map.json', { headers: { 'X-Inspector-Preview-Origins': 'on-demand' } }).then(response => response.json()),
+  fetch('./previews.json').then(response => response.ok ? response.json() : null).catch(() => null),
+])
 if (data.origin !== location.origin) throw Error('This flow map belongs to a different app origin')
 const presets = framePresets(data.viewport)
 let device = 'desktop'
@@ -49,7 +53,6 @@ const saveView = (id, view) => {
   if (view.mode === 'hug') heights.set(key, view.height)
   else heights.delete(key)
 }
-const previewIndex = await fetch('./previews.json').then(response => response.ok ? response.json() : null).catch(() => null)
 const recordedFlows = data.recordedFlows ?? []
 const groups = [...groupFlowFrames(data.frames), ...recordedFlows]
 const canvasData = { ...data, frames: [...data.frames, ...recordedFlows.flatMap(flow => flow.frames)],
@@ -869,7 +872,7 @@ function syncLiveFrame() {
   const recordingSelected = selectedFlow?.recorded || cards.get(selectedOriginal)?.recorded
   const frame = currentFrame()
   if (!frame) {
-    if (preview.contentDocument?.readyState !== 'complete') return
+    if (preview.contentDocument?.readyState !== 'complete' || preview.contentDocument?.URL === 'about:blank') return
     setActive(null, recordingSelected)
     preview.style.visibility = 'hidden'
     dock.inert = true
@@ -1946,7 +1949,7 @@ sidebar = connectSidebar({
 })
 if (document.body.hasAttribute('data-canvas-editor')) {
   sketches = connectSketch({ viewport, dock, background, getCamera: () => displayedCamera, onOutline: () => sidebar?.refreshOutline(),
-    onHover: key => sidebar?.hoverSketch(key),
+    onHover: key => sidebar?.hoverSketch(key), sketchesPromise,
     selectCanvas: () => {
       if (!clearCanvasSelection()) return false
       Object.assign(camera, displayedCamera)
@@ -2078,17 +2081,28 @@ function readReloadView() {
 
 const reloadView = readReloadView()
 const comparisonEntry = proposalEntry(data, location.search)
-if (comparisonEntry) await openContext(comparisonEntry, requestedVariant())
-else preview.src = data.frames.some(frame => frame.route === entry) ? entry : '/'
-if (reloadView) {
-  if (!expanded) {
-    // A canvas without a tracked route may attach its live frame after startup.
-    keepReloadedPosition = true
-    toggleView()
-  }
+if (reloadView && !comparisonEntry) {
   Object.assign(camera, reloadView)
+  Object.assign(displayedCamera, reloadView)
+  keepReloadedPosition = true
+  if (!expanded) toggleView()
   position()
+  document.documentElement.removeAttribute('data-reloading-canvas')
 }
+if (comparisonEntry) {
+  await openContext(comparisonEntry, requestedVariant())
+  if (reloadView) {
+    if (!expanded) {
+      keepReloadedPosition = true
+      toggleView()
+    }
+    Object.assign(camera, reloadView)
+    position()
+  }
+} else {
+  preview.src = data.frames.some(frame => frame.route === entry) ? entry : '/'
+}
+document.documentElement.removeAttribute('data-reloading-canvas')
 window.addEventListener('pagehide', () => {
   try {
     if (expanded) sessionStorage.setItem(reloadViewKey, JSON.stringify({ url: location.href, ...displayedCamera }))

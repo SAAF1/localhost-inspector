@@ -11,7 +11,7 @@ import { createRecord, createSketchNode, draw, isRegion, kindLabel, maxSize, nam
 const endpoint = './sketches.json'
 const solid = value => typeof value === 'string' && CSS.supports('color', value)
 
-export function connectSketch({ viewport, dock, background, getCamera, selectCanvas, onOutline, onHover }) {
+export function connectSketch({ viewport, dock, background, getCamera, selectCanvas, onOutline, onHover, sketchesPromise }) {
   const layer = document.createElement('div')
   layer.id = 'canvas-sketch'
   layer.setAttribute('aria-label', 'Canvas sketch')
@@ -828,7 +828,7 @@ export function connectSketch({ viewport, dock, background, getCamera, selectCan
     }
   })
 
-  const ready = fetch(endpoint).then(async response => {
+  const ready = (sketchesPromise ?? fetch(endpoint)).then(async response => {
     if (!response.ok) throw Error()
     const document = await response.json()
     revision = document.revision
