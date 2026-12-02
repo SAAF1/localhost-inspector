@@ -263,6 +263,8 @@ if (sourceMode) {
   const { createServer: createViteServer } = await import(pathToFileURL(vitePath))
   const { componentPreviewSites } = await import('./component-preview-sites.mjs')
   const { tableRenderSites } = await import('./table-render-sites.mjs')
+  const { buildComponentMatrixSpec, componentMatrixPlugin } = await import('./component-matrix.mjs')
+  const matrixSpec = await buildComponentMatrixSpec(appRoot).catch(() => null)
   const workspace = {
     name: 'localhost-inspector-workspace',
     enforce: 'pre',
@@ -279,7 +281,7 @@ if (sourceMode) {
   const server = await createViteServer({
     root: appRoot,
     ...(comparison?.role === 'proposal' ? { cacheDir: resolve(appRoot, '../vite-cache') } : {}),
-    plugins: [workspace, componentPreviewSites(appRoot), tableRenderSites(appRoot)],
+    plugins: [workspace, ...(matrixSpec?.groups.length ? [componentMatrixPlugin(matrixSpec)] : []), componentPreviewSites(appRoot), tableRenderSites(appRoot)],
     server: { host: '127.0.0.1', port: Number(port), strictPort: true, open: false },
   })
   await server.listen()
