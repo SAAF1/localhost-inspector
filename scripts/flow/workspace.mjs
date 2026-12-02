@@ -66,6 +66,8 @@ let selectedFrameSurface
 let selectedFlow
 let selectedOriginal
 let pendingInspectTarget
+let pendingInspectPoint
+let pendingAuthFrame
 let inspectedVariant
 let selectedComparison = false
 let hoverKey = null
@@ -73,7 +75,7 @@ let disclosureRequest
 let disclosureVersion = 0
 let focusedSection
 let focusedRoots = new Set()
-const { cards, headings, layout: layoutFrames, updateVisible: updateFlowWindow, ensureMounted: ensureFlowMounted } = renderFrames(map, data, groups, activate, viewOf, previewIndex,
+const { cards, headings, layout: layoutFrames, updateVisible: updateFlowWindow, ensureMounted: ensureFlowMounted, boardArea } = renderFrames(map, data, groups, activate, viewOf, previewIndex,
   anchor => changeView({ preset: 'desktop', anchor }))
 function layout() {
   const extras = linkedFrame ? [linkedFrame, ...variantFrames.values()] : [...variantFrames.values()]
@@ -276,8 +278,19 @@ async function changeView(change) {
   }
 }
 
-function message(text) {
-  notice.value = text
+function message(text, action) {
+  if (action && text) {
+    const label = document.createElement('span')
+    label.textContent = text
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.className = 'notice-action'
+    button.textContent = action.label
+    button.addEventListener('click', action.onClick)
+    notice.replaceChildren(label, button)
+  } else {
+    notice.textContent = text || ''
+  }
   notice.hidden = !text
 }
 
@@ -321,10 +334,9 @@ function schedulePreviewUpdate() {
       pictureViewportHeight = viewport.clientHeight
     }
     updateFlowWindow(expanded, displayedCamera, pictureViewportWidth, pictureViewportHeight)
-    if (!gestureIdleTimer) {
-      updateSharpPreviews(expanded, camera, pictureViewportWidth, pictureViewportHeight)
-    }
-    updateVariantPictures(pictureViewportWidth, pictureViewportHeight)
+    const { leadX, leadY } = updateVariantPictures(pictureViewportWidth, pictureViewportHeight)
+    const pinching = Boolean(gestureIdleTimer && lastWheelKind === 'pinch')
+    updateSharpPreviews(expanded, displayedCamera, pictureViewportWidth, pictureViewportHeight, leadX, leadY, pinching, active)
   })
 }
 
@@ -419,26 +431,39 @@ function updateVariantPictures(width, height) {
     started = frame.useSharpPicture(true, area > 0) === true
   }
   if (deferred && !gestureIdleTimer) schedulePreviewUpdate()
+  return { leadX, leadY }
 }
 
-function position() {
+function position(fromWheel = false) {
   if (wheelFrame) cancelAnimationFrame(wheelFrame)
   wheelFrame = null
   lastWheelKind = null
-  drawCamera(camera)
+  drawCamera(camera, fromWheel)
 }
 
 function updateMapLayer(scale) {
-  // Promoting the entire map during a pinch can stall presentation. Reuse its
-  // current layer through reversals, but release it when zoomed far out.
+  // Promoting a huge multi-screen board explodes Chromium's tile rasterization
+  // during pinch-zoom. Keep large boards unpromoted; retain promotion only on
+  // compact boards where a single cached layer helps.
+  if (boardArea() > 8_000_000) {
+    map.removeAttribute('data-detail-scale')
+    return
+  }
   const density = scale * window.devicePixelRatio
   if (!gestureIdleTimer || density < .25) map.toggleAttribute('data-detail-scale', density >= .6)
 }
 
-function drawCamera(view) {
+function syncZoomPreset(scale) {
+  const percent = Math.round(scale * 100) + '%'
+  if (zoomPreset.options[0].textContent !== percent) zoomPreset.options[0].textContent = percent
+  const preset = presetScales.has(String(scale)) ? String(scale) : 'current'
+  if (zoomPreset.value !== preset) zoomPreset.value = preset
+}
+
+function drawCamera(view, fromWheel = false) {
   Object.assign(displayedCamera, view)
   updateMapLayer(view.scale)
-  projectCamera(view)
+  projectCamera(view, !fromWheel)
   sketches?.project(view)
   if (expanded && active) {
     const card = cards.get(active)
@@ -447,12 +472,8 @@ function drawCamera(view) {
     preview.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + view.scale + ')'
   }
   const percent = Math.round(view.scale * 100) + '%'
-  if (zoom.value !== percent) {
-    zoom.value = percent
-    zoomPreset.options[0].textContent = percent
-  }
-  const preset = presetScales.has(String(view.scale)) ? String(view.scale) : 'current'
-  if (zoomPreset.value !== preset) zoomPreset.value = preset
+  if (zoom.value !== percent) zoom.value = percent
+  if (!fromWheel) syncZoomPreset(view.scale)
   schedulePreviewUpdate()
 }
 
@@ -897,6 +918,7 @@ function prepare(frame) {
   next.className = 'flow-candidate'
   next.title = 'Preparing selected app frame'
   next.inert = true
+  next.style.colorScheme = frame.theme === 'dark' ? 'dark' : 'light'
   const view = viewOf(frame.id)
   sizeFrame(next, expanded ? presets[view.preset] : { width: preview.clientWidth, height: preview.clientHeight })
   if (document.body.hasAttribute('data-canvas-editor')) {
@@ -958,14 +980,28 @@ function clearHover() {
   if (candidate && !pendingCard) cancelCandidate()
 }
 
-async function activate(frame, expectedState, hoverOnly = false) {
+async function activate(frame, expectedState, hoverOnly = false, clickEvent = null) {
   if (resizing) return
   if (isScreenshotOnly(frame)) {
     if (!hoverOnly) message(frame.reopenReason || `${frame.label} is a screenshot-only preview.`)
     return false
   }
   ensureFlowMounted(frame.id)
-  if (!hoverOnly) pendingInspectTarget = null
+  if (!hoverOnly) {
+    pendingInspectTarget = null
+    pendingInspectPoint = null
+    if (clickEvent?.metaKey) {
+      const card = cards.get(frame.id)
+      const img = card?.sharpImage || (card?.image && !card.image.hidden ? card.image : null) || card?.button
+      const rect = img?.getBoundingClientRect()
+      if (rect && rect.width > 0 && rect.height > 0) {
+        pendingInspectPoint = {
+          rx: Math.max(0, Math.min(1, (clickEvent.clientX - rect.left) / rect.width)),
+          ry: Math.max(0, Math.min(1, (clickEvent.clientY - rect.top) / rect.height)),
+        }
+      }
+    }
+  }
   clearHoverTimers()
   navigationHover = null
   if (!expectedState && frame.id === active && !preview.style.visibility && routeOf(preview) === frame.route &&
@@ -976,6 +1012,18 @@ async function activate(frame, expectedState, hoverOnly = false) {
     if (!hoverOnly) {
       if (candidate) cancelCandidate()
       setFrameSelected(true)
+      if (pendingInspectPoint && preview.contentDocument?.defaultView && preview.dataset.inspectorDocument) {
+        const pt = pendingInspectPoint
+        pendingInspectPoint = null
+        const doc = preview.contentDocument
+        const target = window.LocalhostInspector?.pointedElement?.(doc, {
+          x: pt.rx * doc.defaultView.innerWidth,
+          y: pt.ry * doc.defaultView.innerHeight,
+        })
+        target?.dispatchEvent(new CustomEvent('select-inspector-variable-use', {
+          bubbles: true, composed: true, cancelable: true, detail: { floating: true },
+        }))
+      }
     }
     return true
   }
@@ -1030,6 +1078,7 @@ async function activate(frame, expectedState, hoverOnly = false) {
     return true
   } catch (error) {
     if (current()) {
+      pendingInspectPoint = null
       const suffix = error?.stage === 'redirect'
         ? ` (redirected to ${error.actualRoute} — sign in in App view to inspect live)`
         : error?.stage === 'control' && error.controlLabel
@@ -1037,7 +1086,18 @@ async function activate(frame, expectedState, hoverOnly = false) {
           : error?.stage === 'checkpoint'
             ? ' (expected state did not appear)'
             : ''
-      message('Could not reopen ' + frame.label + suffix)
+      const action = error?.stage === 'redirect' && error.actualRoute
+        ? {
+          label: 'Open App to sign in',
+          onClick: () => {
+            pendingAuthFrame = frame
+            message('')
+            preview.src = new URL(error.actualRoute, data.origin).href
+            if (expanded) toggleView()
+          },
+        }
+        : null
+      message('Could not reopen ' + frame.label + suffix, action)
     }
   } finally {
     if (current()) {
@@ -1197,6 +1257,11 @@ function toggleView() {
     if (!layoutVariantSections) refreshVariants()
     sizeFrame(preview, viewOf(active))
     syncLiveFrame()
+    if (pendingAuthFrame) {
+      const retry = pendingAuthFrame
+      pendingAuthFrame = null
+      void activate(retry)
+    }
   } else {
     setReview(false)
     clearFocusedSection()
@@ -1224,19 +1289,28 @@ function zoomCamera(scale, x, y) {
 }
 
 // Spread a packet across the shorter of its observed cadence and one 60 Hz frame.
-function drawWheelFrame() {
+let lastRafTime = 0
+function drawWheelFrame(frameTime) {
   wheelFrame = null
-  const elapsed = performance.now() - packetStart
-  const share = Math.min(1, .25 + .75 * elapsed / packetDuration)
+  const isRaf = typeof frameTime === 'number'
+  if (isRaf && lastRafTime) {
+    const rafDelta = frameTime - lastRafTime
+    if (rafDelta >= 4 && rafDelta <= 25) displayInterval = .75 * displayInterval + .25 * rafDelta
+  }
+  if (isRaf) lastRafTime = frameTime
+  const now = isRaf ? frameTime : performance.now()
+  const elapsed = Math.max(0, now - packetStart)
+  const firstStep = Math.min(.5, Math.max(.25, displayInterval / Math.max(packetDuration, displayInterval)))
+  const share = isRaf ? Math.min(1, firstStep + (1 - firstStep) * elapsed / packetDuration) : firstStep
   if (share >= 1) {
-    drawCamera(camera)
+    drawCamera(camera, true)
     return
   }
   drawCamera({
     x: packetFrom.x + (camera.x - packetFrom.x) * share,
     y: packetFrom.y + (camera.y - packetFrom.y) * share,
     scale: packetFrom.scale + (camera.scale - packetFrom.scale) * share,
-  })
+  }, true)
   wheelFrame = requestAnimationFrame(drawWheelFrame)
 }
 
@@ -1307,7 +1381,7 @@ function applyWheelMotion(event, x, y) {
     drawWheelFrame()
   } else {
     if (!sameGesture) sampleDisplayRefresh()
-    position()
+    position(true)
   }
   lastWheelKind = kind
   lastWheelX = dx
@@ -1411,9 +1485,12 @@ window.addEventListener('keydown', event => {
     if (variantWindow.overview.region) updateVariantPictures(pictureViewportWidth, pictureViewportHeight)
   }
 }, true)
+let cachedViewportRect
 function deferGestureWork() {
   if (!gestureIdleTimer) {
     map.removeAttribute('data-read-all-sections')
+    map.toggleAttribute('data-gesturing', true)
+    lastRafTime = 0
     clearHoverTimers()
     inspectHover = null
   }
@@ -1421,7 +1498,12 @@ function deferGestureWork() {
   deferredHover = null
   gestureIdleTimer = setTimeout(() => {
     gestureIdleTimer = null
+    cachedViewportRect = null
+    lastRafTime = 0
+    map.removeAttribute('data-gesturing')
     updateMapLayer(displayedCamera.scale)
+    projectCamera(displayedCamera, true)
+    syncZoomPreset(displayedCamera.scale)
     schedulePreviewUpdate()
     if (expanded && deferredHover && viewport.matches(':hover')) {
       warmAt(deferredHover.x, deferredHover.y, deferredHover.inspect)
@@ -1450,12 +1532,12 @@ viewport.addEventListener('wheel', event => {
   if (sketches?.dragging) { event.preventDefault(); return }
   if (!expanded || event.target.closest('#workspace-toolbar, #sketch-toolbar, #localhost-inspector-dock, #sketch-save, .sketch-text textarea')) return
   if (event.ctrlKey) {
-    const rect = viewport.getBoundingClientRect()
-    zoomAt(event, event.clientX - rect.x, event.clientY - rect.y, event.target.closest('.flow-frame'))
+    if (!gestureIdleTimer || !cachedViewportRect) cachedViewportRect = viewport.getBoundingClientRect()
+    zoomAt(event, event.clientX - cachedViewportRect.x, event.clientY - cachedViewportRect.y, event.target.closest('.flow-frame'))
   } else {
     panByWheel(event)
   }
-  warmAt(event.clientX, event.clientY, event.metaKey)
+  if (!(event.ctrlKey && event.deltaY > 0)) warmAt(event.clientX, event.clientY, event.metaKey)
 }, { passive: false })
 
 function fillsCanvas(card) {
@@ -1524,13 +1606,13 @@ function warmAt(x, y, inspect = false) {
       warmTimer = null
       if (!expanded || hoverCard !== card || pendingCard || resizing || isScreenshotOnly(frame)) return
       prepare(frame)
-    }, 60)
+    }, 320)
   }
   clearTimeout(activateTimer)
   if (fillsCanvas(card) && !isScreenshotOnly(frame)) {
     activateTimer = setTimeout(() => {
       if (stillOver() && fillsCanvas(card)) void activate(frame, undefined, true)
-    }, 140)
+    }, 400)
   }
 }
 
@@ -1664,7 +1746,16 @@ let stopContextTracking
 function watchLiveFrame(frame) {
   let connected
   function deliverPendingPick() {
-    const target = pendingInspectTarget
+    let target = pendingInspectTarget
+    if (!target && pendingInspectPoint && frame === preview && expanded && frame.contentDocument?.defaultView) {
+      const pt = pendingInspectPoint
+      pendingInspectPoint = null
+      const doc = frame.contentDocument
+      target = window.LocalhostInspector?.pointedElement?.(doc, {
+        x: pt.rx * doc.defaultView.innerWidth,
+        y: pt.ry * doc.defaultView.innerHeight,
+      })
+    }
     if (frame !== preview || !expanded || !target?.isConnected || target.ownerDocument !== frame.contentDocument) return
     pendingInspectTarget = null
     target.dispatchEvent(new CustomEvent('select-inspector-variable-use', {

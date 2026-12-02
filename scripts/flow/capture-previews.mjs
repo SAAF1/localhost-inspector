@@ -37,7 +37,7 @@ export async function verifyCaptureState(page, frame, origin) {
     surfaces.some(surface => surface.role === check.role && surface.label === check.label))
 }
 
-export async function encodeThumb(encoder, png, path, maxWidth = 360) {
+export async function encodeThumb(encoder, png, path, maxWidth = 640) {
   const encoded = await encoder.evaluate(async ({ base64, maxWidth }) => {
     const image = new Image()
     image.src = 'data:image/png;base64,' + base64
@@ -56,7 +56,7 @@ export async function encodeThumb(encoder, png, path, maxWidth = 360) {
   await rename(path + '.tmp', path)
 }
 
-export async function capture(page, encoder, output, file, overviewWidth) {
+export async function capture(page, encoder, output, file, overviewWidth, thumbFile) {
   await page.evaluate(settleVisuals)
   const { width, height } = page.viewportSize()
   const sharp = width * height * 4 <= 8_000_000
@@ -84,6 +84,7 @@ export async function capture(page, encoder, output, file, overviewWidth) {
     await writeFile(path + '.tmp', Buffer.from(encoded, 'base64'))
     await rename(path + '.tmp', path)
   }
+  if (thumbFile) await encodeThumb(encoder, png, join(output, thumbFile))
   return sharp ? sharpFile : undefined
 }
 
@@ -155,7 +156,8 @@ export async function capturePreviews(browser, output, map, contextOptions = {})
             stage = 'capture'
             const prefix = frame.id + '-' + preset
             const fixed = prefix + '.webp'
-            const sharp = await capture(page, encoder, output, fixed)
+            const thumbFile = preset === 'desktop' && frame.thumb ? frame.thumb : undefined
+            const sharp = await capture(page, encoder, output, fixed, undefined, thumbFile)
             const variants = (previews[frame.id] ??= {})
             variants[preset] = { fixed, sharp }
             stage = 'hug'

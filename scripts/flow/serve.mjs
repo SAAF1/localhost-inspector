@@ -243,8 +243,12 @@ async function serve(request, response) {
     data = asset.data
     type = asset.type
   }
-  response.writeHead(200, { 'content-type': type + (type.startsWith('text/') ? '; charset=utf-8' : ''),
-    'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }).end(data)
+  const isFrameImage = mapRoot && /^frame-\d+(\.png|-thumb\.webp|-(desktop|tablet|phone)(-hug)?(-2x)?\.webp)$/.test(path.slice(flowPath.length))
+  response.writeHead(200, {
+    'content-type': type + (type.startsWith('text/') ? '; charset=utf-8' : ''),
+    'cache-control': isFrameImage ? 'private, max-age=3600' : 'no-store',
+    'x-content-type-options': 'nosniff',
+  }).end(data)
 }
 
 function handleRequest(request, response) {

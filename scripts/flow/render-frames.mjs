@@ -16,7 +16,7 @@ export function canvasCamera(map) {
   const origin = { x: 0, y: 0 }
   const step = 2 ** 18
   let scale
-  return view => {
+  return (view, syncZoomVar = true) => {
     for (const axis of ['x', 'y']) {
       const world = -view[axis] / view.scale
       if (Math.abs(world - origin[axis]) > step) {
@@ -26,7 +26,7 @@ export function canvasCamera(map) {
     }
     const x = view.x + origin.x * view.scale
     const y = view.y + origin.y * view.scale
-    if (scale !== view.scale) {
+    if (syncZoomVar && scale !== view.scale && map.querySelector('.variant-section-focus')) {
       scale = view.scale
       map.style.setProperty('--canvas-zoom', String(scale))
     }
@@ -97,9 +97,9 @@ export function renderFrames(map, data, groups, activate, viewOf, previews, swit
     image.addEventListener('load', updatePreviewState)
     image.addEventListener('error', updatePreviewState)
     button.append(text, image, unavailable)
-    button.addEventListener('click', () => {
+    button.addEventListener('click', event => {
       if (card.hiddenControl) void switchToDesktop(frame.id)
-      else void activate(frame)
+      else void activate(frame, undefined, false, event)
     })
     const card = { id: frame.id, button, image, unavailable, updatePreviewState, hiddenControl: false,
       labelHeight: frameLabelHeight, desktop: frame.image, thumb: frame.thumb, file: null }
@@ -173,6 +173,10 @@ export function renderFrames(map, data, groups, activate, viewOf, previews, swit
     card.button.remove()
   }
 
+  let lastWireKey = ''
+  let allMounted = false
+  let boardArea = 0
+
   function drawWires(bounds) {
     let minX = Infinity, minY = Infinity
     const visible = []
@@ -187,13 +191,24 @@ export function renderFrames(map, data, groups, activate, viewOf, previews, swit
       if (lo < minX) minX = lo
       if (y < minY) minY = y
     }
-    if (!visible.length) { wirePath.removeAttribute('d'); wireLayer.style.display = 'none'; return }
-    wireLayer.style.display = ''
-    positionOnCanvas(wireLayer, minX, minY)
-    wirePath.setAttribute('d', visible.map(({ x1, x2, y }) => {
+    if (!visible.length) {
+      if (lastWireKey !== 'none') {
+        lastWireKey = 'none'
+        wirePath.removeAttribute('d')
+        wireLayer.style.display = 'none'
+      }
+      return
+    }
+    const d = visible.map(({ x1, x2, y }) => {
       const sx = x1 - minX, sy = y - minY, dist = x2 - x1
       return `M ${sx} ${sy + 48} V ${sy} H ${sx + dist} V ${sy + 46} m -13 -13 13 13 13 -13`
-    }).join(' '))
+    }).join(' ')
+    const key = `${minX},${minY}|${d}`
+    if (key === lastWireKey) return
+    lastWireKey = key
+    wireLayer.style.display = ''
+    positionOnCanvas(wireLayer, minX, minY)
+    wirePath.setAttribute('d', d)
   }
 
   function updateVisible(expanded, view, width, height) {
@@ -201,11 +216,14 @@ export function renderFrames(map, data, groups, activate, viewOf, previews, swit
     if (!expanded && data.frames.length >= 40) return
     const windowing = data.frames.length >= 40 && expanded && lastView && !map.hasAttribute('data-read-all-sections')
     if (!windowing) {
+      if (allMounted) return
       for (const heading of headings.values()) if (!mountedHeadings.has(heading)) { mountedHeadings.add(heading); map.append(heading) }
       for (const card of cards.values()) mountCard(card)
       drawWires(null)
+      allMounted = true
       return
     }
+    allMounted = false
     const { scale, x: vx, y: vy } = view
     const marginX = Math.min(1800, width / scale)
     const marginY = Math.min(1200, height / scale)
@@ -238,7 +256,9 @@ export function renderFrames(map, data, groups, activate, viewOf, previews, swit
   function layout(placeExtras) {
     cells.clear()
     headingRects.clear()
+    allMounted = false
     let y = 0
+    let maxRight = 0
     for (const group of groups) {
       const heading = headings.get(group)
       const groupY = y
@@ -277,15 +297,22 @@ export function renderFrames(map, data, groups, activate, viewOf, previews, swit
         const file = screenshotOnly
           ? (preset === 'desktop' && (card.thumb || card.desktop))
           : (fittingHug && saved.hug) || (useDesktopThumb ? card.thumb : saved?.fixed || (preset === 'desktop' && card.desktop))
-        const imageFile = screenshotOnly
+        const midFile = screenshotOnly
           ? (preset === 'desktop' && card.thumb ? card.desktop : undefined)
-          : (fittingHug && saved.hug ? saved.hugSharp : (saved?.sharp || (useDesktopThumb ? (saved?.fixed || card.desktop) : undefined)))
-        if (card.sharpFile !== imageFile) restoreStandardPreview(card)
-        card.sharpFile = imageFile
+          : (useDesktopThumb ? (saved?.fixed || card.desktop) : undefined)
+        const imageFile = screenshotOnly
+          ? undefined
+          : (fittingHug && saved.hug ? saved.hugSharp : saved?.sharp)
+        if (card.sharpFile !== imageFile || card.midFile !== midFile) restoreStandardPreview(card)
+        card.midFile = midFile || undefined
+        card.sharpFile = imageFile || undefined
         card.file = file || null
         if (mountedCards.has(card)) applyCardSrc(card)
+        const imgHeight = fittingHug || mode === 'fixed' ? height : fixedHeight
+        card.imageWidth = width
+        card.imageHeight = imgHeight
         card.image.width = width
-        card.image.height = fittingHug || mode === 'fixed' ? height : fixedHeight
+        card.image.height = imgHeight
         card.unavailable.style.height = cardHeight + 'px'
         card.button.style.minHeight = cardHeight + card.labelHeight + 'px'
         cellsIn(x, y, x + width, y + cardHeight + card.labelHeight, key => {
@@ -295,14 +322,16 @@ export function renderFrames(map, data, groups, activate, viewOf, previews, swit
         })
         const occupied = placeExtras?.(card)
         x += width + frameGap + ((occupied?.slotWidth ?? width) + frameGap) * (occupied?.columns ?? 0)
+        if (x > maxRight) maxRight = x
         rowHeight = Math.max(rowHeight, cardHeight + card.labelHeight + (occupied?.extraHeight ?? 0))
       }
       if (heading) headingRects.set(heading, { left: 0, right: Math.max(x, 1200), y: groupY })
       y += rowHeight + 320
     }
+    boardArea = maxRight * y
     if (lastView) updateVisible(true, lastView.view, lastView.width, lastView.height)
     else drawWires(null)
   }
   layout()
-  return { cards, headings, layout, updateVisible, ensureMounted }
+  return { cards, headings, layout, updateVisible, ensureMounted, boardArea: () => boardArea }
 }

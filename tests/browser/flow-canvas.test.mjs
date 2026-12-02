@@ -1,5 +1,12 @@
 import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { createServer as createNetServer } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import test from 'node:test'
+import { chromium } from 'playwright'
 import { createHarness } from './harness.mjs'
 
 test('a saved Canvas edit detaches from a same-URL lookalike and returns to the verified view', async () => {
@@ -1225,11 +1232,12 @@ test('large mapped flow boards window offscreen frames, consolidate wires into o
     await h.open()
     await h.page.locator('#flow-toggle').click()
     await h.page.locator('#map button.flow-frame').first().waitFor()
+    await h.page.getByRole('combobox', { name: 'Canvas zoom' }).selectOption('0.1')
     await h.page.waitForTimeout(200)
     const mountedCount = await h.page.locator('#map button.flow-frame').count()
     const svgCount = await h.page.locator('#map svg.connections').count()
     const firstSrc = await h.page.locator('#map button.flow-frame').first().locator('img').getAttribute('src')
-    assert.ok(mountedCount > 0 && mountedCount < 120, `expected bounded DOM mount (<120 of 1200), got ${mountedCount}`)
+    assert.ok(mountedCount > 0 && mountedCount < 160, `expected bounded DOM mount (<160 of 1200), got ${mountedCount}`)
     assert.equal(svgCount, 1, 'all 1000 observed connections share one consolidated SVG layer')
     assert.match(firstSrc || '', /thumb\.webp$/, 'overview renders compact thumb.webp first')
     await h.page.getByRole('combobox', { name: 'Canvas zoom' }).selectOption('1')
@@ -1238,4 +1246,80 @@ test('large mapped flow boards window offscreen frames, consolidate wires into o
     const expandedCount = await h.page.locator('#map button.flow-frame').count()
     assert.equal(expandedCount, 1200, 'Tab expands offscreen frames for keyboard traversal')
   } finally { await h.close() }
+})
+
+test('cold Command-click selects the clicked layer on a mapped frame, caches frame images, and offers App sign-in on auth redirects', async t => {
+  const temp = await mkdtemp(join(tmpdir(), 'inspector-cold-pick-'))
+  t.after(() => rm(temp, { recursive: true, force: true }))
+  const app = join(temp, 'app')
+  const mapDir = join(temp, 'map')
+  await Promise.all([mkdir(app, { recursive: true }), mkdir(join(mapDir, 'variants'), { recursive: true })])
+  const listener = createNetServer()
+  listener.listen(0, '127.0.0.1')
+  await once(listener, 'listening')
+  const port = listener.address().port
+  await new Promise(resolve => listener.close(resolve))
+  const png1x1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGP4DwQACfsD/fteaysAAAAASUVORK5CYII=', 'base64')
+  const spaHtml = `<!doctype html><main id="root"></main><script>
+    const p = location.pathname;
+    const root = document.getElementById('root');
+    if (p === '/target') {
+      root.innerHTML = '<h1>Target</h1><button id="hero-btn" style="position:fixed;inset:0;width:100vw;height:100vh;font-size:24px">Hero CTA</button>';
+    } else if (p === '/gated') {
+      history.replaceState(null, '', '/login');
+      root.innerHTML = '<h1>Sign in</h1>';
+    } else {
+      root.innerHTML = '<h1>Home</h1>';
+    }
+  </script>`
+  await Promise.all([
+    writeFile(join(app, 'index.html'), spaHtml),
+    writeFile(join(mapDir, 'frame-1.png'), png1x1),
+    writeFile(join(mapDir, 'frame-2.png'), png1x1),
+    writeFile(join(mapDir, 'frame-3.png'), png1x1),
+    writeFile(join(mapDir, 'canvas-project.json'), JSON.stringify({ version: 1 })),
+    writeFile(join(mapDir, 'map.json'), JSON.stringify({
+      origin: `http://127.0.0.1:${port}`,
+      viewport: { width: 800, height: 450 },
+      frames: [
+        { id: 'home', label: 'Home', route: '/', heading: 'Home', image: 'frame-1.png', steps: [], checkpoint: [] },
+        { id: 'target', label: 'Target', route: '/target', heading: 'Target', image: 'frame-2.png', steps: [], checkpoint: [] },
+        { id: 'gated', label: 'Gated', route: '/gated', heading: 'Gated', image: 'frame-3.png', steps: [], checkpoint: [] },
+      ],
+      connections: [],
+    })),
+  ])
+  const host = spawn(process.execPath, ['scripts/flow/serve.mjs', app, String(port), mapDir])
+  t.after(() => host.kill())
+  await Promise.race([once(host.stdout, 'data'), once(host, 'exit').then(([code]) => {
+    throw Error('Canvas server failed to start: ' + code)
+  })])
+  const browser = await chromium.launch({ headless: true, ...(process.env.INSPECTOR_BROWSER ? { executablePath: process.env.INSPECTOR_BROWSER } : {}) })
+  t.after(() => browser.close())
+  const page = await browser.newPage({ viewport: { width: 1400, height: 900 } })
+  const pageErrors = []
+  page.on('pageerror', err => pageErrors.push(err.message))
+  await page.addInitScript(() => {
+    const attach = Element.prototype.attachShadow
+    Element.prototype.attachShadow = function (options) {
+      return attach.call(this, this.id === 'localhost-inspector' ? { ...options, mode: 'open' } : options)
+    }
+  })
+  const baseUrl = `http://127.0.0.1:${port}/__inspector-flow/`
+  const imgResp = await page.request.get(`${baseUrl}frame-2.png`)
+  assert.equal(imgResp.headers()['cache-control'], 'private, max-age=3600', 'frame images are cached by the browser')
+  await page.goto(baseUrl)
+  await page.locator('#flow-toggle').click()
+  const targetCard = page.locator('[data-frame="target"]')
+  await targetCard.waitFor()
+  await targetCard.locator('img').click({ modifiers: ['Meta'] })
+  await page.locator('#localhost-inspector #selected-name').filter({ hasText: 'Hero CTA' }).waitFor({ timeout: 6000 })
+  await page.keyboard.press('Escape')
+  const gatedCard = page.locator('[data-frame="gated"]')
+  await gatedCard.press('Enter')
+  const signInBtn = page.locator('#notice .notice-action').filter({ hasText: 'Open App to sign in' })
+  await signInBtn.waitFor({ timeout: 9000 })
+  await signInBtn.click()
+  await page.waitForFunction(() => !document.body.hasAttribute('data-expanded'))
+  assert.deepEqual(pageErrors, [])
 })

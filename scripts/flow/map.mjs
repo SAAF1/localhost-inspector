@@ -148,6 +148,16 @@ async function waitSurfaceDelta(page, route, baseSurfaces, baseId, actionLabel) 
 }
 
 async function observeInteraction(page, route, steps, parentId, seenStates, depth, baseline, reuseCurrent = false, startStep = 0) {
+  if (!reuseCurrent && baseline?.storage) {
+    await page.evaluate(snapshot => {
+      try {
+        localStorage.clear()
+        for (const [k, v] of snapshot.local) localStorage.setItem(k, v)
+        sessionStorage.clear()
+        for (const [k, v] of snapshot.session) sessionStorage.setItem(k, v)
+      } catch { /* Opaque or restricted storage. */ }
+    }, baseline.storage).catch(() => {})
+  }
   const before = reuseCurrent && baseline ? { surfaces: baseline.surfaces } : await open(page, route)
   const guardWrites = req => (['GET', 'HEAD', 'OPTIONS'].includes(req.request().method()) ? req.fallback() : req.abort()).catch(() => {})
   await page.route('**/*', guardWrites)
@@ -237,7 +247,11 @@ try {
       }
       if (claimedRoutes.has(targetRoute)) return
       claimedRoutes.add(targetRoute)
-      const baseline = { surfaces: observed.surfaces, surfacesKey: JSON.stringify(observed.surfaces), theme: await readThemeFlags(page) }
+      const storage = await page.evaluate(() => ({
+        local: Object.entries(localStorage),
+        session: Object.entries(sessionStorage),
+      })).catch(() => null)
+      const baseline = { surfaces: observed.surfaces, surfacesKey: JSON.stringify(observed.surfaces), theme: await readThemeFlags(page), storage }
       const base = await capture(page, targetRoute, observed.heading, [], observed.surfaces, observed.heading)
       frameForRoute.set(targetRoute, base.id)
       if (actual !== route) frameForRoute.set(route, base.id)

@@ -1,6 +1,8 @@
-const nearViewport = 160
-const maxImages = 4
-const maxDecodedBytes = 48 * 1024 * 1024
+const nearViewport = 360
+const maxImages = 8
+const maxDecodedBytes = 64 * 1024 * 1024
+const maxCacheBytes = 96 * 1024 * 1024
+const maxConcurrent = 2
 
 export function restoreStandardPreview(card) {
   if (!card.sharpImage) return
@@ -12,64 +14,171 @@ export function restoreStandardPreview(card) {
 export function createSharpPreviews(cards) {
   const requests = new Map()
   const failed = new WeakMap()
+  const decodedCache = new Map()
+  const queue = []
+  let cachedBytes = 0
+  let inFlight = 0
+  let frozen = false
+
+  function imageBytes(card, file) {
+    const w = card.imageWidth || card.image.width
+    const h = card.imageHeight || card.image.height
+    return w * h * (/-2x\.webp$/.test(file) ? 16 : 4)
+  }
+
+  function rememberDecoded(file, image, bytes) {
+    const existing = decodedCache.get(file)
+    if (existing) {
+      cachedBytes -= existing.bytes
+      decodedCache.delete(file)
+    }
+    decodedCache.set(file, { image, bytes })
+    cachedBytes += bytes
+    while (cachedBytes > maxCacheBytes && decodedCache.size > 1) {
+      const [oldestFile, oldest] = decodedCache.entries().next().value
+      decodedCache.delete(oldestFile)
+      cachedBytes -= oldest.bytes
+    }
+  }
 
   function clear(card) {
     const request = requests.get(card)
     requests.delete(card)
+    const idx = queue.findIndex(item => item.card === card)
+    if (idx !== -1) queue.splice(idx, 1)
     restoreStandardPreview(card)
-    request?.image.removeAttribute('src')
+    if (request && !decodedCache.has(request.file)) request.image.removeAttribute('src')
   }
 
-  function load(card) {
-    const file = card.sharpFile
-    const image = new Image(card.image.width, card.image.height)
+  function applyImage(card, image) {
+    image.width = card.imageWidth || card.image.width
+    image.height = card.imageHeight || card.image.height
+    const target = card.sharpImage || card.image
+    if (target !== image) target.replaceWith(image)
+    card.sharpImage = image
+    card.updatePreviewState()
+  }
+
+  function startDecode(card, file, bytes) {
+    if (!file || requests.get(card)?.file === file || !card.button.isConnected) return
+    const w = card.imageWidth || card.image.width
+    const h = card.imageHeight || card.image.height
+    const image = new Image(w, h)
     image.alt = ''
     image.decoding = 'async'
     image.src = './' + file
-    const request = { file, image }
+    const request = { file, image, ready: false }
     requests.set(card, request)
+    inFlight++
     void image.decode().then(() => {
-      if (requests.get(card) !== request || card.sharpFile !== file) return
-      card.image.replaceWith(image)
-      card.sharpImage = image
-      card.updatePreviewState()
+      rememberDecoded(file, image, bytes)
+      if (requests.get(card) !== request || !card.button.isConnected) return
+      request.ready = true
+      if (!frozen) applyImage(card, image)
     }).catch(() => {
       if (requests.get(card) !== request) return
       failed.set(card, file)
-      clear(card)
+      if (!frozen) clear(card)
+      else requests.delete(card)
+    }).finally(() => {
+      inFlight--
+      drain()
     })
   }
 
-  return function update(expanded, camera, width, height) {
+  function drain() {
+    while (!frozen && inFlight < maxConcurrent && queue.length) {
+      const { card, file, bytes } = queue.shift()
+      if (requests.get(card)?.file !== file && card.button.isConnected) startDecode(card, file, bytes)
+    }
+  }
+
+  function chooseTargetFile(card, density, currentFile) {
+    const displayedWidth = (card.imageWidth || card.width) * density
+    const hasMid = Boolean(card.midFile && card.file !== card.midFile && failed.get(card) !== card.midFile)
+    const hasSharp = Boolean(card.sharpFile && card.file !== card.sharpFile && failed.get(card) !== card.sharpFile)
+    if (hasMid) {
+      // 3-tier ladder for thumb-backed cards: thumb (~640px) -> 1x (~1440px) -> 2x (~2880px).
+      if (hasSharp && (displayedWidth >= 1550 || (currentFile === card.sharpFile && displayedWidth >= 1350))) {
+        return card.sharpFile
+      }
+      if (displayedWidth >= 720 || (currentFile && displayedWidth >= 600)) {
+        return card.midFile
+      }
+      return null
+    }
+    if (!hasSharp) return null
+    // 2-tier ladder for 1x-backed cards (no separate thumbnail): preserve existing 0.73 / 0.60 hysteresis.
+    if (density >= .73 || (currentFile === card.sharpFile && density >= .6)) return card.sharpFile
+    return null
+  }
+
+  function load(card, file, bytes) {
+    const existing = requests.get(card)
+    if (existing?.file === file) {
+      if (existing.ready && card.sharpImage !== existing.image) applyImage(card, existing.image)
+      return
+    }
+    const cached = decodedCache.get(file)
+    if (cached && cached.image.complete && cached.image.naturalWidth > 0 && (!cached.image.isConnected || card.sharpImage === cached.image)) {
+      rememberDecoded(file, cached.image, cached.bytes)
+      requests.set(card, { file, image: cached.image, ready: true })
+      applyImage(card, cached.image)
+      return
+    }
+    if (inFlight < maxConcurrent) startDecode(card, file, bytes)
+    else queue.push({ card, file, bytes })
+  }
+
+  return function update(expanded, camera, width, height, leadX = 0, leadY = 0, freezeDom = false, activeId = null) {
+    frozen = freezeDom
+    if (freezeDom) return
     const density = camera.scale * window.devicePixelRatio
     const candidates = []
-    if (expanded && density >= .6) {
+    if (expanded) {
       for (const card of cards.values()) {
-        if (!card.button.isConnected || !card.sharpFile || failed.get(card) === card.sharpFile) continue
-        if (density < .73 && requests.get(card)?.file !== card.sharpFile) continue
+        if (!card.button.isConnected || card.id === activeId) continue
+        const currentFile = requests.get(card)?.file
+        const targetFile = chooseTargetFile(card, density, currentFile)
+        if (!targetFile) continue
+        const w = card.imageWidth || card.width
+        const h = card.imageHeight || card.image.height
         const left = camera.x + card.x * camera.scale
         const top = camera.y + (card.y + card.labelHeight) * camera.scale
-        const right = left + card.width * camera.scale
-        const bottom = top + card.image.height * camera.scale
-        if (right < -nearViewport || left > width + nearViewport ||
-            bottom < -nearViewport || top > height + nearViewport) continue
+        const right = left + w * camera.scale
+        const bottom = top + h * camera.scale
+        const inView = !(right < -nearViewport || left > width + nearViewport ||
+          bottom < -nearViewport || top > height + nearViewport)
+        const ahead = Boolean(leadX || leadY) && !(right + leadX < -nearViewport || left + leadX > width + nearViewport ||
+          bottom + leadY < -nearViewport || top + leadY > height + nearViewport)
+        if (!inView && !ahead) continue
         const visibleWidth = Math.max(0, Math.min(right, width) - Math.max(left, 0))
         const visibleHeight = Math.max(0, Math.min(bottom, height) - Math.max(top, 0))
-        candidates.push({ card, area: visibleWidth * visibleHeight, bytes: card.image.width * card.image.height * 16 })
+        const area = visibleWidth * visibleHeight
+        candidates.push({ card, file: targetFile, tier: area > 0 ? 2 : ahead ? 1 : 0, area, bytes: imageBytes(card, targetFile) })
       }
     }
-    candidates.sort((a, b) => b.area - a.area)
-    const wanted = new Set()
+    candidates.sort((a, b) => b.tier - a.tier || b.area - a.area)
+    const wanted = new Map()
     let bytes = 0
     for (const candidate of candidates) {
       if (wanted.size === maxImages) break
       if (bytes + candidate.bytes > maxDecodedBytes) continue
-      wanted.add(candidate.card)
+      wanted.set(candidate.card, candidate)
       bytes += candidate.bytes
     }
     for (const [card, request] of requests) {
-      if (!wanted.has(card) || request.file !== card.sharpFile) clear(card)
+      const target = wanted.get(card)
+      if (!target) clear(card)
+      else if (request.file !== target.file && !decodedCache.has(target.file)) {
+        // Keep current image visible while the next tier decodes cleanly.
+        if (!request.ready) clear(card)
+      }
     }
-    for (const card of wanted) if (!requests.has(card)) load(card)
+    queue.length = 0
+    for (const { card, file, bytes: itemBytes } of wanted.values()) {
+      load(card, file, itemBytes)
+    }
+    drain()
   }
 }
