@@ -301,7 +301,7 @@ test('mapper supports --storage-state session attach, --themes light,dark sweeps
     const empty = frames.find(f => f.edgeState === 'empty')
     const err = frames.find(f => f.edgeState === 'error')
     assert.equal(base?.label, 'Items', 'authenticated route reached via --storage-state')
-    assert.ok(dark && dark.reopenable === false, 'dark theme frame captured and marked screenshot-only')
+    assert.ok(dark && dark.reopenable !== false, 'dark theme frame captured as live-reopenable with theme metadata')
     assert.ok(empty && empty.reopenable === false, 'empty edge-state frame captured and marked screenshot-only')
     assert.ok(err && err.reopenable === false, 'error edge-state frame captured and marked screenshot-only')
     assert.ok(connections.some(e => e.from === base.id && e.to === dark.id && e.action === 'Dark theme'))

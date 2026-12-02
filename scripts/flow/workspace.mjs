@@ -1,6 +1,7 @@
 import { connectSketch } from './sketch.mjs'
 import { VariantOverview } from './variant-overview.mjs'
 import { createVariantReview } from './variant-review.mjs'
+import './dom.js'
 import './tooltip.js'
 import { VariantWindow, WindowedVariant } from './variant-window.mjs'
 import { prepareWorkspaceInspector } from './inspector-request.mjs'
@@ -9,8 +10,9 @@ import { addLinkedFrame, addVariantFrame, localPreviewUrl, proposalEntry, resolv
 import { connectSidebar } from './workspace-sidebar.mjs'
 import { canvasCamera, frameGap, flowHeadingSpace, groupFlowFrames, renderFrames } from './render-frames.mjs'
 import { flowRoute, observeSurfaces } from './page-state.mjs'
-import { matchesCheckpoint, replayFrame, waitFor } from './replay.mjs'
+import { hasRenderedText, isAuthRoute, matchesCheckpoint, replayFrame, replayStepsAndCheckpoint, resetScrollPositions, routesEquivalent, waitFor } from './replay.mjs'
 import { contentOverflow, fitFrame, framePresets, sizeFrame } from './frame-view.mjs'
+import { applyFrameTheme } from './frame-theme.mjs'
 import { createSharpPreviews } from './sharp-previews.mjs'
 import { connectCanvasBackground, connectViewControls, followVisibleViewport } from './view-controls.mjs'
 
@@ -171,7 +173,7 @@ function mappedRoute(route) {
   return flowRoute(address)
 }
 const framesByRoute = Map.groupBy(data.frames, frame => frame.route)
-const isScreenshotOnly = frame => Boolean(frame && (frame.reopenable === false || (frame.theme && frame.theme !== 'light') || frame.edgeState))
+const isScreenshotOnly = frame => Boolean(frame && (frame.edgeState || (frame.reopenable === false && !frame.theme)))
 const frameStates = new Map(await Promise.all(data.frames.filter(frame => scenarioRoutes.has(frame.route)).map(async frame => {
   const extra = frame.theme || frame.edgeState ? [frame.theme ?? null, frame.edgeState ?? null] : []
   const state = new TextEncoder().encode(JSON.stringify(frame.steps.length
@@ -835,21 +837,24 @@ function setPending(card, destination) {
   refreshViewControls()
 }
 
-const isReopenableBase = frame => !frame.steps.length && frame.reopenable !== false && !frame.theme && !frame.edgeState
+const frameThemeOf = frame => frame?.theme || 'light'
+const liveThemeOf = doc => doc?.defaultView?.__liFrameTheme?.mode || 'light'
+const isReopenableBase = (frame, theme = 'light') => !frame.steps.length && !isScreenshotOnly(frame) && frameThemeOf(frame) === theme
 
 function currentFrame() {
   const route = routeOf(preview)
   const doc = preview.contentDocument
   if (!route || !doc?.body?.innerText.trim()) return
-  const onRoute = (framesByRoute.get(mappedRoute(route)) ?? []).filter(frame => frame.reopenable !== false && !frame.theme && !frame.edgeState)
+  const theme = liveThemeOf(doc)
+  const onRoute = (framesByRoute.get(mappedRoute(route)) ?? []).filter(frame => !isScreenshotOnly(frame) && frameThemeOf(frame) === theme)
   if (!onRoute.length && route.includes('?')) {
-    return data.frames.find(frame => frame.route === route.split('?')[0] && isReopenableBase(frame))
+    return data.frames.find(frame => frame.route === route.split('?')[0] && isReopenableBase(frame, theme))
   }
   const surfaces = observeSurfaces(doc)
   const exact = onRoute.filter(frame => frame.steps.length && matchesCheckpoint(doc, frame, surfaces))
   if (exact.length === 1) return exact[0]
-  if (exact.length > 1) return exact.find(frame => frame.id === active) ?? onRoute.find(isReopenableBase)
-  return onRoute.find(isReopenableBase)
+  if (exact.length > 1) return exact.find(frame => frame.id === active) ?? onRoute.find(frame => isReopenableBase(frame, theme))
+  return onRoute.find(frame => isReopenableBase(frame, theme))
 }
 
 function verifiedFrameState(frame) {
@@ -857,8 +862,9 @@ function verifiedFrameState(frame) {
   if (!scenarioRoutes.has(route)) return undefined
   const doc = frame.contentDocument
   if (!doc?.body) return 'unverified'
+  const theme = liveThemeOf(doc)
   const surfaces = observeSurfaces(doc)
-  const onRoute = data.frames.filter(item => item.route === route && item.reopenable !== false && !item.theme && !item.edgeState)
+  const onRoute = data.frames.filter(item => item.route === route && !isScreenshotOnly(item) && frameThemeOf(item) === theme)
   const scenarios = onRoute.filter(item => item.steps.length)
   const matches = scenarios.filter(item => matchesCheckpoint(doc, item, surfaces))
   // An empty checkpoint can only distinguish a scenario by a different heading.
@@ -886,6 +892,7 @@ function syncLiveFrame() {
     return
   }
   setActive(frame.id)
+  if (preview.contentDocument) applyFrameTheme(preview.contentDocument, frame.theme || 'light')
   showLinkedFrame()
   sizeFrame(preview, viewOf(frame.id))
   if (!keepReloadedPosition) {
@@ -921,32 +928,42 @@ function prepare(frame) {
   next.style.colorScheme = frame.theme === 'dark' ? 'dark' : 'light'
   const view = viewOf(frame.id)
   sizeFrame(next, expanded ? presets[view.preset] : { width: preview.clientWidth, height: preview.clientHeight })
-  if (document.body.hasAttribute('data-canvas-editor')) {
-    next.addEventListener('load', () => {
-      if (!current() || next === preview) return
-      const doc = next.contentDocument
-      if (!doc?.head || doc.URL === 'about:blank') return
+  next.addEventListener('load', () => {
+    if (!current()) return
+    const doc = next.contentDocument
+    if (!doc || doc.URL === 'about:blank') return
+    applyFrameTheme(doc, frame.theme || 'light')
+    if (document.body.hasAttribute('data-canvas-editor') && next !== preview && doc.head) {
       for (const name of ['workspace-editor.mjs', 'variant-editor.mjs', 'inspector-request.mjs', 'component-preview.js', 'variant-runtime.mjs']) {
         const link = doc.createElement('link')
         link.rel = 'modulepreload'
         link.href = '/__inspector-flow/' + name
         doc.head.append(link)
       }
-    }, { once: true })
-  }
+    }
+  }, { once: true })
   next.src = frame.route
   preview.after(next)
   async function replay() {
     const doc = await replayFrame(next, frame, current)
-    if (view.mode === 'fixed') return view
-    const fitted = await fitFrame(next, frame, { preset: view.preset, mode: 'hug' }, presets[view.preset], current)
-    if (fitted) return fitted
-    sizeFrame(next, presets[view.preset])
-    await waitFor(() => doc === next.contentDocument && matchesCheckpoint(doc, frame), current)
-    return { ...presets[view.preset], preset: view.preset, mode: 'fixed' }
+    applyFrameTheme(doc, frame.theme || 'light')
+    let result
+    if (view.mode === 'fixed') result = view
+    else {
+      const fitted = await fitFrame(next, frame, { preset: view.preset, mode: 'hug' }, presets[view.preset], current)
+      if (fitted) result = fitted
+      else {
+        sizeFrame(next, presets[view.preset])
+        await waitFor(() => doc === next.contentDocument && matchesCheckpoint(doc, frame), current)
+        result = { ...presets[view.preset], preset: view.preset, mode: 'fixed' }
+      }
+    }
+    entry.readyDone = true
+    return result
   }
   let ready
-  preparation = { frame, next, current, get ready() { return ready ??= replay() } }
+  const entry = { frame, next, current, readyDone: false, get ready() { return ready ??= replay() } }
+  preparation = entry
   return preparation
 }
 
@@ -980,6 +997,219 @@ function clearHover() {
   if (candidate && !pendingCard) cancelCandidate()
 }
 
+let spaMisses = 0
+let spaConfirmed = false
+
+function allowedSurfacesFor(frame) {
+  const allowed = [...(frame.checkpoint ?? [])]
+  if (frame.steps.length) {
+    for (const candidate of data.frames) {
+      if (!candidate.steps.length && candidate.route === frame.route && candidate.checkpoint?.length) {
+        allowed.push(...candidate.checkpoint)
+      }
+    }
+  }
+  return allowed
+}
+
+function hasUnrelatedSurfaces(doc, allowed) {
+  return observeSurfaces(doc).some(surface =>
+    surface.role !== 'tabpanel' && surface.role !== 'selected-tab' &&
+    !allowed.some(item => item.role === surface.role && item.label === surface.label))
+}
+
+function deliverInspectPoint(iframe) {
+  if (!pendingInspectPoint || !iframe.contentDocument?.defaultView || !iframe.dataset.inspectorDocument) return
+  const pt = pendingInspectPoint
+  pendingInspectPoint = null
+  const doc = iframe.contentDocument
+  const pointed = doc.defaultView?.LocalhostInspector?.pointedElement ?? window.LocalhostInspector?.pointedElement
+  const target = pointed?.(doc, {
+    x: pt.rx * doc.defaultView.innerWidth,
+    y: pt.ry * doc.defaultView.innerHeight,
+  })
+  target?.dispatchEvent(new CustomEvent('select-inspector-variable-use', {
+    bubbles: true, composed: true, cancelable: true, detail: { floating: true },
+  }))
+}
+
+let spaReuseRequest = 0
+
+function isPushStatePatched(win) {
+  try {
+    return Boolean(win && win.history?.pushState !== win.History?.prototype?.pushState)
+  } catch { return false }
+}
+
+function isCandidateLoaded(prep) {
+  if (!prep) return false
+  if (prep.readyDone) return true
+  try {
+    const doc = prep.next?.contentDocument
+    return Boolean(doc && doc.readyState === 'complete' && hasRenderedText(doc) &&
+      routesEquivalent(flowRoute(doc.location), prep.frame.route) &&
+      !prep.frame.steps.length && matchesCheckpoint(doc, prep.frame))
+  } catch { return false }
+}
+
+function canFastSpaHover(frame) {
+  if (!expanded || spaMisses >= 2 || !preview.dataset.inspectorDocument) return false
+  if (frame.kind === 'component-matrix' || currentFrame()?.kind === 'component-matrix') return false
+  const win = preview.contentWindow
+  const prevRoute = routeOf(preview)
+  if (!win || !prevRoute || isAuthRoute(prevRoute)) return false
+  return prevRoute === frame.route || spaConfirmed || isPushStatePatched(win)
+}
+
+async function trySpaReuse(frame, expectedState, hoverOnly, viewBeforeActivation) {
+  // Yield to a staged candidate only if it has already finished loading.
+  // An unfinished hover candidate must never veto a faster live SPA transition,
+  // and must stay intact so fallback prepare(frame) reuses it if SPA reuse fails.
+  if (!expanded || (preparation && preparation.frame.id === frame.id && isCandidateLoaded(preparation))) return null
+  if (frame.kind === 'component-matrix' || currentFrame()?.kind === 'component-matrix') return null
+  const doc = preview.contentDocument
+  const win = doc?.defaultView
+  const prevRoute = routeOf(preview)
+  if (!doc || !win || !prevRoute || isAuthRoute(prevRoute)) return null
+  const sameRoute = prevRoute === frame.route
+  if (!sameRoute && (!preview.dataset.inspectorDocument || spaMisses >= 2)) return null
+  const attached = document.body.hasAttribute('data-inspector-watching') || document.body.hasAttribute('data-canvas-editor')
+  if (attached && !preview.dataset.inspectorDocument) return null
+  const keepSameCandidate = preparation?.frame.id === frame.id
+  if (!keepSameCandidate) {
+    request++
+    candidate?.inspectorStartup?.cancel()
+    candidate?.remove()
+    candidate = null
+    preparation = null
+  }
+  const signal = request
+  const spaSignal = ++spaReuseRequest
+  const current = () => signal === request && spaSignal === spaReuseRequest
+  const prevTheme = currentFrame()?.theme || 'light'
+  const prevVisibility = preview.style.visibility
+  const prevView = active ? viewOf(active) : viewBeforeActivation
+  const targetView = viewOf(frame.id)
+  const prevState = win.history.state
+  const pushPatched = isPushStatePatched(win)
+  preview.style.visibility = 'hidden'
+  contextTransitions++
+  try {
+    sizeFrame(preview, presets[targetView.preset])
+    applyFrameTheme(doc, frame.theme || 'light')
+    if (sameRoute) {
+      const allowed = allowedSurfacesFor(frame)
+      if (hasUnrelatedSurfaces(doc, allowed)) {
+        const target = doc.activeElement && doc.activeElement !== doc.body ? doc.activeElement : doc.body
+        target?.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }))
+        try {
+          await waitFor(() => routeOf(preview) !== prevRoute || !hasUnrelatedSurfaces(doc, allowed), current, () => doc, 200)
+        } catch { /* Fall through to check below. */ }
+        if (!current()) return false
+      }
+      if (routeOf(preview) !== prevRoute || hasUnrelatedSurfaces(doc, allowed)) throw Error('unrelated-surfaces')
+      // Ensure base-route surfaces (e.g. a parent Settings dialog) were not dismissed.
+      const baseSurfaces = data.frames.find(f => !f.steps.length && f.route === frame.route && f.checkpoint?.length)?.checkpoint
+      if (baseSurfaces?.length && !matchesCheckpoint(doc, { ...frame, heading: null, checkpoint: baseSurfaces })) {
+        throw Error('base-surface-missing')
+      }
+    } else {
+      let structuralChange = false
+      const isAppNode = node => {
+        const el = node?.nodeType === 1 ? node : node?.parentElement
+        return Boolean(el && !String(el.id || '').startsWith('localhost-inspector') && !el.closest?.('[id^="localhost-inspector"]'))
+      }
+      const observer = new win.MutationObserver(records => {
+        for (const r of records) {
+          if (r.type === 'characterData' && isAppNode(r.target)) { structuralChange = true; return }
+          if (r.type !== 'childList') continue
+          for (const n of r.addedNodes) if (isAppNode(n)) { structuralChange = true; return }
+          for (const n of r.removedNodes) if (isAppNode(n)) { structuralChange = true; return }
+        }
+      })
+      if (doc.body) observer.observe(doc.body, { childList: true, characterData: true, subtree: true })
+      let popstateTimer = null
+      const dispatchPopstate = () => {
+        try { win.dispatchEvent(new win.PopStateEvent('popstate', { state: win.history.state })) }
+        catch { /* Frame navigated or closed. */ }
+      }
+      const expectAuth = isAuthRoute(frame.route)
+      try {
+        win.history.pushState({}, '', frame.route)
+        if (!pushPatched) {
+          popstateTimer = win.setTimeout(dispatchPopstate, 0)
+        } else {
+          // Routers like TanStack History listen directly to pushState; only send a
+          // fallback popstate if a patched pushState (e.g. telemetry wrapper) didn't render.
+          popstateTimer = win.setTimeout(() => { if (!structuralChange) dispatchPopstate() }, 60)
+        }
+        await waitFor(() => {
+          const actual = flowRoute(doc.location)
+          if (!expectAuth && isAuthRoute(actual)) throw Error('redirected')
+          return structuralChange && routesEquivalent(actual, frame.route)
+        }, current, () => doc, pushPatched ? 650 : 250)
+        spaMisses = 0
+        spaConfirmed = true
+      } catch (err) {
+        if (current() && !structuralChange && routesEquivalent(flowRoute(doc.location), frame.route)) spaMisses++
+        throw err
+      } finally {
+        if (popstateTimer !== null) win.clearTimeout(popstateTimer)
+        observer.disconnect()
+      }
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      if (!current()) return false
+    }
+    resetScrollPositions(doc)
+    await replayStepsAndCheckpoint(doc, preview, frame, current, 1800)
+    if (!current()) return false
+    if (expectedState && verifiedFrameState(preview) !== expectedState) throw Error('state-mismatch')
+    let fitted = targetView
+    if (targetView.mode === 'hug') {
+      fitted = await fitFrame(preview, frame, { preset: targetView.preset, mode: 'hug' }, presets[targetView.preset], current) ||
+        { ...presets[targetView.preset], preset: targetView.preset, mode: 'fixed' }
+      if (fitted.mode === 'fixed') sizeFrame(preview, presets[targetView.preset])
+    }
+    if (!current()) return false
+    if (fitted.mode !== viewBeforeActivation.mode || fitted.height !== viewBeforeActivation.height) {
+      saveView(frame.id, fitted)
+      layout()
+    }
+    if (candidate) {
+      request++
+      candidate.inspectorStartup?.cancel()
+      candidate.remove()
+      candidate = null
+      preparation = null
+    }
+    setActive(frame.id, hoverOnly)
+    preview.style.visibility = ''
+    position()
+    sidebar?.changed()
+    if (!hoverOnly) deliverInspectPoint(preview)
+    return true
+  } catch {
+    if (!current()) return false
+    try {
+      if (routeOf(preview) !== prevRoute) {
+        win.history.replaceState(prevState ?? {}, '', prevRoute)
+        if (!pushPatched) {
+          win.setTimeout(() => {
+            try { win.dispatchEvent(new win.PopStateEvent('popstate', { state: prevState ?? {} })) }
+            catch { /* Frame navigated or closed. */ }
+          }, 0)
+        }
+      }
+      applyFrameTheme(doc, prevTheme)
+      sizeFrame(preview, prevView)
+    } catch { /* Fall through to clean iframe reload. */ }
+    preview.style.visibility = prevVisibility
+    return null
+  } finally {
+    contextTransitions--
+  }
+}
+
 async function activate(frame, expectedState, hoverOnly = false, clickEvent = null) {
   if (resizing) return
   if (isScreenshotOnly(frame)) {
@@ -1004,7 +1234,7 @@ async function activate(frame, expectedState, hoverOnly = false, clickEvent = nu
   }
   clearHoverTimers()
   navigationHover = null
-  if (!expectedState && frame.id === active && !preview.style.visibility && routeOf(preview) === frame.route &&
+  if (!expectedState && frame.id === active && !preview.style.visibility && routesEquivalent(routeOf(preview), frame.route) &&
       matchesCheckpoint(preview.contentDocument, frame) &&
       (frame.steps.length || (currentFrame()?.id === frame.id && observeSurfaces(preview.contentDocument).every(surface =>
         surface.role === 'tabpanel' || surface.role === 'selected-tab' ||
@@ -1012,23 +1242,19 @@ async function activate(frame, expectedState, hoverOnly = false, clickEvent = nu
     if (!hoverOnly) {
       if (candidate) cancelCandidate()
       setFrameSelected(true)
-      if (pendingInspectPoint && preview.contentDocument?.defaultView && preview.dataset.inspectorDocument) {
-        const pt = pendingInspectPoint
-        pendingInspectPoint = null
-        const doc = preview.contentDocument
-        const target = window.LocalhostInspector?.pointedElement?.(doc, {
-          x: pt.rx * doc.defaultView.innerWidth,
-          y: pt.ry * doc.defaultView.innerHeight,
-        })
-        target?.dispatchEvent(new CustomEvent('select-inspector-variable-use', {
-          bubbles: true, composed: true, cancelable: true, detail: { floating: true },
-        }))
-      }
+      deliverInspectPoint(preview)
     }
     return true
   }
   if (pendingCard === cards.get(frame.id).button) return
   const viewBeforeActivation = viewOf(frame.id)
+  setPending(cards.get(frame.id).button, expanded && !hoverOnly ? frame : null)
+  message('')
+  const reused = await trySpaReuse(frame, expectedState, hoverOnly, viewBeforeActivation)
+  if (reused !== null) {
+    if (reused) setPending(null)
+    return reused
+  }
   const { next, current, ready } = prepare(frame)
   if (!hoverOnly && document.body.hasAttribute('data-canvas-editor')) next.inspectorStartup ??= prepareWorkspaceInspector()
   setPending(cards.get(frame.id).button, expanded && !hoverOnly ? frame : null)
@@ -1060,6 +1286,9 @@ async function activate(frame, expectedState, hoverOnly = false, clickEvent = nu
     position()
     if (fitted.mode === 'fixed' && viewBeforeActivation.mode === 'hug') message('Opened with fixed height. The page could not expand.')
     watchLiveFrame(preview)
+    // Release the card spinner as soon as the live app is on screen; dock.inert
+    // continues gating Inspector writes until dataset.inspectorDocument attaches.
+    setPending(null)
     if (attached) {
       try { await waitFor(() => next.dataset.inspectorDocument, current) }
       catch {
@@ -1079,14 +1308,17 @@ async function activate(frame, expectedState, hoverOnly = false, clickEvent = nu
   } catch (error) {
     if (current()) {
       pendingInspectPoint = null
-      const suffix = error?.stage === 'redirect'
+      const authRedirect = error?.stage === 'redirect' && isAuthRoute(error.actualRoute)
+      const suffix = authRedirect
         ? ` (redirected to ${error.actualRoute} — sign in in App view to inspect live)`
-        : error?.stage === 'control' && error.controlLabel
-          ? ` (control "${error.controlLabel}" not found)`
-          : error?.stage === 'checkpoint'
-            ? ' (expected state did not appear)'
-            : ''
-      const action = error?.stage === 'redirect' && error.actualRoute
+        : error?.stage === 'redirect' && error.actualRoute
+          ? ` (redirected to ${error.actualRoute})`
+          : error?.stage === 'control' && error.controlLabel
+            ? ` (control "${error.controlLabel}" not found)`
+            : error?.stage === 'checkpoint'
+              ? ' (expected state did not appear)'
+              : ''
+      const action = authRedirect
         ? {
           label: 'Open App to sign in',
           onClick: () => {
@@ -1257,12 +1489,21 @@ function toggleView() {
     if (!layoutVariantSections) refreshVariants()
     sizeFrame(preview, viewOf(active))
     syncLiveFrame()
+    setTimeout(() => {
+      if (expanded && !gestureIdleTimer) {
+        updateSharpPreviews.warmNearby(expanded, displayedCamera,
+          pictureViewportWidth || viewport.clientWidth - dock.offsetWidth,
+          pictureViewportHeight || viewport.clientHeight, active)
+      }
+    }, 300)
     if (pendingAuthFrame) {
       const retry = pendingAuthFrame
       pendingAuthFrame = null
       void activate(retry)
     }
   } else {
+    viewport.removeAttribute('data-pinching')
+    if (preview.contentDocument) applyFrameTheme(preview.contentDocument, null)
     setReview(false)
     clearFocusedSection()
     keepReloadedPosition = false
@@ -1360,7 +1601,7 @@ function applyWheelMotion(event, x, y) {
       : panX * (camera.x + panX - displayedCamera.x) + panY * (camera.y + panY - displayedCamera.y)
     if (!sameGesture || progress <= 0) Object.assign(camera, displayedCamera)
   }
-  deferGestureWork()
+  deferGestureWork(event.ctrlKey)
   if (event.ctrlKey) {
     zoomCamera(camera.scale * scaleFactor, x, y)
   } else {
@@ -1486,13 +1727,26 @@ window.addEventListener('keydown', event => {
   }
 }, true)
 let cachedViewportRect
-function deferGestureWork() {
+let sharpCommitTimer
+function deferGestureWork(isPinch = false) {
   if (!gestureIdleTimer) {
     map.removeAttribute('data-read-all-sections')
     map.toggleAttribute('data-gesturing', true)
     lastRafTime = 0
     clearHoverTimers()
     inspectHover = null
+  }
+  if (isPinch && expanded && active && !viewport.hasAttribute('data-pinching')) {
+    viewport.toggleAttribute('data-pinching', true)
+  }
+  clearTimeout(sharpCommitTimer)
+  if (isPinch) {
+    sharpCommitTimer = setTimeout(() => {
+      sharpCommitTimer = null
+      if (expanded && pictureViewportWidth) {
+        updateSharpPreviews(expanded, displayedCamera, pictureViewportWidth, pictureViewportHeight, 0, 0, false, active, true)
+      }
+    }, 50)
   }
   clearTimeout(gestureIdleTimer)
   deferredHover = null
@@ -1501,10 +1755,14 @@ function deferGestureWork() {
     cachedViewportRect = null
     lastRafTime = 0
     map.removeAttribute('data-gesturing')
+    viewport.removeAttribute('data-pinching')
     updateMapLayer(displayedCamera.scale)
     projectCamera(displayedCamera, true)
     syncZoomPreset(displayedCamera.scale)
     schedulePreviewUpdate()
+    if (expanded && pictureViewportWidth) {
+      updateSharpPreviews.warmNearby(expanded, displayedCamera, pictureViewportWidth, pictureViewportHeight, active)
+    }
     if (expanded && deferredHover && viewport.matches(':hover')) {
       warmAt(deferredHover.x, deferredHover.y, deferredHover.inspect)
     }
@@ -1604,15 +1862,15 @@ function warmAt(x, y, inspect = false) {
   if (!warmTimer && preparation?.frame !== frame) {
     warmTimer = setTimeout(() => {
       warmTimer = null
-      if (!expanded || hoverCard !== card || pendingCard || resizing || isScreenshotOnly(frame)) return
+      if (!expanded || hoverCard !== card || pendingCard || resizing || isScreenshotOnly(frame) || canFastSpaHover(frame)) return
       prepare(frame)
-    }, 320)
+    }, 150)
   }
   clearTimeout(activateTimer)
   if (fillsCanvas(card) && !isScreenshotOnly(frame)) {
     activateTimer = setTimeout(() => {
       if (stillOver() && fillsCanvas(card)) void activate(frame, undefined, true)
-    }, 400)
+    }, 250)
   }
 }
 
@@ -1623,6 +1881,12 @@ function inspectAfterHover(card, frame) {
   warmTimer = setTimeout(async () => {
     warmTimer = null
     if (inspectHover !== card || !card.matches(':hover') || pendingCard || resizing) return
+    if (canFastSpaHover(frame)) {
+      // Avoid flooding the dev server and main thread with a cold iframe while hovering
+      // an SPA frame. Only step-free frames auto-activate on hover; scenario frames wait for click.
+      if (!frame.steps.length) void activate(frame, undefined, true)
+      return
+    }
     const warm = prepare(frame)
     try {
       await warm.ready
@@ -1737,7 +2001,9 @@ map.addEventListener('pointerout', event => {
   }
 })
 
+let contextTransitions = 0
 function comparisonContext() {
+  if (contextTransitions > 0) return { pending: true }
   const frame = currentFrame()
   return { frame, route: routeOf(preview), expanded, variant: focusedVariant?.id === frame?.id ? focusedVariant?.variant : undefined }
 }
@@ -1751,7 +2017,8 @@ function watchLiveFrame(frame) {
       const pt = pendingInspectPoint
       pendingInspectPoint = null
       const doc = frame.contentDocument
-      target = window.LocalhostInspector?.pointedElement?.(doc, {
+      const pointed = doc.defaultView?.LocalhostInspector?.pointedElement ?? window.LocalhostInspector?.pointedElement
+      target = pointed?.(doc, {
         x: pt.rx * doc.defaultView.innerWidth,
         y: pt.ry * doc.defaultView.innerHeight,
       })
@@ -1790,7 +2057,22 @@ function watchLiveFrame(frame) {
     stopContextTracking = trackContext(frame, comparisonContext)
     sidebar?.changed()
     frame.contentWindow.navigation?.addEventListener('currententrychange', () => {
-      if (preview === frame) { pendingInspectTarget = null; sidebar?.changed() }
+      if (preview === frame) {
+        pendingInspectTarget = null
+        if (expanded && active && !contextTransitions && !pendingCard) {
+          const activeFrame = framesById.get(active)
+          const liveRoute = routeOf(frame)
+          if (activeFrame && liveRoute && !routesEquivalent(liveRoute, activeFrame.route)) {
+            const prevActive = cards.get(active)
+            prevActive?.button.classList.remove('active')
+            prevActive?.button.setAttribute('aria-pressed', 'false')
+            active = null
+            setFrameSelected(false)
+            preview.style.visibility = 'hidden'
+          }
+        }
+        sidebar?.changed()
+      }
     })
     const appWindow = frame.contentWindow
     appWindow.addEventListener('pointermove', event => {
@@ -2020,35 +2302,40 @@ if (data.proposalEvents && comparison?.role !== 'proposal') {
 }
 const entry = new URLSearchParams(location.search).get('page')
 async function openContext(link, variantId) {
-  setReview(false)
-  clearFocusedSection()
-  if (link.unavailable) {
-    message('This comparison page is outside the flow map.')
-    return
-  }
-  const opened = await activate(link.frame)
-  if (!opened) return
-  if (link.expanded !== expanded) toggleView()
-  focusedVariant = expanded ? variantFrames.get(variantId) : null
-  if (expanded && (variantId === '*' || variantId?.endsWith('~*')) && !focusedVariant) {
-    const prefix = variantId.slice(0, -1)
-    const siblings = [...variantFrames.values()].filter(frame =>
-      frame.id === active && !frame.hidden && frame.variant.startsWith(prefix))
-    if (siblings.length) {
-      focusedVariant = { id: active, variant: variantId }
-      fitCards(siblings.map(frame => frame.bounds), viewport.clientWidth - dock.offsetWidth, viewport.clientHeight)
+  contextTransitions++
+  try {
+    setReview(false)
+    clearFocusedSection()
+    if (link.unavailable) {
+      message('This comparison page is outside the flow map.')
+      return
     }
-    return
+    const opened = await activate(link.frame)
+    if (!opened) return
+    if (link.expanded !== expanded) toggleView()
+    focusedVariant = expanded ? variantFrames.get(variantId) : null
+    if (expanded && (variantId === '*' || variantId?.endsWith('~*')) && !focusedVariant) {
+      const prefix = variantId.slice(0, -1)
+      const siblings = [...variantFrames.values()].filter(frame =>
+        frame.id === active && !frame.hidden && frame.variant.startsWith(prefix))
+      if (siblings.length) {
+        focusedVariant = { id: active, variant: variantId }
+        fitCards(siblings.map(frame => frame.bounds), viewport.clientWidth - dock.offsetWidth, viewport.clientHeight)
+      }
+      return
+    }
+    if (!focusedVariant || focusedVariant.id !== active) return
+    revealSectionRow(focusedVariant)
+    const card = focusedVariant.bounds
+    const width = viewport.clientWidth - dock.offsetWidth
+    camera.scale = Math.max(minZoom, Math.min(1, (width - 80) / card.width,
+      (viewport.clientHeight - 100) / (card.height + flowHeadingSpace)))
+    camera.x = width / 2 - (card.x + card.width / 2) * camera.scale
+    camera.y = viewport.clientHeight / 2 - (card.y + card.labelHeight + card.height / 2) * camera.scale
+    position()
+  } finally {
+    contextTransitions--
   }
-  if (!focusedVariant || focusedVariant.id !== active) return
-  revealSectionRow(focusedVariant)
-  const card = focusedVariant.bounds
-  const width = viewport.clientWidth - dock.offsetWidth
-  camera.scale = Math.max(minZoom, Math.min(1, (width - 80) / card.width,
-    (viewport.clientHeight - 100) / (card.height + flowHeadingSpace)))
-  camera.x = width / 2 - (card.x + card.width / 2) * camera.scale
-  camera.y = viewport.clientHeight / 2 - (card.y + card.labelHeight + card.height / 2) * camera.scale
-  position()
 }
 function requestedVariant() {
   return new URLSearchParams(location.hash.slice(1)).get('variant')

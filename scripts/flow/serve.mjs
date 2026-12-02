@@ -244,9 +244,23 @@ async function serve(request, response) {
     type = asset.type
   }
   const isFrameImage = mapRoot && /^frame-\d+(\.png|-thumb\.webp|-(desktop|tablet|phone)(-hug)?(-2x)?\.webp)$/.test(path.slice(flowPath.length))
+  if (isFrameImage) {
+    const etag = '"' + createHash('sha1').update(data).digest('hex').slice(0, 16) + '"'
+    if (request.headers['if-none-match'] === etag) {
+      response.writeHead(304, { 'cache-control': 'no-cache', etag, 'x-content-type-options': 'nosniff' }).end()
+      return
+    }
+    response.writeHead(200, {
+      'content-type': type,
+      'cache-control': 'no-cache',
+      etag,
+      'x-content-type-options': 'nosniff',
+    }).end(data)
+    return
+  }
   response.writeHead(200, {
     'content-type': type + (type.startsWith('text/') ? '; charset=utf-8' : ''),
-    'cache-control': isFrameImage ? 'private, max-age=3600' : 'no-store',
+    'cache-control': 'no-store',
     'x-content-type-options': 'nosniff',
   }).end(data)
 }

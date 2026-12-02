@@ -5,7 +5,7 @@ import { basename, join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { chromium } from 'playwright'
 import { discoverComponentCatalog } from '../../component-catalog.mjs'
-import { captureContext } from './capture-previews.mjs'
+import { captureContext, encodeThumb } from './capture-previews.mjs'
 import { createAuditCapture, writeAudit } from './capture-variables.mjs'
 import { componentPreviewSites } from './component-preview-sites.mjs'
 import { discoverProjectSetup } from './setup.mjs'
@@ -281,22 +281,27 @@ export async function captureComponentMatrix(repoRoot, canvasDir, options = {}) 
     }
     let maxId = map.frames.reduce((max, f) => Math.max(max, Number(/^frame-(\d+)$/.exec(f.id)?.[1] ?? 0)), 0)
     const targets = perGroup
-      ? spec.groups.flatMap(g => themes.map(theme => ({ route: `${MATRIX_PATH}?group=${encodeURIComponent(g.id)}&theme=${theme}`, label: `Component · ${g.id}${theme === 'dark' ? ' (Dark)' : ''}` })))
-      : themes.map(theme => ({ route: `${MATRIX_PATH}?theme=${theme}`, label: `Components (${spec.groups.length})${theme === 'dark' ? ' · Dark' : ''}` }))
+      ? spec.groups.flatMap(g => themes.map(theme => ({ theme, route: `${MATRIX_PATH}?group=${encodeURIComponent(g.id)}&theme=${theme}`, label: `Component · ${g.id}${theme === 'dark' ? ' (Dark)' : ''}` })))
+      : themes.map(theme => ({ theme, route: `${MATRIX_PATH}?theme=${theme}`, label: `Components (${spec.groups.length})${theme === 'dark' ? ' · Dark' : ''}` }))
 
+    const encoder = await context.newPage()
     const results = []
     for (const target of targets) {
       await page.goto(new URL(target.route, origin).href, { waitUntil: 'domcontentloaded', timeout: 25000 })
       const ready = await page.waitForFunction(() => window.__liComponentMatrixReady, undefined, { timeout: 25000 }).then(h => h.jsonValue())
       const id = 'frame-' + (++maxId)
       const image = id + '.png'
-      await page.screenshot({ path: join(output, image), fullPage: true, animations: 'disabled', timeout: 10000 })
-      const frame = { id, route: target.route, label: target.label, steps: [], checkpoint: [], heading: target.label, image, kind: 'component-matrix' }
+      const thumb = id + '-thumb.webp'
+      const png = await page.screenshot({ animations: 'disabled', timeout: 10000 })
+      await writeFile(join(output, image), png)
+      await encodeThumb(encoder, png, join(output, thumb))
+      const frame = { id, route: target.route, label: target.label, steps: [], checkpoint: [], heading: target.label, image, thumb, theme: target.theme, kind: 'component-matrix' }
       map.frames.push(frame)
       const scan = await audit(page, frame, origin).catch(() => null)
       if (scan) existingAudit.scans.push(scan)
       results.push({ id, ...target, ...ready })
     }
+    await encoder.close().catch(() => {})
     map.coverage = {
       ...(map.coverage ?? {}),
       componentMatrixGroups: spec.groups.length,

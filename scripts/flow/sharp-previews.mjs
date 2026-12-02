@@ -130,7 +130,48 @@ export function createSharpPreviews(cards) {
     else queue.push({ card, file, bytes })
   }
 
-  return function update(expanded, camera, width, height, leadX = 0, leadY = 0, freezeDom = false, activeId = null) {
+  let warming = false
+
+  function warmNearby(expanded, camera, width, height, activeId = null) {
+    if (!expanded || frozen || warming || inFlight > 0) return
+    const candidates = []
+    for (const card of cards.values()) {
+      if (!card.button.isConnected || card.id === activeId) continue
+      const file = card.midFile
+      if (!file || file === card.file || decodedCache.has(file) || failed.get(card) === file) continue
+      const w = card.imageWidth || card.width
+      const h = card.imageHeight || card.image.height
+      const left = camera.x + card.x * camera.scale
+      const top = camera.y + (card.y + card.labelHeight) * camera.scale
+      const right = left + w * camera.scale
+      const bottom = top + h * camera.scale
+      if (right < -width || left > width * 2 || bottom < -height || top > height * 2) continue
+      const cx = (left + right) / 2 - width / 2
+      const cy = (top + bottom) / 2 - height / 2
+      candidates.push({ card, file, dist: cx * cx + cy * cy, bytes: imageBytes(card, file) })
+    }
+    if (!candidates.length) return
+    candidates.sort((a, b) => a.dist - b.dist)
+    const next = candidates[0]
+    if (cachedBytes + next.bytes > maxCacheBytes) return
+    warming = true
+    const w = next.card.imageWidth || next.card.image.width
+    const h = next.card.imageHeight || next.card.image.height
+    const image = new Image(w, h)
+    image.alt = ''
+    image.decoding = 'async'
+    image.src = './' + next.file
+    void image.decode().then(() => {
+      rememberDecoded(next.file, image, next.bytes)
+    }).catch(() => {
+      failed.set(next.card, next.file)
+    }).finally(() => {
+      warming = false
+      if (!frozen) setTimeout(() => warmNearby(expanded, camera, width, height, activeId), 30)
+    })
+  }
+
+  function update(expanded, camera, width, height, leadX = 0, leadY = 0, freezeDom = false, activeId = null, cachedOnly = false) {
     frozen = freezeDom
     if (freezeDom) return
     const density = camera.scale * window.devicePixelRatio
@@ -167,6 +208,17 @@ export function createSharpPreviews(cards) {
       wanted.set(candidate.card, candidate)
       bytes += candidate.bytes
     }
+    if (cachedOnly) {
+      for (const { card, file } of wanted.values()) {
+        const cached = decodedCache.get(file)
+        if (cached && cached.image.complete && cached.image.naturalWidth > 0 && (!cached.image.isConnected || card.sharpImage === cached.image)) {
+          rememberDecoded(file, cached.image, cached.bytes)
+          requests.set(card, { file, image: cached.image, ready: true })
+          applyImage(card, cached.image)
+        }
+      }
+      return
+    }
     for (const [card, request] of requests) {
       const target = wanted.get(card)
       if (!target) clear(card)
@@ -181,4 +233,7 @@ export function createSharpPreviews(cards) {
     }
     drain()
   }
+
+  update.warmNearby = warmNearby
+  return update
 }

@@ -52,6 +52,7 @@ const assets = new Map([
   ['sidebar.css', ['sidebar.css', 'text/css']],
   ['view-controls.mjs', ['view-controls.mjs', 'text/javascript']],
   ['frame-view.mjs', ['frame-view.mjs', 'text/javascript']],
+  ['frame-theme.mjs', ['frame-theme.mjs', 'text/javascript']],
   ['sharp-previews.mjs', ['sharp-previews.mjs', 'text/javascript']],
   ['render-frames.mjs', ['render-frames.mjs', 'text/javascript']],
   ['replay.mjs', ['replay.mjs', 'text/javascript']],

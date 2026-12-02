@@ -272,7 +272,7 @@ export function connectSidebar({ data, dock, getFrame, selectedRoute, livePage, 
     dirty = true
     doc.defaultView.addEventListener('resize', invalidate)
     doc.fonts?.addEventListener('loadingdone', invalidate)
-    observer = new MutationObserver(records => {
+    observer = new doc.defaultView.MutationObserver(records => {
       if (records.some(record => {
         if (record.target.closest?.('#localhost-inspector-outlines')) return false
         return record.type !== 'childList' || [...record.addedNodes, ...record.removedNodes]

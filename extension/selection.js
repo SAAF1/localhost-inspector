@@ -146,7 +146,7 @@
     function parent() {
       if (!selected?.isConnected) return null
       const node = selected.parentElement ?? selected.getRootNode().host
-      return node instanceof HTMLElement ? node : null
+      return ui.isHtmlElement(node, document) ? node : null
     }
     function refresh() {
       if (selected && !selected.isConnected) select(null)

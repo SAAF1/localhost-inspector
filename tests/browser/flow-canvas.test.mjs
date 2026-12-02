@@ -1280,7 +1280,7 @@ test('cold Command-click selects the clicked layer on a mapped frame, caches fra
     writeFile(join(mapDir, 'canvas-project.json'), JSON.stringify({ version: 1 })),
     writeFile(join(mapDir, 'map.json'), JSON.stringify({
       origin: `http://127.0.0.1:${port}`,
-      viewport: { width: 800, height: 450 },
+      viewport: { width: 400, height: 225 },
       frames: [
         { id: 'home', label: 'Home', route: '/', heading: 'Home', image: 'frame-1.png', steps: [], checkpoint: [] },
         { id: 'target', label: 'Target', route: '/target', heading: 'Target', image: 'frame-2.png', steps: [], checkpoint: [] },
@@ -1307,7 +1307,10 @@ test('cold Command-click selects the clicked layer on a mapped frame, caches fra
   })
   const baseUrl = `http://127.0.0.1:${port}/__inspector-flow/`
   const imgResp = await page.request.get(`${baseUrl}frame-2.png`)
-  assert.equal(imgResp.headers()['cache-control'], 'private, max-age=3600', 'frame images are cached by the browser')
+  assert.equal(imgResp.headers()['cache-control'], 'no-cache', 'frame images revalidate with ETag so recaptures never serve stale tiers')
+  assert.ok(imgResp.headers().etag, 'frame images expose an ETag')
+  const revalResp = await page.request.get(`${baseUrl}frame-2.png`, { headers: { 'if-none-match': imgResp.headers().etag } })
+  assert.equal(revalResp.status(), 304, 'unchanged frame images return 304 Not Modified')
   await page.goto(baseUrl)
   await page.locator('#flow-toggle').click()
   const targetCard = page.locator('[data-frame="target"]')
@@ -1321,5 +1324,158 @@ test('cold Command-click selects the clicked layer on a mapped frame, caches fra
   await signInBtn.waitFor({ timeout: 9000 })
   await signInBtn.click()
   await page.waitForFunction(() => !document.body.hasAttribute('data-expanded'))
+  assert.deepEqual(pageErrors, [])
+})
+
+test('SPA frame switches reuse the live iframe with theme emulation, dynamic UUID matching, and Command-click selection', async t => {
+  const temp = await mkdtemp(join(tmpdir(), 'inspector-spa-reuse-'))
+  t.after(() => rm(temp, { recursive: true, force: true }))
+  const app = join(temp, 'app')
+  const mapDir = join(temp, 'map')
+  await Promise.all([mkdir(app, { recursive: true }), mkdir(join(mapDir, 'variants'), { recursive: true })])
+  const listener = createNetServer()
+  listener.listen(0, '127.0.0.1')
+  await once(listener, 'listening')
+  const port = listener.address().port
+  await new Promise(resolve => listener.close(resolve))
+  const png1x1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGP4DwQACfsD/fteaysAAAAASUVORK5CYII=', 'base64')
+  const spaHtml = `<!doctype html><main id="root"></main><script>
+    window.__spaInstance = (window.__spaInstance || 0) + 1;
+    window.__navCount = 0;
+    function render() {
+      window.__navCount++;
+      const p = location.pathname;
+      const root = document.getElementById('root');
+      if (p === '/settings') {
+        root.innerHTML = '<h1>Settings</h1><div id="settings-scroll" style="height:180px;overflow:auto"><button id="kb-btn" style="display:block;width:100%;height:120px">Keybind Button</button><div style="height:260px"></div><button id="deep-btn">Deep Option</button></div>';
+        document.getElementById('deep-btn').onclick = () => {
+          const dlg = document.createElement('div');
+          dlg.setAttribute('role', 'dialog');
+          dlg.setAttribute('aria-label', 'Edit binding');
+          dlg.textContent = 'Edit binding';
+          root.append(dlg);
+        };
+      } else if (p.startsWith('/draft/')) {
+        if (p === '/draft/11111111-2222-3333-4444-555555555555') {
+          // Simulate a 2-hop stale-draft redirect: /draft/<old> -> / -> /draft/<fresh>
+          history.replaceState(null, '', '/');
+          root.innerHTML = '<h1>Loading</h1>';
+          setTimeout(() => {
+            history.replaceState(null, '', '/draft/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee');
+            root.innerHTML = '<h1>Draft</h1>';
+          }, 35);
+          return;
+        }
+        root.innerHTML = '<h1>Draft</h1>';
+      } else {
+        root.innerHTML = '<h1>Home</h1>';
+      }
+    }
+    window.addEventListener('keydown', e => {
+      if (e.key === 'Escape') document.querySelector('[role="dialog"]')?.remove();
+    });
+    const origPush = history.pushState.bind(history);
+    history.pushState = function(...args) { const r = origPush(...args); render(); return r; };
+    window.addEventListener('popstate', render);
+    render();
+  </script>`
+  await Promise.all([
+    writeFile(join(app, 'index.html'), spaHtml),
+    writeFile(join(mapDir, 'frame-1.png'), png1x1),
+    writeFile(join(mapDir, 'frame-2.png'), png1x1),
+    writeFile(join(mapDir, 'frame-3.png'), png1x1),
+    writeFile(join(mapDir, 'frame-4.png'), png1x1),
+    writeFile(join(mapDir, 'frame-5.png'), png1x1),
+    writeFile(join(mapDir, 'canvas-project.json'), JSON.stringify({ version: 1 })),
+    writeFile(join(mapDir, 'map.json'), JSON.stringify({
+      origin: `http://127.0.0.1:${port}`,
+      viewport: { width: 400, height: 225 },
+      frames: [
+        { id: 'home', label: 'Home', route: '/', heading: 'Home', image: 'frame-1.png', steps: [], checkpoint: [] },
+        { id: 'home-dark', label: 'Home (Dark)', route: '/', heading: 'Home', image: 'frame-2.png', theme: 'dark', reopenable: false, reopenReason: 'Captured in dark theme preview', steps: [], checkpoint: [] },
+        { id: 'settings', label: 'Settings', route: '/settings', heading: 'Settings', image: 'frame-3.png', steps: [], checkpoint: [] },
+        { id: 'settings-modal', label: 'Edit binding', route: '/settings', heading: 'Settings', image: 'frame-5.png', steps: [{ action: 'click', role: 'button', label: 'Deep Option' }], checkpoint: [{ role: 'dialog', label: 'Edit binding' }] },
+        { id: 'draft', label: 'Draft', route: '/draft/11111111-2222-3333-4444-555555555555', heading: 'Draft', image: 'frame-4.png', steps: [], checkpoint: [] },
+      ],
+      connections: [],
+    })),
+  ])
+  const host = spawn(process.execPath, ['scripts/flow/serve.mjs', app, String(port), mapDir])
+  t.after(() => host.kill())
+  await Promise.race([once(host.stdout, 'data'), once(host, 'exit').then(([code]) => {
+    throw Error('Canvas server failed to start: ' + code)
+  })])
+  const browser = await chromium.launch({ headless: true, ...(process.env.INSPECTOR_BROWSER ? { executablePath: process.env.INSPECTOR_BROWSER } : {}) })
+  t.after(() => browser.close())
+  const page = await browser.newPage({ viewport: { width: 1400, height: 900 } })
+  const pageErrors = []
+  page.on('pageerror', err => pageErrors.push(err.message))
+  await page.addInitScript(() => {
+    const attach = Element.prototype.attachShadow
+    Element.prototype.attachShadow = function (options) {
+      return attach.call(this, this.id === 'localhost-inspector' ? { ...options, mode: 'open' } : options)
+    }
+  })
+  await page.goto(`http://127.0.0.1:${port}/__inspector-flow/`)
+  await page.locator('#flow-toggle').click()
+  await page.waitForFunction(() => document.querySelector('#app-preview')?.dataset.inspectorDocument)
+  await page.locator('#app-preview').evaluate(f => { f.contentWindow.__keepTag = 'same-spa' })
+
+  // 1. Dark theme frame opens live in dark mode in-place (reusing the same SPA iframe)
+  await page.locator('[data-frame="home-dark"]').click()
+  await page.locator('[data-frame="home-dark"].active').waitFor({ timeout: 3000 })
+  const darkState = await page.locator('#app-preview').evaluate(f => ({
+    tag: f.contentWindow.__keepTag,
+    darkClass: f.contentDocument.documentElement.classList.contains('dark'),
+    matchesDark: f.contentWindow.matchMedia('(prefers-color-scheme: dark)').matches,
+  }))
+  assert.deepEqual(darkState, { tag: 'same-spa', darkClass: true, matchesDark: true })
+
+  // 2. Command-click on a different SPA route reuses the same iframe, flips back to light, navigates once, and selects the button
+  const navBefore = await page.locator('#app-preview').evaluate(f => f.contentWindow.__navCount)
+  await page.locator('[data-frame="settings"] img').click({ modifiers: ['Meta'] })
+  await page.locator('#localhost-inspector #selected-name').filter({ hasText: 'Keybind Button' }).waitFor({ timeout: 4000 })
+  const lightState = await page.locator('#app-preview').evaluate(f => ({
+    tag: f.contentWindow.__keepTag,
+    darkClass: f.contentDocument.documentElement.classList.contains('dark'),
+    matchesDark: f.contentWindow.matchMedia('(prefers-color-scheme: dark)').matches,
+    navCount: f.contentWindow.__navCount,
+  }))
+  assert.deepEqual(lightState, { tag: 'same-spa', darkClass: false, matchesDark: false, navCount: navBefore + 1 })
+
+  // 3. Same-route scenario frame scrolls offscreen control into view, and returning resets scroll + dismisses dialog
+  await page.keyboard.press('Escape')
+  await page.locator('[data-frame="settings-modal"]').click()
+  await page.locator('[data-frame="settings-modal"].active').waitFor({ timeout: 3000 })
+  const modalState = await page.locator('#app-preview').evaluate(f => ({
+    tag: f.contentWindow.__keepTag,
+    scrollTop: f.contentDocument.getElementById('settings-scroll')?.scrollTop ?? 0,
+  }))
+  assert.equal(modalState.tag, 'same-spa')
+  assert.ok(modalState.scrollTop > 0, 'offscreen trigger was scrolled into view to match capture')
+  await page.locator('[data-frame="settings"]').click()
+  await page.locator('[data-frame="settings"].active').waitFor({ timeout: 3000 })
+  const baseState = await page.locator('#app-preview').evaluate(f => ({
+    tag: f.contentWindow.__keepTag,
+    scrollTop: f.contentDocument.getElementById('settings-scroll')?.scrollTop ?? -1,
+  }))
+  assert.deepEqual(baseState, { tag: 'same-spa', scrollTop: 0 })
+
+  // 4. Command-hover on a patched SPA activates the frame live in-place without spawning a cold iframe (2-hop stale draft redirect too)
+  await page.locator('[data-frame="draft"] img').hover()
+  await page.keyboard.down('Meta')
+  await page.locator('[data-frame="draft"].active').waitFor({ timeout: 3000 })
+  assert.equal(await page.locator('.flow-candidate').count(), 0, 'SPA Command-hover does not spawn a cold iframe')
+  await page.keyboard.up('Meta')
+  assert.equal(await page.locator('#app-preview').evaluate(f => f.contentWindow.__keepTag), 'same-spa')
+
+  // 5. Unexpected async in-app navigation away from the active card invalidates its live overlay instead of showing the wrong screen
+  await page.locator('#app-preview').evaluate(f => f.contentWindow.history.replaceState(null, '', '/unexpected'))
+  await page.waitForFunction(() => {
+    const card = document.querySelector('[data-frame="draft"]')
+    const preview = document.querySelector('#app-preview')
+    return !card?.classList.contains('active') && preview?.style.visibility === 'hidden'
+  }, { timeout: 2000 })
+  assert.equal(await page.locator('#notice').isVisible(), false)
   assert.deepEqual(pageErrors, [])
 })

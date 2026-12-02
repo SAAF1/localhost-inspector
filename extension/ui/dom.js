@@ -63,6 +63,12 @@
     })
     return { element, buttons }
   }
+  ui.isHtmlElement = (node, doc = document) => Boolean(
+    node && node.nodeType === 1 && node.ownerDocument === doc && node.namespaceURI === 'http://www.w3.org/1999/xhtml',
+  )
+  ui.isSvgElement = (node, doc = document) => Boolean(
+    node && node.nodeType === 1 && node.ownerDocument === doc && node.namespaceURI === 'http://www.w3.org/2000/svg',
+  )
   ui.pointedElement = (doc, { x, y }, host) => {
     let node = doc.elementFromPoint(x, y)
     if (node === host) return null
@@ -71,11 +77,11 @@
       if (!inner || inner === node) break
       node = inner
     }
-    if (node instanceof doc.defaultView.SVGElement) {
+    if (ui.isSvgElement(node, doc)) {
       while (node.ownerSVGElement) node = node.ownerSVGElement
       return node
     }
-    if (!(node instanceof doc.defaultView.HTMLElement)) return null
+    if (!ui.isHtmlElement(node, doc)) return null
     // Decorative icons often pass pointer events through to their control.
     const icons = node.querySelectorAll(node.matches('button,a,label,[role="button"]') ? 'svg' : ':scope > svg')
     for (let i = icons.length - 1; i >= 0; i--) {

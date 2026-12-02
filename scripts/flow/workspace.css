@@ -145,12 +145,13 @@ body[data-expanded] #app-preview[data-frame-selected] { outline: 3px solid #2563
 .flow-heading { position:absolute; left:0; margin:0; white-space:nowrap; font:600 48px/1.15 system-ui; }
 .flow-frame { grid-template-rows: 33px auto; align-content: start; cursor: pointer; position: absolute; display: grid; gap: 12px; padding: 0; background: none; border: 0; text-align: left; font: 500 27px system-ui; color: inherit; }
 .flow-frame.single-screen { display:block; }
-.flow-frame img { width: 100%; display: block; border-radius: 5px; outline: 2px solid #d5d8d1; background: white; }
+.flow-frame img { width: 100%; display: block; object-fit: cover; object-position: top left; border-radius: 5px; outline: 2px solid #d5d8d1; background: white; }
 #map:not([data-gesturing]) .flow-frame:hover img,
 .flow-frame:where(:focus-visible, [data-loading], [aria-pressed="true"]) img { outline-color: #2563c9; }
 .flow-frame[data-opening] :is(img, .flow-preview-unavailable) { outline: 2px solid #2563c9; }
 .flow-frame[data-loading] { cursor: progress; }
 .flow-frame.active :is(img, .flow-preview-unavailable) { visibility: hidden; }
+#viewport[data-pinching] #app-preview { pointer-events: none; }
 .flow-preview-unavailable { display: grid; place-items: center; box-sizing: border-box; background: #fff; border: 2px solid #d5d8d1; color: #626662; }
 .flow-frame[data-preview-pending] .flow-preview-unavailable { position: absolute; inset: 45px 0 auto; }
 .flow-frame.single-screen[data-preview-pending] .flow-preview-unavailable { top: 0; }

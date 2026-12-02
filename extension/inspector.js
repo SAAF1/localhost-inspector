@@ -714,7 +714,8 @@
     })
     document.addEventListener('select-inspector-variable-use', event => {
       const node = event.composedPath()[0]
-      if (!host.isConnected || !(node instanceof HTMLElement || node instanceof SVGSVGElement) || !node.isConnected || busy) return
+      const selectable = ui.isHtmlElement(node, document) || (ui.isSvgElement(node, document) && node.localName === 'svg')
+      if (!host.isConnected || !selectable || !node.isConnected || busy) return
       event.preventDefault()
       editsUI.showDesign()
       setOpen(true, event.detail?.floating && usePopover())

@@ -59,7 +59,9 @@ export function trackContext(frame, read) {
   let timer
   const syncAddress = () => {
     if (!frame.isConnected || frame.contentDocument !== doc) return
-    const address = contextAddress(location.origin, read())
+    const state = read()
+    if (state?.pending) return
+    const address = contextAddress(location.origin, state)
     if (address && address.href !== location.href) history.replaceState(history.state, '', address)
     else if (!address && location.hash.startsWith('#context=')) history.replaceState(history.state, '', location.pathname)
   }
@@ -68,7 +70,7 @@ export function trackContext(frame, read) {
     timer = setTimeout(syncAddress, 80)
   }
   const surfaces = 'dialog, [role=dialog], [role=alertdialog], [role=menu], [role=listbox], [role=tabpanel], h1, h2'
-  const observer = new MutationObserver(changes => {
+  const observer = new win.MutationObserver(changes => {
     if (changes.some(change => change.type === 'attributes' ||
         [...change.addedNodes, ...change.removedNodes].some(node => node.matches?.(surfaces) || node.querySelector?.(surfaces)))) update()
   })

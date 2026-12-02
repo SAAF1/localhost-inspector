@@ -43,11 +43,7 @@ export async function captureThemeSweeps(page, { base, route, origin, themes = [
       }, theme)
       await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
       const label = `${base.label} (${theme === 'dark' ? 'Dark' : theme})`
-      const frame = await capture(page, route, label, [], base.checkpoint, base.heading, {
-        theme,
-        reopenable: false,
-        reopenReason: `Captured in ${theme} theme preview — switch theme in App view to inspect live.`,
-      })
+      const frame = await capture(page, route, label, [], base.checkpoint, base.heading, { theme })
       connections.push({ from: base.id, to: frame.id, action: theme === 'dark' ? 'Dark theme' : theme, observed: true })
       const scan = await audit(page, frame, origin).catch(() => null)
       if (scan) scans.push({ ...scan, theme })

@@ -85,9 +85,10 @@ export function createWorkspaceLayers({ getDocument, selectNode, componentFor, g
   function renderedChildren(parent) {
     if (parent.localName === 'svg') return []
     const result = []
-    const view = parent.ownerDocument.defaultView
+    const doc = parent.ownerDocument
+    const view = doc.defaultView
     for (const child of parent.children) {
-      if (!(child instanceof view.HTMLElement || child instanceof view.SVGSVGElement) || child.matches(ignored)) continue
+      if (!(ui.isHtmlElement(child, doc) || (ui.isSvgElement(child, doc) && child.localName === 'svg')) || child.matches(ignored)) continue
       if (child.hasAttribute(hiddenAttribute)) {
         result.push(child)
         continue
