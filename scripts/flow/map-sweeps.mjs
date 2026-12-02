@@ -66,9 +66,9 @@ export async function captureEdgeStates(page, { base, route, origin, open, captu
       const url = new URL(req.url())
       const isApi = url.origin === origin && req.method() === 'GET' &&
         (/^\/api(?:\/|$)/i.test(url.pathname) || req.resourceType() === 'fetch' || req.resourceType() === 'xhr')
-      if (!isApi) return routeReq.continue()
+      if (!isApi) return routeReq.fallback().catch(() => {})
       intercepted++
-      return routeReq.fulfill({ status: mode.status, contentType: 'application/json', body: mode.body })
+      return routeReq.fulfill({ status: mode.status, contentType: 'application/json', body: mode.body }).catch(() => {})
     }
     await page.route('**/*', handler)
     try {

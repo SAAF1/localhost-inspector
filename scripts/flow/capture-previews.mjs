@@ -12,10 +12,10 @@ export async function captureContext(browser, origin, viewport, deviceScaleFacto
   const { storageState, allowSameOriginWebSocket = false } = options
   const context = await browser.newContext({ viewport, deviceScaleFactor, reducedMotion: 'reduce',
     serviceWorkers: 'block', acceptDownloads: false, ...(storageState ? { storageState } : {}) })
-  await context.route('**/*', entry => {
+  await context.route('**/*', async entry => {
     const request = entry.request()
-    return new URL(request.url()).origin === origin && ['GET', 'HEAD'].includes(request.method())
-      ? entry.continue() : entry.abort()
+    const allow = new URL(request.url()).origin === origin && ['GET', 'HEAD'].includes(request.method())
+    await (allow ? entry.continue() : entry.abort()).catch(() => {})
   })
   if (!allowSameOriginWebSocket) {
     await context.routeWebSocket('**/*', socket => socket.close())

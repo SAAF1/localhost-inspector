@@ -129,7 +129,7 @@ async function waitSurfaceDelta(page, route, baseSurfaces, baseId, actionLabel) 
 
 async function observeInteraction(page, route, steps, parentId, seenStates, depth) {
   const before = await open(page, route)
-  const guardWrites = req => (['GET', 'HEAD', 'OPTIONS'].includes(req.request().method()) ? req.continue() : req.abort())
+  const guardWrites = req => (['GET', 'HEAD', 'OPTIONS'].includes(req.request().method()) ? req.fallback() : req.abort()).catch(() => {})
   await page.route('**/*', guardWrites)
   let capturedFrame = null
   let followups = []
