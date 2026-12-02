@@ -110,12 +110,16 @@ export function observePage(doc = document, mode = 'page', find) {
     .filter(node => visible(node) && !node.closest('th') && !node.disabled && node.getAttribute('aria-disabled') !== 'true' &&
       node.getAttribute('aria-selected') !== 'true' && node.getAttribute('aria-expanded') !== 'true' &&
       node.getAttribute('type') !== 'submit')
-    .map(node => ({
-      role: role(node),
-      label: label(node),
-      inMain: Boolean(main && main.contains(node)),
-      popup: node.hasAttribute('aria-haspopup') || node.hasAttribute('popovertarget'),
-    }))
+    .map(node => {
+      const inMain = Boolean(main && main.contains(node))
+      return {
+        role: role(node),
+        label: label(node),
+        inMain,
+        inShell: !inMain && Boolean(node.closest('aside, nav, header')),
+        popup: node.hasAttribute('aria-haspopup') || node.hasAttribute('popovertarget'),
+      }
+    })
     .filter(item => item.label && !destructive.test(item.label))
   return { links, triggers, surfaces, heading: heading() }
 }

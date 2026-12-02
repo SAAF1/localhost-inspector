@@ -4,15 +4,16 @@ import { chromium } from 'playwright'
 import { locateTrigger, observePage, routeTopology } from './discover.mjs'
 import { captureContext, capturePreviews, encodeThumb } from './capture-previews.mjs'
 import { flowRoute } from './page-state.mjs'
-import { createAuditCapture, writeAudit } from './capture-variables.mjs'
+import { createAuditCapture, prepareAuditCapture, writeAudit } from './capture-variables.mjs'
 import { captureEdgeStates, captureThemeSweeps, resolveSessionOptions } from './map-sweeps.mjs'
+import { createShellDeduplicator, matchesBaseline, readThemeFlags, tryResetWithEscape, waitForVisualReady } from './map-probe.mjs'
 import { resolveWebAppRoot } from './setup.mjs'
 
 function parseArgs(argv) {
   const positional = [], seeds = []
   let routeLimit = Number(process.env.INSPECTOR_ROUTE_LIMIT ?? 80)
   let triggerLimit = Number(process.env.INSPECTOR_TRIGGER_LIMIT ?? 24)
-  let concurrency = Number(process.env.INSPECTOR_CONCURRENCY ?? 4)
+  let concurrency = Number(process.env.INSPECTOR_CONCURRENCY ?? 2)
   let maxDepth = Number(process.env.INSPECTOR_MAX_DEPTH ?? 2)
   let bootstrapUrl = null
   let storageStatePath = null
@@ -110,12 +111,14 @@ async function open(page, route) {
     if (response && !response.ok()) throw Error('HTTP ' + response.status())
     if (new URL(page.url()).origin !== start.origin) throw Error('Left the mapped app')
     await page.waitForFunction(() => Boolean(document.body.innerText.trim()), undefined, { timeout: 10000 })
+    await waitForVisualReady(page)
     const initial = await page.evaluate(observePage)
     if (!/^loading[. …]*$/i.test(initial.heading.trim())) return initial
     await page.waitForFunction(() => {
       const heading = document.querySelector('main h1, main h2, h1')?.innerText.trim() || document.title
       return heading && !/^loading[. …]*$/i.test(heading)
     }, undefined, { timeout: 1500 })
+    await waitForVisualReady(page, 600)
     return page.evaluate(observePage)
   })
 }
@@ -126,8 +129,10 @@ async function waitSurfaceDelta(page, route, baseSurfaces, baseId, actionLabel) 
     const actual = new URL(page.url())
     if (actual.origin !== start.origin) return { navigated: true }
     if (flowRoute(actual) !== route) {
-      const path = schedule(actual.href)
-      if (path) pendingLinks.push({ from: baseId, route: path, action: actionLabel })
+      if (!onlyRoutes?.length) {
+        const path = schedule(actual.href)
+        if (path) pendingLinks.push({ from: baseId, route: path, action: actionLabel })
+      }
       return { navigated: true }
     }
     const after = await page.evaluate(observePage)
@@ -139,15 +144,16 @@ async function waitSurfaceDelta(page, route, baseSurfaces, baseId, actionLabel) 
   return { additions: [] }
 }
 
-async function observeInteraction(page, route, steps, parentId, seenStates, depth) {
-  const before = await open(page, route)
+async function observeInteraction(page, route, steps, parentId, seenStates, depth, baseline, reuseCurrent = false, startStep = 0) {
+  const before = reuseCurrent && baseline ? { surfaces: baseline.surfaces } : await open(page, route)
   const guardWrites = req => (['GET', 'HEAD', 'OPTIONS'].includes(req.request().method()) ? req.fallback() : req.abort()).catch(() => {})
   await page.route('**/*', guardWrites)
   let capturedFrame = null
   let followups = []
+  let surfacesAfterCapture = null
   try {
     let currentSurfaces = before.surfaces
-    for (let i = 0; i < steps.length; i++) {
+    for (let i = startStep; i < steps.length; i++) {
       const trigger = steps[i]
       const control = locateTrigger(page, trigger)
       if (await control.count() !== 1) {
@@ -168,6 +174,7 @@ async function observeInteraction(page, route, steps, parentId, seenStates, dept
         seenStates.add(signature)
         capturedFrame = await capture(page, route, trigger.label, steps, delta.additions)
         connections.push({ from: parentId, to: capturedFrame.id, action: trigger.label, observed: true })
+        surfacesAfterCapture = currentSurfaces
         if (depth < maxDepth) {
           const next = await page.evaluate(observePage, 'surface-triggers')
           const uniqueNext = new Map(next.map(item => [item.role + ':' + item.label, item]))
@@ -179,9 +186,16 @@ async function observeInteraction(page, route, steps, parentId, seenStates, dept
     await page.unroute('**/*', guardWrites)
   }
   if (capturedFrame && followups.length) {
-    for (const nextTrigger of followups) {
-      try { await observeInteraction(page, route, [...steps, nextTrigger], capturedFrame.id, seenStates, depth + 1) }
-      catch { /* Skip secondary triggers that fail to reopen cleanly. */ }
+    for (let f = 0; f < followups.length; f++) {
+      const nextTrigger = followups[f]
+      const nextSteps = [...steps, nextTrigger]
+      const canReuseOpen = f === 0 && surfacesAfterCapture && flowRoute(new URL(page.url())) === route
+      try {
+        await observeInteraction(
+          page, route, nextSteps, capturedFrame.id, seenStates, depth + 1,
+          canReuseOpen ? { surfaces: surfacesAfterCapture } : baseline, canReuseOpen, canReuseOpen ? nextSteps.length - 1 : 0,
+        )
+      } catch { /* Skip secondary triggers that fail to reopen cleanly. */ }
     }
   }
 }
@@ -198,14 +212,17 @@ if ((await readdir(output)).length) throw Error('Choose an empty output director
 const browser = await chromium.launch({ headless: true })
 try {
   const contextOptions = await timed('session', () => resolveSessionOptions(browser, start, viewport, { bootstrapUrl, storageStatePath }))
-  const context = await captureContext(browser, start.origin, viewport, 1, contextOptions)
-  const audit = await createAuditCapture(context, appRoot)
+  const preparedAudit = await prepareAuditCapture(appRoot)
+  const encoderContext = await browser.newContext({ viewport })
+  thumbEncoder = await encoderContext.newPage()
   const scans = []
-  const pages = await Promise.all(Array.from({ length: concurrency }, () => context.newPage()))
-  thumbEncoder = await context.newPage()
+  const shellDedup = createShellDeduplicator(2)
 
-  async function processRoute(page, route) {
+  async function processRoute(route) {
+    const routeContext = await captureContext(browser, start.origin, viewport, 1, { ...contextOptions, colorScheme: 'light' })
     try {
+      const audit = await createAuditCapture(routeContext, appRoot, preparedAudit)
+      const page = await routeContext.newPage()
       const observed = await open(page, route)
       const actual = flowRoute(new URL(page.url()))
       const targetRoute = actual
@@ -215,6 +232,7 @@ try {
       }
       if (claimedRoutes.has(targetRoute)) return
       claimedRoutes.add(targetRoute)
+      const baseline = { surfaces: observed.surfaces, surfacesKey: JSON.stringify(observed.surfaces), theme: await readThemeFlags(page) }
       const base = await capture(page, targetRoute, observed.heading, [], observed.surfaces, observed.heading)
       frameForRoute.set(targetRoute, base.id)
       if (actual !== route) frameForRoute.set(route, base.id)
@@ -237,15 +255,25 @@ try {
       const distinct = new Map(observed.triggers.map(trigger => [trigger.role + ':' + trigger.label, trigger]))
       if (distinct.size > triggerLimit) gaps.push({ route: targetRoute, reason: 'Control budget reached', skipped: distinct.size - triggerLimit })
       const seenStates = new Set()
+      let atBaseline = await matchesBaseline(page, targetRoute, baseline)
       for (const trigger of [...distinct.values()].slice(0, triggerLimit)) {
-        try { await timed('probe', () => observeInteraction(page, targetRoute, [trigger], base.id, seenStates, 1)) }
-        catch { gaps.push({ route: targetRoute, action: trigger.label, reason: 'Could not reopen the control' }) }
+        if (shellDedup.shouldSkip(trigger)) continue
+        shellDedup.record(trigger)
+        try {
+          await timed('probe', () => observeInteraction(page, targetRoute, [trigger], base.id, seenStates, 1, baseline, atBaseline))
+          atBaseline = await tryResetWithEscape(page, targetRoute, baseline)
+        } catch {
+          atBaseline = false
+          gaps.push({ route: targetRoute, action: trigger.label, reason: 'Could not reopen the control' })
+        }
       }
       if (edgeStates) {
         await timed('sweep', () => captureEdgeStates(page, { base, route: targetRoute, origin: start.origin, open, capture, connections }))
       }
     } catch (error) {
       gaps.push({ route, reason: error.message.split('\n')[0] })
+    } finally {
+      await routeContext.close()
     }
   }
 
@@ -260,27 +288,34 @@ try {
     const batchSize = Math.min(concurrency, routeLimit - visited, queue.length)
     const batch = queue.splice(0, batchSize)
     visited += batch.length
-    await Promise.all(batch.map((route, i) => processRoute(pages[i], route)))
+    await Promise.all(batch.map(route => processRoute(route)))
   }
 
   if (stateRoute) {
-    const address = new URL(stateRoute, start)
-    const route = flowRoute(address)
-    const base = frameForRoute.get(address.pathname.replace(/\/$/, '') || '/')
-    if (address.origin !== start.origin || !base || !address.search || frameForRoute.has(route)) {
-      throw Error('Expected a new query state for a mapped page')
-    }
-    const observed = await open(pages[0], route)
-    if (flowRoute(new URL(pages[0].url())) !== route) throw Error('The requested state did not reopen')
-    const frame = await capture(pages[0], route, stateLabel, [], observed.surfaces, observed.heading)
-    connections.push({ from: base, to: frame.id, action: stateLabel, observed: true })
-    frameForRoute.set(route, frame.id)
+    const stateContext = await captureContext(browser, start.origin, viewport, 1, { ...contextOptions, colorScheme: 'light' })
     try {
-      const scan = await timed('audit', () => audit(pages[0], frame, start.origin))
-      if (!scan) throw Error('Page changed during audit')
-      scans.push(scan)
-    } catch (error) {
-      gaps.push({ route: frame.route, reason: 'Variables audit: ' + error.message.split('\n')[0] })
+      const audit = await createAuditCapture(stateContext, appRoot, preparedAudit)
+      const statePage = await stateContext.newPage()
+      const address = new URL(stateRoute, start)
+      const route = flowRoute(address)
+      const base = frameForRoute.get(address.pathname.replace(/\/$/, '') || '/')
+      if (address.origin !== start.origin || !base || !address.search || frameForRoute.has(route)) {
+        throw Error('Expected a new query state for a mapped page')
+      }
+      const observed = await open(statePage, route)
+      if (flowRoute(new URL(statePage.url())) !== route) throw Error('The requested state did not reopen')
+      const frame = await capture(statePage, route, stateLabel, [], observed.surfaces, observed.heading)
+      connections.push({ from: base, to: frame.id, action: stateLabel, observed: true })
+      frameForRoute.set(route, frame.id)
+      try {
+        const scan = await timed('audit', () => audit(statePage, frame, start.origin))
+        if (!scan) throw Error('Page changed during audit')
+        scans.push(scan)
+      } catch (error) {
+        gaps.push({ route: frame.route, reason: 'Variables audit: ' + error.message.split('\n')[0] })
+      }
+    } finally {
+      await stateContext.close()
     }
   }
 
@@ -310,7 +345,7 @@ try {
   await writeAudit(output, scans)
   const map = { projectName, origin: start.origin, viewport, frames, connections, gaps, coverage }
   await writeFile(join(output, 'map.json'), JSON.stringify(map, null, 2))
-  await context.close()
+  await encoderContext.close()
   await timed('previews', () => capturePreviews(browser, output, map, { ...contextOptions, presets, concurrency }))
   timings.total = Date.now() - runStarted
   await writeFile(join(output, 'map.json'), JSON.stringify(map, null, 2))

@@ -9,8 +9,8 @@ import { flowRoute, observePage } from './page-state.mjs'
 import { settleVisuals } from './settle-visuals.mjs'
 
 export async function captureContext(browser, origin, viewport, deviceScaleFactor = 1, options = {}) {
-  const { storageState, allowSameOriginWebSocket = false } = options
-  const context = await browser.newContext({ viewport, deviceScaleFactor, reducedMotion: 'reduce',
+  const { storageState, allowSameOriginWebSocket = false, colorScheme = 'light' } = options
+  const context = await browser.newContext({ viewport, deviceScaleFactor, colorScheme, reducedMotion: 'reduce',
     serviceWorkers: 'block', acceptDownloads: false, ...(storageState ? { storageState } : {}) })
   await context.route('**/*', async entry => {
     const request = entry.request()
@@ -90,7 +90,7 @@ export async function capture(page, encoder, output, file, overviewWidth) {
 export async function capturePreviews(browser, output, map, contextOptions = {}) {
   const { origin, viewport, frames } = map
   if (!/^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(origin)) throw Error('Expected a localhost map')
-  const { presets: wantedPresets, concurrency = 4, ...ctxOpts } = contextOptions
+  const { presets: wantedPresets, concurrency = 2, ...ctxOpts } = contextOptions
   const allPresets = Object.entries(framePresets(viewport))
   const chosenPresets = wantedPresets?.length
     ? allPresets.filter(([name]) => wantedPresets.includes(name))

@@ -9,10 +9,15 @@ import { captureContext, verifyCaptureState } from './capture-previews.mjs'
 
 const modules = ['ui/authored-styles', 'ui/text-style-values', 'ui/color-bindings', 'ui/solid-color-picker', 'ui/spacing-gap', 'variables-audit']
 
-export async function createAuditCapture(context, repo) {
+export async function prepareAuditCapture(repo) {
   const catalogs = await discoverVariablesCatalog(repo)
   const scripts = await Promise.all(modules.map(name =>
     readFile(new URL('../../extension/' + name + '.js', import.meta.url), 'utf8')))
+  return { catalogs, scripts }
+}
+
+export async function createAuditCapture(context, repo, prepared) {
+  const { catalogs, scripts } = prepared ?? await prepareAuditCapture(repo)
   // Keep the scanner's namespace local to this disposable capture session.
   await context.addInitScript({ content: `(() => {
     const window = { LocalhostInspector: {} };
