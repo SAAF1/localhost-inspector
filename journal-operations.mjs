@@ -7,7 +7,7 @@ export function journalSnapshot(message, journal, journalRoute, buttonSize) {
   if (!validRoute(message.route)) throw Error('Expected a route')
   const route = journalRoute(message.route)
   return { revision: journal.revision, route, scopedPreviewTargets: true, landmarkPreviewTargets: true, sectionPreviewTargets: true, templatePreviews: true,
-    templateSourcePreviews: true, templatePaddingPreviews: true, projectWideRevert: true, previewVisibility: true,
+    templateSourcePreviews: true, templatePaddingPreviews: true, groupedGapPreviews: true, projectWideRevert: true, previewVisibility: true,
     textStyleDefinitions: journal.textStyleDefinitions ?? [],
     ...(message.forComponentReset === true ? { componentEdits: journal.edits.filter(edit => edit.target.mount) } : {}),
     edits: journal.edits.filter(edit => edit.route === route || edit.template), pending: pendingEdits(journal.edits), buttonSizeKey: buttonSize?.key }
@@ -54,6 +54,10 @@ export async function applyJournalOperation(message, journal, { validators, jour
     journal.edits.push(...groupedPaddingEdits(message.records, catalog, journal, message.type === 'saveSharedPadding'))
   } else if (message.type === 'saveCornerRadii') {
     journal.edits.push(...groupedCornerEdits(message.records, journal))
+  } else if (message.type === 'saveFlexLayout') {
+    journal.edits.push(...flexLayoutEdits(message.records, journal, editFrom))
+  } else if (message.type === 'saveGap') {
+    journal.edits.push(...gapEdits(message.records, journal, editFrom))
   } else if (message.type === 'saveStroke') {
     journal.edits.push(...strokeEdits(message.records, journal, editFrom))
   } else if (message.type === 'saveSelectionPaint') {
@@ -101,6 +105,57 @@ export async function applyJournalOperation(message, journal, { validators, jour
   return { changed: true, removed, value: { revision: journal.revision, pending: pendingEdits(journal.edits), rebased, definition } }
 }
 
+function flexLayoutEdits(records, journal, editFrom) {
+  const invalid = () => Error('Invalid grouped flex layout operation')
+  if (!Array.isArray(records) || ![2, 3].includes(records.length)) throw invalid()
+  const edits = records.map(record => editFrom(record, null))
+  const first = edits[0]
+  const ids = new Set(edits.map(edit => edit.id))
+  if (ids.size !== edits.length || journal.edits.some(edit => ids.has(edit.id)) || edits.some(edit =>
+    edit.template || edit.intent !== 'selected occurrence only' || edit.route !== first.route ||
+    edit.frameState !== first.frameState || edit.restore !== first.restore || edit.observed !== edit.requested ||
+    JSON.stringify(edit.target) !== JSON.stringify(first.target))) throw invalid()
+  const properties = new Map(edits.map(edit => [edit.property, edit]))
+  if (edits.length === 2) {
+    if (!properties.has('row-gap') || !properties.has('column-gap') ||
+        edits.some(edit => edit.requested !== first.requested || edit.requested.startsWith('-') ||
+          Number.parseFloat(edit.requested) > 2000)) throw invalid()
+  } else {
+    const direction = properties.get('flex-direction')
+    const main = properties.get('justify-content')
+    const cross = properties.get('align-content')
+    const auto = value => ['space-between', 'space-around', 'space-evenly'].includes(value)
+    if (!direction || !main || !cross || !/^(?:row|column)(?:-reverse)?$/.test(direction.before) ||
+        direction.before.startsWith('column') === direction.requested.startsWith('column') ||
+        direction.before.endsWith('-reverse') !== direction.requested.endsWith('-reverse') ||
+        !(auto(main.before) || auto(cross.before)) ||
+        (auto(cross.before) ? main.requested !== cross.before : main.requested !== 'start') ||
+        (auto(main.before) ? cross.requested !== main.before : auto(cross.requested))) throw invalid()
+  }
+  return edits.map(edit => ({ ...edit, group: first.id, layout: true }))
+}
+
+function gapEdits(records, journal, editFrom) {
+  const invalid = () => Error('Invalid grouped Gap operation')
+  if (!Array.isArray(records) || records.length < 2 || records.length > 3) throw invalid()
+  const edits = records.map(record => editFrom(record, null))
+  const first = edits[0]
+  const ids = new Set(edits.map(edit => edit.id))
+  const layout = edits.at(-1).property === 'justify-content' ? edits.at(-1) : null
+  const gaps = layout ? edits.slice(0, -1) : edits
+  const properties = gaps.map(edit => edit.property).join(' ')
+  if (properties !== 'row-gap column-gap' ||
+      (layout && (layout.requested !== 'start' || layout.observed !== 'start' ||
+        !['space-between', 'space-around', 'space-evenly'].includes(layout.before))) ||
+      !/^\d+(?:\.\d+)?px$/.test(first.requested) || parseFloat(first.requested) > 2000 ||
+      ids.size !== edits.length || journal.edits.some(edit => ids.has(edit.id)) ||
+      gaps.some(edit => edit.requested !== first.requested || edit.observed !== first.requested) ||
+      edits.some(edit => edit.intent !== 'selected occurrence only' || edit.template || edit.route !== first.route ||
+        edit.frameState !== first.frameState || edit.restore !== first.restore ||
+        JSON.stringify(edit.target) !== JSON.stringify(first.target))) throw invalid()
+  return edits.map(edit => ({ ...edit, group: first.id }))
+}
+
 function strokeEdits(records, journal, editFrom) {
   const invalid = () => Error('Invalid grouped Stroke operation')
   if (!Array.isArray(records) || !records.length || records.length > 12) throw invalid()
@@ -116,7 +171,11 @@ function strokeEdits(records, journal, editFrom) {
         const { property, requested, observed } = edit
         const allowed = physicalBorderStyle.test(property) || color.test(property) || property === 'border-color' ||
           (width.test(property) && !requested.startsWith('-') && Number.parseFloat(requested) <= 2000)
-        return !allowed || requested !== observed || edit.template || edit.route !== first.route ||
+        const number = parseFloat(requested)
+        const used = parseFloat(observed)
+        const snapped = width.test(property) && number > 0 && !Number.isInteger(number) &&
+          used > 0 && Math.abs(used - number) < 1
+        return !allowed || (requested !== observed && !snapped) || edit.template || edit.route !== first.route ||
           edit.frameState !== first.frameState || edit.restore !== first.restore ||
           JSON.stringify(edit.target) !== JSON.stringify(first.target)
       })) throw invalid()

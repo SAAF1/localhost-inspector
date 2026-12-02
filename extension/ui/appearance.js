@@ -47,22 +47,29 @@
     const opacity = style.getPropertyValue('opacity')
     const values = corners.map(({ property }) => style.getPropertyValue(property))
     const mixed = !values.every(value => value === values[0])
-    const field = (property, label, glyph, current, submit, description, readOnly = false, isOpacity = false) => {
+    const field = (property, label, glyph, current, submit, scrub, description, readOnly = false, isOpacity = false) => {
       const result = controls.numeric(property, label, glyph, {
-        displayValue: current, description, readOnly, parse: draft => parseDraft(draft, isOpacity), submit,
+        displayValue: current, description, readOnly, parse: draft => parseDraft(draft, isOpacity), submit, scrub,
       })
       if (current === 'Mixed') result.setAttribute('data-mixed', '')
       return result
     }
-    const radiusField = (property, label, glyph, current, submit, readOnly, description) =>
+    const radiusField = (property, label, glyph, current, submit, scrub, readOnly, description) =>
       field(property, label, glyph, ui.simpleCornerRadius(current) ? ui.cssDecimal(parseFloat(current)) : current,
-        submit, readOnly ? label + ': ' + current + '. Editing requires a radius in pixels.' : description, readOnly)
+        submit, scrub, readOnly ? label + ': ' + current + '. Editing requires a radius in pixels.' : description, readOnly)
     const opacityField = field('opacity', 'Opacity', 'opacity', percent(opacity), value => {
       const requested = value / 100
       if (requested !== Number(opacity)) return commitAppearance('opacity', ui.cssDecimal(requested))
+    }, {
+      seed: parseFloat(percent(opacity)), max: 100, format: number => number + '%',
+      changes: number => [['opacity', ui.cssDecimal(number / 100)]],
     }, 'Opacity in percent.', false, true)
     const shared = radiusField('border-radius', 'Corner radius', 'cornerRadius', mixed ? 'Mixed' : values[0], value => {
       if (mixed || value !== parseFloat(values[0])) return commitCorners(ui.cssDecimal(value) + 'px')
+    }, {
+      seed: ui.scrubAverage(values.map(ui.scrubPixels)),
+      properties: corners.map(({ property }) => property),
+      changes: number => corners.map(({ property }) => [property, number + 'px']),
     }, !values.every(ui.simpleCornerRadius), mixed ? 'Mixed corner radii. Enter a value to set all four.' : undefined)
     const toggle = controls.button('Independent corners', 'independentCorners', toggleCorners)
     toggle.setAttribute('aria-expanded', String(cornersExpanded))
@@ -75,7 +82,7 @@
       const current = values[index]
       return radiusField(property, label, icon, current, value => {
         if (value !== parseFloat(current)) return commitAppearance(property, ui.cssDecimal(value) + 'px')
-      }, !ui.simpleCornerRadius(current))
+      }, { seed: ui.scrubPixels(current) }, !ui.simpleCornerRadius(current))
     }))
     const main = ui.row(ui.stack('Opacity', opacityField), ui.stack('Corner radius', shared), toggle)
     main.classList.add('li-appearance-row')

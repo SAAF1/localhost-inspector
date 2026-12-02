@@ -15,15 +15,17 @@ export function pendingEdits(edits) {
     const { route, target, property, before, requested, pendingTextStyle, textStyleToken, spacingToken, colorToken, frameState, template } = group[0]
     const pair = properties => properties.every(name => group.some(edit => edit.property === name))
     const corners = group.length === cornerProperties.length && pair(cornerProperties)
+    const gaps = pair(['row-gap', 'column-gap'])
+    const autoGap = (gaps || property === 'gap') && group.some(edit => edit.property === 'justify-content')
     const label = pendingTextStyle?.name ?? textStyleToken?.name ?? spacingToken?.name ?? colorToken?.name
     return {
       id, route, frameState, ...(template ? { template } : {}), ...(group[0].previewHidden ? { previewHidden: true } : {}),
       sessionOnly: group.some(edit => edit.restore !== 'unique'), target: { id: target.id, tag: target.tag, slot: target.slot },
       property: group[0].stroke ? 'stroke' : pendingTextStyle || textStyleToken ? 'text-style' :
-        corners ? 'border-radius' :
+        corners ? 'border-radius' : gaps ? 'gap' :
         pair(['padding-top', 'padding-bottom']) ? 'vertical-padding' :
         pair(['padding-left', 'padding-right']) ? 'horizontal-padding' : property,
-      before: corners && group.some(edit => edit.before !== before) ? 'Mixed' : before,
+      before: autoGap ? 'Auto' : (corners || gaps) && group.some(edit => edit.before !== before) ? 'Mixed' : before,
       requested: label ?? requested,
     }
   })
@@ -96,11 +98,22 @@ export function removePendingEdit(edits, id) {
     if (later.some(entry => sameOccurrence(edit, entry) && strokeDependency(edit, entry))) {
       throw Error('A newer Stroke edit may use this border. Remove the newer edit first.')
     }
+    if (later.some(entry => sameOccurrence(edit, entry) &&
+      ((edit.property === 'gap' && /^(row|column)-gap$/.test(entry.property)) ||
+        (entry.property === 'gap' && /^(row|column)-gap$/.test(edit.property))))) {
+      throw Error('A newer gap edit may use this value. Remove the newer edit first.')
+    }
     const possible = later.filter(entry => sameOccurrence(edit, entry) && entry.property === edit.property)
     if (later.some(entry => sameOccurrence(edit, entry) &&
       ((entry.property === 'border-radius' && cornerProperties.includes(edit.property)) ||
         (edit.property === 'border-radius' && cornerProperties.includes(entry.property))))) {
       throw Error('Remove the newer corner radius edit first.')
+    }
+    const overlapsGap = next => /^((row|column)-)?gap$/.test(edit.property) &&
+      /^((row|column)-)?gap$/.test(next.property) && edit.property !== next.property &&
+      (edit.property === 'gap' || next.property === 'gap')
+    if (later.some(entry => overlapsGap(entry) && sameOccurrence(edit, entry))) {
+      throw Error('Remove the newer gap edit first.')
     }
     const guarded = next => edit.target.id || (edit.target.anchor && next.target.anchor)
     const sameVerifiedTarget = next => edit.template || next.template

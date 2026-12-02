@@ -7,6 +7,9 @@ const keywords = {
   'flex-direction': ['row','column','row-reverse','column-reverse'],
   'flex-wrap': ['nowrap','wrap','wrap-reverse'],
   'justify-content': ['normal','start','center','end','space-between','space-around','space-evenly','stretch','flex-start','flex-end'],
+  'align-content': ['normal','start','center','end','space-between','space-around','space-evenly','stretch','flex-start','flex-end',
+    'baseline','last baseline', ...['safe', 'unsafe'].flatMap(prefix =>
+      ['start', 'center', 'end', 'flex-start', 'flex-end'].map(position => prefix + ' ' + position))],
   'align-items': ['normal','start','center','end','stretch','baseline','flex-start','flex-end'],
   'justify-items': ['normal','start','center','end','stretch'],
   'text-align': ['start','center','end','left','right','justify'],

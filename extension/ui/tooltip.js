@@ -1,7 +1,10 @@
 (() => {
   const ui = window.LocalhostInspector ??= {}
   const delay = 1000
-  const buttonFor = event => event.target.closest?.('button[data-inspector-tooltip]')
+  const buttonFor = event => {
+    const anchor = event.target.closest?.(':is(button, [data-scrub-handle])[data-inspector-tooltip]')
+    return anchor?.hasAttribute('data-scrub-handle') && anchor.closest('[aria-busy="true"]') ? null : anchor
+  }
   const inside = (button, target) => target?.nodeType && button.contains(target)
   ui.setTooltip = (button, label) => { button.dataset.inspectorTooltip = label }
 
@@ -44,9 +47,13 @@
       const { width, height } = tooltip.getBoundingClientRect()
       const edge = 8
       const gap = 6
-      const left = Math.max(edge, Math.min(rect.left + (rect.width - width) / 2, viewport.innerWidth - width - edge))
+      const scrub = anchor.hasAttribute('data-scrub-handle')
+      const align = scrub ? anchor.parentElement.getBoundingClientRect().left : rect.left + (rect.width - width) / 2
+      const left = Math.max(edge, Math.min(align, viewport.innerWidth - width - edge))
       const above = rect.top - height - gap
-      const top = above >= edge ? above : Math.max(edge, Math.min(rect.bottom + gap, viewport.innerHeight - height - edge))
+      const below = rect.bottom + gap
+      const bottom = viewport.innerHeight - height - edge
+      const top = (scrub && below <= bottom) || above < edge ? Math.max(edge, Math.min(below, bottom)) : above
       tooltip.style.left = left + 'px'
       tooltip.style.top = top + 'px'
       if (tooltip.textContent !== anchor.getAttribute('aria-label')) {

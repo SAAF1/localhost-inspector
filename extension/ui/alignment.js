@@ -45,7 +45,7 @@
     return glyph
   }
 
-  ui.alignmentControls = (context, controls) => {
+  function alignmentControl(context, controls) {
     const { node, style, disabled, run, commit, contentSized } = context
     const direction = controls.value('flex-direction')
     const column = direction.startsWith('column')
@@ -58,6 +58,7 @@
     const crossPosition = position(cross, style.flexWrap === 'wrap-reverse')
     const horizontalWriting = style.writingMode === 'horizontal-tb'
     const auto = ui.autoSpacing(main)
+    const wrapped = context.commitGap && horizontalWriting && style.flexWrap !== 'nowrap'
     const horizontalPosition = column ? crossPosition : mainPosition
     const verticalPosition = column ? mainPosition : crossPosition
     const overflow = overflowingAxes(node, style)
@@ -66,6 +67,7 @@
     let alignment
     if (showsHorizontal || showsVertical) {
       const matrix = ui.element('div', 'li-matrix')
+      if (wrapped) matrix.classList.add('li-matrix-wrapped')
       matrix.setAttribute('role', 'group')
       matrix.setAttribute('aria-label', 'Container alignment')
       if (auto) {
@@ -106,7 +108,9 @@
             mark.append(ui.element('i'), ui.element('i'), ui.element('i'))
             point.append(mark)
           } else {
-            point.append(alignmentGlyph(column, align, rtl))
+            const glyph = wrapped ? ui.icon('wrappedAlignmentMark') : alignmentGlyph(column, align, rtl)
+            if (wrapped && column) glyph.classList.add('li-alignment-glyph-vertical')
+            point.append(glyph)
           }
           point.onclick = () => {
             if (!active) void run(() => ui.commitChanges(commit, changes))
@@ -115,25 +119,25 @@
         }
       }
       alignment = ui.stack('Alignment', matrix)
+      alignment.classList.add('li-container-alignment')
     }
-    const gapValue = controls.value('gap')
-    const fixedGap = /^\d+(?:\.\d+)?px$/.test(gapValue) ? String(parseFloat(gapValue)) : null
-    const gap = ui.spacingField(context, controls, 'gap', 'Gap', 'gapHorizontal', {
-      placeholder: auto ? 'Auto' : undefined,
-      displayValue: auto ? '' : undefined,
-      readOnly: auto,
-      description: auto ? 'Choose Fixed in Gap options to enter a value.' : undefined,
-      menu: contentSized ? undefined : {
-        label: 'Gap options',
-        options: [['fixed', auto ? 'Fixed' : fixedGap ?? 'Fixed'], ['auto', 'Auto']],
-        current: auto ? 'auto' : 'fixed',
-        radio: true,
-        choose: requested => {
-          if ((requested === 'auto') === auto) return
-          controls.change('justify-content', requested === 'auto' ? 'space-between' : 'start')
-        },
-      },
-    })
+    return alignment
+  }
+  ui.alignmentControls = (context, controls) => {
+    const { node, style, run, commit, contentSized } = context
+    const direction = controls.value('flex-direction')
+    const column = direction.startsWith('column')
+    const auto = ui.autoSpacing(controls.value('justify-content'))
+    const wrapped = context.commitGap && style.writingMode === 'horizontal-tb' && style.flexWrap !== 'nowrap'
+    const alignment = alignmentControl(context, controls)
+    const refreshAlignment = field => {
+      const row = field.closest('.li-alignment-row')
+      if (!row?.isConnected) return
+      row.querySelector(':scope > .li-container-alignment')?.remove()
+      const next = alignmentControl(context, controls)
+      if (next) row.prepend(next)
+    }
+    const gap = ui.layoutGapFields(context, controls, { wrapped, column, auto, refreshAlignment })
 
     if (contentSized) {
       const row = ui.row(alignment, ui.stack('Gap', gap))
@@ -147,11 +151,12 @@
     advanced.onclick = event => ui.openAlignmentSettings(event.currentTarget, {
       read: () => {
         const axes = overflowingAxes(node, style)
+        const horizontalWriting = style.writingMode === 'horizontal-tb'
         return {
           direction: style.flexDirection,
           main: style.justifyContent,
           cross: style.alignItems,
-          horizontalWriting: style.writingMode === 'horizontal-tb',
+          horizontalWriting,
           rtl: style.direction === 'rtl',
           crossOverflow: style.flexDirection.startsWith('column') ? axes.x : axes.y,
           crossPositionsInMatrix: horizontalWriting && position(style.alignItems, style.flexWrap === 'wrap-reverse') !== null,

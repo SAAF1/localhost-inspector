@@ -10,11 +10,13 @@
   ui.supportsStroke = (node, style) => node instanceof HTMLElement &&
     ui.canApplyPadding(style) && style.display !== 'none' && style.borderImageSource === 'none'
 
-  function readStroke(style) {
+  function readStroke(node, style) {
     const edges = sides.map(side => {
       const line = style.getPropertyValue(property(side, 'style'))
+      const used = style.getPropertyValue(property(side, 'width'))
+      const inline = node.style.getPropertyValue(property(side, 'width'))
       return {
-        side, line, width: parseFloat(style.getPropertyValue(property(side, 'width'))),
+        side, line, width: parseFloat(ui.strokeWidthMatches(node, inline, used) ? inline : used),
         color: style.getPropertyValue(property(side, 'color')),
         configured: line !== 'none' && line !== 'hidden',
       }
@@ -45,7 +47,7 @@
 
   // Each intent reads the current box before planning the physical declarations.
   ui.strokeChanges = (node, style, { type, value, scope }) => {
-    const { edges, configured, color } = readStroke(style)
+    const { edges, configured, color } = readStroke(node, style)
     const changes = []
     const set = (name, requested, current = style.getPropertyValue(name)) => {
       if (requested !== current) changes.push([name, requested])
@@ -130,7 +132,7 @@
   ui.strokeSection = context => {
     const { node, style, disabled, run, commitStroke, strokeScope, strokeError, presentStrokeScope, strokeSelected } = context
     if (!(node instanceof HTMLElement) || !ui.canApplyPadding(style) || style.display === 'none') return null
-    const { configured, edges, positive, color, scope: inferred } = readStroke(style)
+    const { configured, edges, positive, color, scope: inferred } = readStroke(node, style)
     const section = ui.section('Stroke')
     section.classList.add('li-paint-section', 'li-stroke-section')
     const [heading, body] = section.children
@@ -166,9 +168,14 @@
     body.append(paintRow)
 
     const weight = (side, width, label, icon, unavailable = false) => {
+      const action = value => ({ type: 'weight', value, scope: side ?? scope, mode: scope })
+      const changes = value => ui.strokeChanges(node, style, action(value))
+      const properties = [...new Set([...changes(0), ...changes(2000)].map(([property]) => property))]
       const control = controls.numeric(side ? property(side, 'width') : 'border-width', label, icon, {
         value: width === null ? '' : width + 'px', placeholder: width === null ? 'Mixed' : undefined,
-        submit: value => commitStroke({ type: 'weight', value, scope: side ?? scope, mode: scope }),
+        submit: value => commitStroke(action(value)),
+        unavailable,
+        scrub: properties.length > 0 && { seed: width ?? ui.scrubAverage(positive.map(edge => edge.width)), properties, changes },
         invalidMessage: 'Enter a ' + (side ? side + ' ' : '') + 'weight from 0 to 2000 px.',
       })
       const input = control.querySelector('input')

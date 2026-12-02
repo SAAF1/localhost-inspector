@@ -6,6 +6,103 @@
   const scaledReference = /^calc\(\s*var\(\s*(--[a-zA-Z_][a-zA-Z0-9_-]{0,79})\s*\)\s*\*\s*(\d+(?:\.\d+)?)\s*\)$/
 
   ui.spacingVariableValue = name => 'var(' + name + ')'
+  ui.gapAxes = ['row-gap', 'column-gap']
+  const hasVariable = value => /\bvar\(/i.test(value ?? '')
+  ui.gapBinding = (node, property) => {
+    const inline = node.style.getPropertyValue(property)
+    const source = inline || ui.auditDeclaration(node, property)
+    if (hasVariable(source)) return property
+    if (inline || !hasVariable(node.style.getPropertyValue('gap'))) return null
+    return 'gap'
+  }
+
+  ui.layoutGapFields = (context, controls, { wrapped, column, auto, refreshAlignment }) => {
+    const { node, style, run, contentSized, commitGap = context.commit, changeGapMode, detachGap } = context
+    const mixed = style.rowGap !== style.columnGap
+    const group = ui.element('div', 'li-gap-fields')
+    const physical = Boolean(context.commitGap) && ui.supportsPhysicalGaps(style)
+    const field = (property, label, distribution, automatic) => {
+      const value = property !== 'gap' || !physical ? controls.value(property) : mixed ? null : style.rowGap
+      const fixed = /^\d+(?:\.\d+)?px$/.test(value) ? String(parseFloat(value)) : null
+      const bindings = property === 'gap'
+        ? (physical && mixed ? ui.gapAxes.map(axis => ui.gapBinding(node, axis)) : [])
+        : [ui.gapBinding(node, property)]
+      const protectsBinding = bindings.some(Boolean)
+      const shorthand = property !== 'gap' && protectsBinding &&
+        (node.style.getPropertyValue('gap') || ui.authoredProperty(node, 'gap'))
+      const bindingProperty = property !== 'gap' && protectsBinding && !mixed && hasVariable(shorthand) &&
+        ui.auditDeclaration(node, property) === shorthand ? 'gap' :
+        (bindings[0] === 'gap' && property !== 'gap' ? 'gap' : property)
+      const detachValue = controls.value(bindingProperty)
+      const canDetach = property !== 'gap' && protectsBinding && /^\d+(?:\.\d+)?px$/.test(detachValue) &&
+        ui.canRestoreLayoutDeclaration(node.style, bindingProperty)
+      const description = automatic ? 'Choose Fixed in ' + label + ' options to enter a value.' :
+        protectsBinding ? 'Detach the source variable before editing this gap.' : undefined
+      const options = [['fixed', automatic ? 'Fixed' : fixed ?? 'Fixed'], ['auto', 'Auto']]
+      if (canDetach && !automatic) options.push(['detach', 'Detach variable', { separator: true, command: true }])
+      let scrub = false
+      if (!protectsBinding) {
+        if (property === 'gap') {
+          const seed = ui.scrubAverage([style.rowGap, style.columnGap].map(ui.scrubPixels))
+          const individual = mixed || (!node.style.gap &&
+            (node.style.getPropertyValue('row-gap') || node.style.getPropertyValue('column-gap')))
+          const changes = number => [
+            ...ui.gapAxes.map(axis => [axis, ui.cssDecimal(number) + 'px']),
+            ...(automatic ? [['justify-content', 'start']] : []),
+          ]
+          if (!(automatic || individual) || context.groupedGapPreviews) {
+            scrub = {
+              seed, changes, properties: changes(seed).map(([name]) => name),
+              submit: number => automatic || individual
+                ? context.commitScrubGap(changes(number))
+                : context.commitScrubEdit(node, 'gap', ui.cssDecimal(number) + 'px'),
+              showPreview: automatic ? refreshAlignment : undefined,
+            }
+          }
+        } else if (!automatic) {
+          const seed = ui.scrubPixels(value)
+          scrub = {
+            seed, properties: [property],
+            changes: number => [[property, ui.cssDecimal(number) + 'px']],
+            submit: number => commitGap(property, ui.cssDecimal(number) + 'px'),
+          }
+        }
+      }
+      const control = ui.spacingField(context, controls, property, label, 'gapHorizontal', {
+        value,
+        ...(automatic ? { placeholder: 'Auto', displayValue: '' } : {}),
+        description,
+        readOnly: protectsBinding || (automatic && !scrub),
+        typedReadOnly: automatic && Boolean(scrub),
+        scrub,
+        clampMinimum: physical,
+        invalidMessage: 'Enter a valid gap value.',
+        submit: number => commitGap(property, ui.cssDecimal(number) + 'px'),
+        offerVariable: property === 'gap' && !(physical && mixed),
+        showExistingBinding: wrapped && !automatic,
+        properties: [bindingProperty],
+        detachBinding: canDetach ? () => detachGap(bindingProperty) : undefined,
+        menu: contentSized && !canDetach ? undefined : {
+          label: label + ' options',
+          options: contentSized ? options.filter(([key]) => key === 'detach') : options,
+          current: automatic ? 'auto' : value === null ? '' : 'fixed',
+          radio: true,
+          choose: requested => {
+            if (requested === 'detach') return run(() => detachGap(bindingProperty))
+            if ((requested === 'auto') !== automatic) return run(() => changeGapMode(distribution, requested === 'auto'))
+          },
+        },
+      })
+      if (property === 'row-gap') control.classList.add('li-gap-vertical')
+      return control
+    }
+    if (!wrapped) return field('gap', 'Gap', 'justify-content', auto)
+    const horizontal = ['column-gap', 'Horizontal gap']
+    const vertical = ['row-gap', 'Vertical gap']
+    const [main, cross] = column ? [vertical, horizontal] : [horizontal, vertical]
+    group.append(field(...main, 'justify-content', auto), field(...cross, 'align-content', ui.autoSpacing(style.alignContent)))
+    return group
+  }
 
   ui.resolveSpacingLength = (node, name) => {
     if (!namePattern.test(name)) return null
@@ -49,12 +146,13 @@
     const { node, spacingCatalog, run, commit, disabled } = context
     const properties = settings.properties ?? [property]
     const canBind = () => properties.every(side => ui.supportsSpacingVariable(node, side))
-    const eligible = spacingCatalog && canBind()
+    const eligible = settings.offerVariable !== false && spacingCatalog && canBind()
     const authored = properties.map(side => ui.authoredProperty(node, side) ?? '')
     const name = reference.exec(authored[0])?.[1]
     const hasBinding = (side, id) => reference.exec(ui.authoredProperty(node, side) ?? '')?.[1] === id &&
       ui.spacingVariableMatches(node, side, id)
-    const bound = eligible && spacingCatalog.names.includes(name) && properties.every(side => hasBinding(side, name))
+    const bound = (eligible || settings.showExistingBinding) && spacingCatalog?.names.includes(name) &&
+      properties.every(side => hasBinding(side, name))
     const open = anchor => {
       if (!canBind()) return
       const root = anchor.getRootNode()
@@ -75,14 +173,16 @@
       })
     }
     const menu = settings.menu
-    const field = controls.numeric(property, label, glyph, eligible && menu ? {
+    const field = controls.numeric(property, label, glyph, {
+      scrub: /^padding-(top|right|bottom|left)$/.test(property) && !context.paddingTemplate,
       ...settings,
-      menu: {
+      ...(bound && { scrub: false }),
+      menu: eligible && menu ? {
         ...menu,
         options: [...menu.options, ['variable', 'Apply variable…', { separator: true, icon: 'applyVariable', command: true }]],
         choose: (choice, anchor) => choice === 'variable' ? open(anchor) : menu.choose(choice),
-      },
-    } : settings)
+      } : menu,
+    })
     const input = field.querySelector('input')
     if (!bound && authored.every(value => value === authored[0])) {
       const scaled = scaledReference.exec(authored[0])
@@ -96,14 +196,15 @@
         ui.setTooltip(input, 'Source variable ' + name)
       }
     }
-    if (!eligible) return field
-    const key = input.onkeydown
-    input.onkeydown = event => {
-      if (event.key !== '=' || event.isComposing || event.currentTarget.readOnly) return key(event)
-      event.preventDefault()
-      open(event.currentTarget)
+    if (eligible) {
+      const key = input.onkeydown
+      input.onkeydown = event => {
+        if (event.key !== '=' || event.isComposing || event.currentTarget.readOnly) return key(event)
+        event.preventDefault()
+        open(event.currentTarget)
+      }
     }
-    if (!bound && !menu) {
+    if (eligible && !bound && !menu) {
       const trigger = controls.button('Apply variable to ' + label.toLowerCase(), 'applyVariable',
         event => open(event.currentTarget))
       trigger.classList.add('li-spacing-variable-trigger')
@@ -118,15 +219,22 @@
     pill.id = input.id
     pill.dataset.spacingProperties = properties.join(' ')
     pill.setAttribute('aria-label', input.value + ', ' + label + ' variable ' + name.slice(2))
-    pill.setAttribute('aria-haspopup', 'dialog')
-    pill.setAttribute('aria-expanded', 'false')
+    if (eligible) {
+      pill.setAttribute('aria-haspopup', 'dialog')
+      pill.setAttribute('aria-expanded', 'false')
+      pill.onclick = event => open(event.currentTarget)
+    } else if (settings.detachBinding) {
+      pill.setAttribute('aria-description', 'Press Backspace or Delete to detach the variable.')
+      pill.onclick = event => event.currentTarget.parentElement.querySelector('.li-field-trigger')?.click()
+    }
     ui.setTooltip(pill, name + ' · ' + input.value + ' px')
-    pill.onclick = event => open(event.currentTarget)
     pill.onkeydown = event => {
       if (event.key !== 'Backspace' && event.key !== 'Delete') return
+      if (!eligible && !settings.detachBinding) return
       event.preventDefault()
       const root = event.currentTarget.getRootNode()
       void run(async () => {
+        if (settings.detachBinding) return settings.detachBinding()
         const style = getComputedStyle(node)
         const updates = properties.map(side => [side, style.getPropertyValue(side)])
         if (settings.detachPair) {

@@ -59,6 +59,11 @@
     .li-layout-section .li-body { padding-top: 8px; }
     .li-layout-section .li-body > .li-stack:has(.li-flow-actions) + .li-stack { margin-top: -4px; }
     .li-padding { margin-top: -2px; }
+    .li-wrap-layout .li-body > .li-stack:has(.li-flow-actions) + .li-stack,
+    .li-wrap-layout .li-padding { margin-top: 0; }
+    .li-wrap-toggle:not(:disabled):active {
+      background: var(--li-control-selected-surface); box-shadow: inset 0 0 0 1px var(--li-active);
+    }
     .li-padding-scope {
       align-self: flex-start; margin-inline-start: calc(var(--li-field-width) + var(--li-gap));
       color: var(--li-muted); font-size: var(--li-label-size); line-height: 16px;
@@ -70,6 +75,8 @@
     button.li-padding-scope .li-icon { width: 11px; height: 11px; }
     .li-padding-values { display: flex; flex-direction: column; gap: var(--li-gap); }
     .li-alignment-row > .li-icon-button { margin-top: 20px; }
+    .li-gap-fields { display: flex; flex-direction: column; gap: var(--li-gap); }
+    .li-gap-vertical > .li-icon { transform: rotate(90deg); }
     .li-type-section > h2 { justify-content: space-between; }
     #control-text-style-picker[aria-expanded="true"] {
       background: var(--li-control-selected-surface); color: var(--li-control-selected-icon);
@@ -97,7 +104,7 @@
       display: grid; grid-template-columns: repeat(2, var(--li-field-width)); gap: var(--li-gap);
       align-items: start;
     }
-    .li-appearance-section .li-field[data-mixed] input:not(:focus, :disabled) { color: var(--li-muted); }
+    .li-appearance-section .li-field[data-mixed]:not([data-scrubbing]) input:not(:focus, :disabled) { color: var(--li-muted); }
     .li-paint-section .li-body { gap: 6px; }
     .li-text-color { margin-top: 8px; }
     .li-color-label { align-items: center; justify-content: space-between; }
@@ -146,7 +153,7 @@
     .li-controlled-field .li-icon:last-child { margin-inline-start: auto; width: 12px; }
     .li-menu-description { margin: 0; padding: 5px 8px; font-size: var(--li-type-size); }
     .li-field:hover { box-shadow: inset 0 0 0 1px var(--li-border); }
-    .li-field:focus-within {
+    .li-field:is(:focus-within, [data-scrubbing]) {
       box-shadow: inset 0 0 0 1px var(--li-active); outline: none;
     }
     .li-field input {
@@ -171,10 +178,23 @@
       color: var(--li-error); white-space: nowrap;
     }
     .li-field-glyph, .li-prefix { width: 16px; flex-shrink: 0; color: var(--li-muted); text-align: center; }
+    .li-field > :is(.li-field-glyph, .li-prefix) {
+      display: grid; place-items: center; height: 100%; border-radius: var(--li-radius);
+    }
     .li-field .li-icon { color: var(--li-muted); }
     .li-constraint .li-icon { color: var(--li-constraint-icon); }
+    .li-constraint > .li-field-glyph { color: var(--li-constraint-icon); }
     .li-color { width: var(--li-color-field-width); padding: 0 5px; }
-    .li-field:not(:has(> .li-icon, > .li-prefix, > .li-swatch)) { padding-left: 8px; padding-right: 8px; }
+    .li-field:not(:has(> .li-icon, > .li-field-glyph, > .li-prefix, > .li-swatch)) { padding-left: 8px; padding-right: 8px; }
+    .li-field:not([aria-busy="true"] *):has(input:not(:disabled)):is([data-scrub-auto], :has(input:not([readonly]))) > [data-scrub-handle] {
+      cursor: ew-resize; touch-action: none; user-select: none;
+    }
+    .li-field:not([aria-busy="true"] *, :has(input:disabled)):is([data-scrub-auto], :has(input:not([readonly]))) > [data-scrub-handle]:hover,
+    .li-field[data-scrubbing] > [data-scrub-handle] {
+      background: var(--li-control-selected-surface); color: var(--li-control-selected-icon);
+    }
+    .li-field > [data-scrub-handle] .li-icon { color: inherit; }
+    .li-field > [data-scrub-handle] ~ input:not(:disabled, [readonly]) { cursor: text; }
     .li-paint-section > h2 { justify-content: space-between; padding-right: var(--li-gap); }
     .li-paint-section > h2 > [aria-expanded="true"] {
       background: var(--li-control-selected-surface); color: var(--li-control-selected-icon);
@@ -280,7 +300,8 @@
     .li-matrix button .li-icon { position: absolute; visibility: hidden; pointer-events: none; }
     .li-alignment-glyph-vertical { transform: rotate(-90deg); }
     .li-matrix button:not(:disabled):is(:hover, :focus-visible) { color: var(--li-alignment-hover); }
-    .li-matrix button[aria-pressed="true"]:not(:disabled) { color: var(--li-active); }
+    .li-matrix button[aria-pressed="true"]:not(:disabled),
+    .li-matrix-wrapped button[aria-pressed="true"] { color: var(--li-active); }
     .li-matrix button:is([aria-pressed="true"], :not(:disabled):hover, :not(:disabled):focus-visible) .li-icon {
       visibility: visible;
     }
