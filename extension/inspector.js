@@ -428,7 +428,8 @@
     const validTarget = () => available() && host.isConnected && !busy && !comparing && !loadingRoute &&
       revision !== null && journalRevision === revision && isCurrentRoute(path, version) && readFrameState() === frame &&
       selectedVersion === selectionVersion && selection.current === selected && selected.contains(target) &&
-      ui.matchesPreviewTarget(target, identity) && properties.every(property => canEdit(target, property))
+      ui.matchesPreviewTarget(target, identity) && properties.every(property => canEdit(target, property)) &&
+      (!plan.valid || plan.valid())
     if (numericScrub || !validTarget() || !canScrub(plan)) return null
     const declaration = scrub(target, properties)
     const valid = () => validTarget() && declaration.owns()
@@ -586,7 +587,7 @@
         commitScrubGap: changes => commitStyleGroup(node, version, changes, 'saveGap'),
         canScrub,
         beginNumericScrub: (plan, available, cleanup) => beginNumericScrub(node, version, plan, available, cleanup),
-        commitScrubEdit: (target, property, requested) => commitEdit(target, property, requested, undefined, true),
+        commitScrubEdit: (target, property, requested) => commitEdit(target, property, requested),
         previewRelated: resolve => selection.previewRelated(resolve && (() =>
           selection.current === node ? resolve() : null)),
         selectRelated: target => {
@@ -1023,8 +1024,8 @@
   }
 
   async function commitStyleGroup(node, version, changes, type) {
-    const layout = type === 'saveFlexLayout'
-    const label = layout ? 'flex layout' : 'corner radii'
+    const layout = type === 'saveFlexLayout' || type === 'saveGap'
+    const label = type === 'saveGap' ? 'gap' : type === 'saveFlexLayout' ? 'flex layout' : 'corner radii'
     const editRoute = currentRoute
     const isCurrent = () => isCurrentRoute(editRoute, version) && selection.current === node
     if (!isCurrent() || comparing || loadingRoute || journalRevision === null || changes.some(([property, value]) =>

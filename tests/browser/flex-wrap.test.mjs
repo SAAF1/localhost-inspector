@@ -198,3 +198,22 @@ test('wrapped gaps show the shorthand binding and require detachment before edit
     assert.equal(await target(h).evaluate(node => node.style.gap), 'var(--space-wrap)')
   } finally { await h.close() }
 })
+
+test('stacked gap previews preserve an app-owned axis equal to an earlier preview layer', async () => {
+  const h = await createHarness({ appStyles: '#target { gap: 8px; }' })
+  try {
+    await h.open()
+    await h.select()
+    await h.enter('Gap', 12)
+    await h.settled()
+    await h.enter('Gap', 16)
+    await h.settled()
+    assert.deepEqual(await axes(h), ['16px', '16px'])
+    await target(h).evaluate(node => { node.style.rowGap = '12px' })
+    await h.app.waitForFunction(() => getComputedStyle(document.querySelector('#target')).columnGap === '8px')
+    assert.deepEqual(await axes(h), ['12px', '8px'])
+    await undo(h)
+    await undo(h)
+    assert.deepEqual(await axes(h), ['12px', '8px'])
+  } finally { await h.close() }
+})

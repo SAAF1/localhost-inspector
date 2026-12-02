@@ -23,7 +23,11 @@ export function validValue(property, value) {
   if (property === 'width' && ['100%', 'fit-content'].includes(value)) return true
   if (['min-width', 'min-height'].includes(property) && value === 'auto') return true
   if (['max-width', 'max-height'].includes(property) && value === 'none') return true
-  if (pixelProperties.has(property)) return /^-?\d+(\.\d+)?px$/.test(value)
+  if (pixelProperties.has(property)) {
+    if (!/^-?\d+(\.\d+)?px$/.test(value)) return false
+    const number = Number.parseFloat(value)
+    return number >= (property === 'letter-spacing' ? -20 : 0) && number <= 2000
+  }
   if (property === 'font-family') return validTextStyleValue(property, value)
   if (property === 'font-weight') return /^(normal|bold|[1-9]00)$/.test(value)
   if (property === 'opacity') return /^(?:0(?:\.\d+)?|1(?:\.0+)?|\.\d+)$/.test(value)

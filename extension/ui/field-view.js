@@ -28,7 +28,7 @@
       if (!next.hasAttribute(name) && !(retainError && validationAttributes.includes(name))) current.removeAttribute(name)
     }
     for (const { name, value } of Array.from(next.attributes)) {
-      if (name === 'aria-expanded' && current.getAttribute('aria-haspopup') === 'dialog' &&
+      if (name === 'aria-expanded' && ['dialog', 'menu'].includes(current.getAttribute('aria-haspopup')) &&
           current.getAttribute(name) === 'true') continue
       if (current.getAttribute(name) !== value) current.setAttribute(name, value)
     }

@@ -283,3 +283,21 @@ test('a saved legacy border-width shorthand survives a grouped preset, compariso
     assert.equal(await inline(h), '')
   } finally { await h.close() }
 })
+
+test('app override on one border side preserves that side and restores the other three on Undo', async () => {
+  const h = await createHarness({ appStyles: '#target { border: 2px solid rgb(0, 0, 0); }' })
+  try {
+    await h.open()
+    await h.select()
+    const hex = stroke(h).getByRole('textbox', { name: 'Stroke color', exact: true })
+    await hex.fill('FF0000')
+    await hex.press('Enter')
+    await h.settled()
+    assert.deepEqual(await values(h, 'color'), Array(4).fill('rgb(255, 0, 0)'))
+    await h.app.locator('#target').evaluate(node => { node.style.borderTopColor = 'rgb(0, 0, 255)' })
+    await h.app.waitForFunction(() => getComputedStyle(document.querySelector('#target')).borderRightColor === 'rgb(0, 0, 0)')
+    assert.deepEqual(await values(h, 'color'), [
+      'rgb(0, 0, 255)', 'rgb(0, 0, 0)', 'rgb(0, 0, 0)', 'rgb(0, 0, 0)',
+    ])
+  } finally { await h.close() }
+})

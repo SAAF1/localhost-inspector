@@ -4,7 +4,7 @@ import test from 'node:test'
 import { pendingEdits, removePendingEdit, setPreviewVisibility } from '../journal-edits.mjs'
 import { applyJournalOperation } from '../journal-operations.mjs'
 import { journalValidators } from '../journal-records.mjs'
-import { cornerProperties } from '../journal-values.mjs'
+import { cornerProperties, validValue } from '../journal-values.mjs'
 import { buildSourceHandoff } from '../source-handoff.mjs'
 
 const change = (id, before, requested, target) => ({
@@ -29,7 +29,7 @@ test('the journal accepts exactly four matching physical corners as one operatio
     [...records.slice(0, 3), { ...records[3], observed: '9px' }],
     records.map(record => ({ ...record, requested: '-1px', observed: '-1px' })),
   ]) {
-    await assert.rejects(save(changed), /Invalid corner radius operation/)
+    await assert.rejects(save(changed), /Invalid (?:edit record|corner radius operation)/)
     assert.deepEqual(journal, { edits: [], revision: 0 })
   }
   const { value } = await save(records)
@@ -141,4 +141,15 @@ test('removing a border shorthand cannot strand grouped Stroke longhands on the 
   assert.throws(() => removePendingEdit([shorthand, preset], shorthand.id), /Remove the newer edit first/)
   const other = { ...preset, target: { ...target, key: 'other' } }
   assert.deepEqual(removePendingEdit([shorthand, other], shorthand.id).edits, [other])
+})
+
+test('removing a shared template gap rejects cross-route dependent axis edits and single pixel bounds match grouped limits', () => {
+  const target = { tag: 'div', id: null, slot: 'card', key: null }
+  const shared = { ...change('shared-gap', '8px', '12px', target), route: '/a', template: 'card-template' }
+  const child = { ...change('axis-gap', '12px', '16px', target), route: '/b', property: 'row-gap' }
+  assert.throws(() => removePendingEdit([shared, child], shared.id), /Remove the newer edit first/)
+  assert.equal(validValue('row-gap', '-4px'), false)
+  assert.equal(validValue('border-top-left-radius', '2001px'), false)
+  assert.equal(validValue('letter-spacing', '-20px'), true)
+  assert.equal(validValue('letter-spacing', '-21px'), false)
 })

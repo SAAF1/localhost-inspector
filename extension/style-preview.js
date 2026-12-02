@@ -78,16 +78,23 @@
       return original
     }
 
-    function remove(entry) {
-      const { node, property, prior, priorPriority, priorRadius, hadInlineStyle } = entry
-      if (!ui.ownsPreviewDeclaration(entry)) {
-        // A later app change can take over just one side of a literal gap.
-        // Restore only its still-owned peer and leave the app's side alone.
-        for (const { property, value, priority } of entry.priorGaps ?? []) {
-          if (node.style.getPropertyValue(property) !== entry.requested || node.style.getPropertyPriority(property)) continue
-          if (value) node.style.setProperty(property, value, priority)
-          else node.style.removeProperty(property)
+    const shorthandParts = property => property === 'gap' ? ui.gapAxes
+      : /^border-(color|width)$/.test(property) ? ['top', 'right', 'bottom', 'left'].map(side => 'border-' + side + '-' + property.slice(7))
+      : null
+
+    function remove(entry, preservedParts) {
+      const { node, property, prior, priorPriority, priorRadius, priorParts, hadInlineStyle } = entry
+      const owned = ui.ownsPreviewDeclaration(entry)
+      if (!owned || preservedParts?.size) {
+        // A later app change can take over just one side or axis of a shorthand.
+        // Restore only the parts Inspector still owns and leave app-owned parts alone.
+        for (const { property: part, value, priority } of priorParts ?? []) {
+          if (preservedParts?.has(part)) continue
+          if (!owned && (node.style.getPropertyValue(part) !== entry.requested || node.style.getPropertyPriority(part))) continue
+          if (value) node.style.setProperty(part, value, priority)
+          else node.style.removeProperty(part)
         }
+        if (!hadInlineStyle && node.getAttribute('style') === '') node.removeAttribute('style')
         return
       }
       if (priorRadius) {
@@ -177,8 +184,8 @@
       const prior = node.style.getPropertyValue(property)
       const priorPriority = node.style.getPropertyPriority(property)
       const priorRadius = pendingRadius(node, property, prior)
-      const priorGaps = property === 'gap' && !/\bvar\(/i.test(prior)
-        ? ui.gapAxes.map(axis => inlineValue(node.style, axis)) : undefined
+      const parts = !/\bvar\(/i.test(prior) && shorthandParts(property)
+      const priorParts = parts ? parts.map(part => inlineValue(node.style, part)) : undefined
       if (property === 'padding' && [...node.style].some(key => /^padding-(top|right|bottom|left)$/.test(key))) {
         throw Error('Use individual sides when padding is already set inline')
       }
@@ -190,7 +197,7 @@
       const beforeSize = dimensions ? measure() : 0
       node.style.setProperty(property, requested)
       const declared = node.style.getPropertyValue(property)
-      const entry = { node, property, requested: declared, before: baseline, prior, priorPriority, priorRadius, priorGaps, hadInlineStyle,
+      const entry = { node, property, requested: declared, before: baseline, prior, priorPriority, priorRadius, priorParts, hadInlineStyle,
         colorToken, pendingColor, spacingToken, textStyleToken, pendingTextStyle }
       temporary.add(entry)
       let observed = getComputedStyle(node).getPropertyValue(property)

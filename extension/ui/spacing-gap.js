@@ -42,6 +42,13 @@
       if (canDetach && !automatic) options.push(['detach', 'Detach variable', { separator: true, command: true }])
       let scrub = false
       if (!protectsBinding) {
+        const startWrap = style.flexWrap
+        const startAuto = automatic
+        const stillSameLayout = () => {
+          const current = getComputedStyle(node)
+          return current.flexWrap === startWrap &&
+            (startAuto || !ui.autoSpacing(current.getPropertyValue(distribution)))
+        }
         if (property === 'gap') {
           const seed = ui.scrubAverage([style.rowGap, style.columnGap].map(ui.scrubPixels))
           const individual = mixed || (!node.style.gap &&
@@ -53,6 +60,7 @@
           if (!(automatic || individual) || context.groupedGapPreviews) {
             scrub = {
               seed, changes, properties: changes(seed).map(([name]) => name),
+              valid: stillSameLayout,
               submit: number => automatic || individual
                 ? context.commitScrubGap(changes(number))
                 : context.commitScrubEdit(node, 'gap', ui.cssDecimal(number) + 'px'),
@@ -63,6 +71,7 @@
           const seed = ui.scrubPixels(value)
           scrub = {
             seed, properties: [property],
+            valid: stillSameLayout,
             changes: number => [[property, ui.cssDecimal(number) + 'px']],
             submit: number => commitGap(property, ui.cssDecimal(number) + 'px'),
           }

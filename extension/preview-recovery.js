@@ -390,10 +390,19 @@
       templateIndex.get(edit.id).set(entry.node, [key, entry])
     }
 
-    function detach(id, preserveDeclaration = false) {
+    function shorthandParts(property) {
+      if (property === 'gap') return ui.gapAxes
+      const match = borderShorthand.exec(property)
+      return match ? borderSides.map(side => 'border-' + side + '-' + match[1]) : null
+    }
+
+    function detach(id, preserveDeclaration = false, preservedParts) {
       const entry = attached.get(id)
       if (!entry) return
-      if (!sessionEntry(entry) && (!preserveDeclaration || entry.property === 'gap')) remove(entry)
+      if (!sessionEntry(entry)) {
+        if (preservedParts?.size) remove(entry, preservedParts)
+        else if (!preserveDeclaration || shorthandParts(entry.property)) remove(entry)
+      }
       attached.delete(id)
       const stack = inlineStacks.get(entry.node).get(entry.property)
       stack.splice(stack.indexOf(entry), 1)
@@ -486,8 +495,15 @@
       for (const entry of lost) {
         mark(suppressed, entry.node, entry.property, 0)
         // When the app took ownership, even a value equal to an earlier
-        // preview layer belongs to the app now.
-        if (!ownsDeclaration(entry)) mark(appOwned, entry.node, entry.property, 0)
+        // preview layer belongs to the app now. Track shorthands per axis/side.
+        const parts = shorthandParts(entry.property)
+        if (parts) {
+          for (const part of parts) {
+            if (entry.node.style.getPropertyValue(part) !== entry.requested || entry.node.style.getPropertyPriority(part)) {
+              mark(appOwned, entry.node, part, 0)
+            }
+          }
+        } else if (!ownsDeclaration(entry)) mark(appOwned, entry.node, entry.property, 0)
       }
       const pairs = new Map()
       for (const edits of operations().values()) {
@@ -535,7 +551,11 @@
       for (let index = layers.length - 1; index >= 0; index--) {
         const [id, layer] = layers[index]
         if (index < (suppressed.get(layer.node)?.get(layer.property) ?? Infinity)) continue
-        detach(id, appOwned.get(layer.node)?.has(layer.property))
+        const ownedByApp = appOwned.get(layer.node)
+        const parts = shorthandParts(layer.property)
+        const preservedParts = parts && ownedByApp
+          ? new Set(parts.filter(part => ownedByApp.has(part))) : undefined
+        detach(id, ownedByApp?.has(layer.property), preservedParts)
         if (layer.templateEditId) {
           if (!templateConflicts.has(layer.node)) templateConflicts.set(layer.node, new Set())
           templateConflicts.get(layer.node).add(layer.property)
