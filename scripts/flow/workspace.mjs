@@ -850,9 +850,10 @@ function syncLiveFrame() {
     if (preview.contentDocument?.readyState !== 'complete') return
     setActive(null)
     preview.style.visibility = 'hidden'
-    dock.inert = true
+    const hasCanvasContent = data.frames.length > 0 || variantFrames.size > 0
+    dock.inert = !hasCanvasContent
     unmapped = true
-    message('The current page is outside this map')
+    message(hasCanvasContent ? '' : 'The current page is outside this map')
     return
   }
   setActive(frame.id)

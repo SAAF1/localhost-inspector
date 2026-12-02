@@ -9,28 +9,33 @@ import { resolveWebAppRoot } from './setup.mjs'
 
 function parseArgs(argv) {
   const positional = [], seeds = []
-  let routeLimit = Number(process.env.INSPECTOR_ROUTE_LIMIT ?? 64)
-  let triggerLimit = Number(process.env.INSPECTOR_TRIGGER_LIMIT ?? 16)
+  let routeLimit = Number(process.env.INSPECTOR_ROUTE_LIMIT ?? 80)
+  let triggerLimit = Number(process.env.INSPECTOR_TRIGGER_LIMIT ?? 24)
   let concurrency = Number(process.env.INSPECTOR_CONCURRENCY ?? 4)
+  let maxDepth = Number(process.env.INSPECTOR_MAX_DEPTH ?? 2)
   let bootstrapUrl = null
+  let presets = null
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]
     if (arg === '--route-limit' && argv[i + 1]) routeLimit = Number(argv[++i])
     else if (arg === '--trigger-limit' && argv[i + 1]) triggerLimit = Number(argv[++i])
     else if (arg === '--concurrency' && argv[i + 1]) concurrency = Number(argv[++i])
+    else if (arg === '--max-depth' && argv[i + 1]) maxDepth = Number(argv[++i])
     else if (arg === '--bootstrap-url' && argv[i + 1]) bootstrapUrl = argv[++i]
+    else if (arg === '--presets' && argv[i + 1]) presets = argv[++i].split(',').map(s => s.trim()).filter(Boolean)
     else if (arg === '--seed' && argv[i + 1]) seeds.push(argv[++i])
     else positional.push(arg)
   }
   return {
-    positional, seeds, bootstrapUrl,
-    routeLimit: Math.max(1, Number.isFinite(routeLimit) ? routeLimit : 64),
-    triggerLimit: Math.max(1, Number.isFinite(triggerLimit) ? triggerLimit : 16),
+    positional, seeds, bootstrapUrl, presets,
+    routeLimit: Math.max(1, Number.isFinite(routeLimit) ? routeLimit : 80),
+    triggerLimit: Math.max(1, Number.isFinite(triggerLimit) ? triggerLimit : 24),
     concurrency: Math.max(1, Math.min(8, Number.isFinite(concurrency) ? concurrency : 4)),
+    maxDepth: Math.max(1, Math.min(2, Number.isFinite(maxDepth) ? maxDepth : 2)),
   }
 }
 
-const { positional, seeds, bootstrapUrl, routeLimit, triggerLimit, concurrency } = parseArgs(process.argv.slice(2))
+const { positional, seeds, bootstrapUrl, presets, routeLimit, triggerLimit, concurrency, maxDepth } = parseArgs(process.argv.slice(2))
 const [repo, url, destination, stateRoute, stateLabel] = positional
 if (!repo || !url || !destination || Boolean(stateRoute) !== Boolean(stateLabel)) {
   throw Error('Usage: node scripts/flow/map.mjs REPO DISPOSABLE_LOCALHOST_URL OUTPUT_DIRECTORY [STATE_ROUTE STATE_LABEL]')
@@ -50,6 +55,7 @@ const frames = []
 const connections = []
 const gaps = topology.dynamicRoutes.map(route => ({ route, reason: 'A concrete example URL is needed' }))
 const frameForRoute = new Map()
+const claimedRoutes = new Set()
 const pendingLinks = []
 
 function schedule(targetUrl) {
@@ -95,44 +101,69 @@ async function open(page, route) {
   return page.evaluate(observePage)
 }
 
-async function observeInteraction(page, route, trigger, baseId, seenStates) {
+async function waitSurfaceDelta(page, route, baseSurfaces, baseId, actionLabel) {
+  const deadline = Date.now() + 850
+  do {
+    const actual = new URL(page.url())
+    if (actual.origin !== start.origin) return { navigated: true }
+    if (flowRoute(actual) !== route) {
+      const path = schedule(actual.href)
+      if (path) pendingLinks.push({ from: baseId, route: path, action: actionLabel })
+      return { navigated: true }
+    }
+    const after = await page.evaluate(observePage)
+    const additions = after.surfaces.filter(surface => !baseSurfaces.some(old =>
+      old.role === surface.role && old.label === surface.label))
+    if (additions.length) return { additions, after }
+    await new Promise(resolve => setTimeout(resolve, 50))
+  } while (Date.now() < deadline)
+  return { additions: [] }
+}
+
+async function observeInteraction(page, route, steps, parentId, seenStates, depth) {
   const before = await open(page, route)
-  const control = locateTrigger(page, trigger)
-  if (await control.count() !== 1) {
-    gaps.push({ route, action: trigger.label, reason: 'Control is missing or ambiguous' })
-    return
-  }
   const guardWrites = req => (['GET', 'HEAD', 'OPTIONS'].includes(req.request().method()) ? req.continue() : req.abort())
   await page.route('**/*', guardWrites)
+  let capturedFrame = null
+  let followups = []
   try {
-    await control.click({ timeout: 1500 })
-    const deadline = Date.now() + 850
-    let additions = []
-    do {
-      const actual = new URL(page.url())
-      if (actual.origin !== start.origin) return
-      if (flowRoute(actual) !== route) {
-        const path = schedule(actual.href)
-        if (path) pendingLinks.push({ from: baseId, route: path, action: trigger.label })
+    let currentSurfaces = before.surfaces
+    for (let i = 0; i < steps.length; i++) {
+      const trigger = steps[i]
+      const control = locateTrigger(page, trigger)
+      if (await control.count() !== 1) {
+        if (i === steps.length - 1 && depth === 1) gaps.push({ route, action: trigger.label, reason: 'Control is missing or ambiguous' })
         return
       }
-      const after = await page.evaluate(observePage)
-      additions = after.surfaces.filter(surface => !before.surfaces.some(old =>
-        old.role === surface.role && old.label === surface.label))
-      if (additions.length) break
-      await new Promise(resolve => setTimeout(resolve, 50))
-    } while (Date.now() < deadline)
-    if (!additions.length) {
-      gaps.push({ route, action: trigger.label, reason: 'No distinct state appeared after activation' })
-      return
+      await control.click({ timeout: 1500 })
+      const delta = await waitSurfaceDelta(page, route, currentSurfaces, parentId, trigger.label)
+      if (delta.navigated) return
+      if (!delta.additions.length) {
+        if (i === steps.length - 1 && depth === 1) gaps.push({ route, action: trigger.label, reason: 'No distinct state appeared after activation' })
+        return
+      }
+      currentSurfaces = delta.after.surfaces
+      if (i === steps.length - 1) {
+        const signature = JSON.stringify(delta.additions)
+        if (seenStates.has(signature)) return
+        seenStates.add(signature)
+        capturedFrame = await capture(page, route, trigger.label, steps, delta.additions)
+        connections.push({ from: parentId, to: capturedFrame.id, action: trigger.label, observed: true })
+        if (depth < maxDepth) {
+          const next = await page.evaluate(observePage, 'surface-triggers')
+          const uniqueNext = new Map(next.map(item => [item.role + ':' + item.label, item]))
+          followups = [...uniqueNext.values()].slice(0, 4)
+        }
+      }
     }
-    const signature = JSON.stringify(additions)
-    if (seenStates.has(signature)) return
-    seenStates.add(signature)
-    const frame = await capture(page, route, trigger.label, [trigger], additions)
-    connections.push({ from: baseId, to: frame.id, action: trigger.label, observed: true })
   } finally {
     await page.unroute('**/*', guardWrites)
+  }
+  if (capturedFrame && followups.length) {
+    for (const nextTrigger of followups) {
+      try { await observeInteraction(page, route, [...steps, nextTrigger], capturedFrame.id, seenStates, depth + 1) }
+      catch { /* Skip secondary triggers that fail to reopen cleanly. */ }
+    }
   }
 }
 
@@ -169,13 +200,16 @@ try {
     try {
       const observed = await open(page, route)
       const actual = flowRoute(new URL(page.url()))
+      const targetRoute = actual
       if (actual !== route) {
-        schedule(page.url())
-        gaps.push({ route, reason: 'Redirected to ' + actual })
-        return
+        if (claimedRoutes.has(actual)) return
+        if (!scheduled.has(actual)) scheduled.set(actual, scheduled.get(route) ?? scheduled.size)
       }
-      const base = await capture(page, route, observed.heading, [], observed.surfaces, observed.heading)
-      frameForRoute.set(route, base.id)
+      if (claimedRoutes.has(targetRoute)) return
+      claimedRoutes.add(targetRoute)
+      const base = await capture(page, targetRoute, observed.heading, [], observed.surfaces, observed.heading)
+      frameForRoute.set(targetRoute, base.id)
+      if (actual !== route) frameForRoute.set(route, base.id)
       try {
         const scan = await audit(page, base, start.origin)
         if (!scan) throw Error('Page changed during audit')
@@ -185,14 +219,14 @@ try {
       }
       for (const link of observed.links) {
         const path = schedule(link.href)
-        if (path && path !== route && link.label) pendingLinks.push({ from: base.id, route: path, action: link.label })
+        if (path && path !== targetRoute && link.label) pendingLinks.push({ from: base.id, route: path, action: link.label })
       }
       const distinct = new Map(observed.triggers.map(trigger => [trigger.role + ':' + trigger.label, trigger]))
-      if (distinct.size > triggerLimit) gaps.push({ route, reason: 'Control budget reached', skipped: distinct.size - triggerLimit })
+      if (distinct.size > triggerLimit) gaps.push({ route: targetRoute, reason: 'Control budget reached', skipped: distinct.size - triggerLimit })
       const seenStates = new Set()
       for (const trigger of [...distinct.values()].slice(0, triggerLimit)) {
-        try { await observeInteraction(page, route, trigger, base.id, seenStates) }
-        catch { gaps.push({ route, action: trigger.label, reason: 'Could not reopen the control' }) }
+        try { await observeInteraction(page, targetRoute, [trigger], base.id, seenStates, 1) }
+        catch { gaps.push({ route: targetRoute, action: trigger.label, reason: 'Could not reopen the control' }) }
       }
     } catch (error) {
       gaps.push({ route, reason: error.message.split('\n')[0] })
@@ -248,12 +282,9 @@ try {
   } catch { /* The mapped project may have no package manifest. */ }
   const capturedStatic = topology.staticRoutes.filter(r => frameForRoute.has(r.replace(/\/$/, '') || '/')).length
   const coverage = {
-    router: topology.router,
-    appRelative: workspace.appRelative,
-    staticRoutesTotal: topology.staticRoutes.length,
-    staticRoutesCaptured: capturedStatic,
-    dynamicRoutesNeedingSeeds: topology.dynamicRoutes,
-    staticSurfaceFiles: topology.surfaces.length,
+    router: topology.router, appRelative: workspace.appRelative,
+    staticRoutesTotal: topology.staticRoutes.length, staticRoutesCaptured: capturedStatic,
+    dynamicRoutesNeedingSeeds: topology.dynamicRoutes, staticSurfaceFiles: topology.surfaces.length,
     interactiveStatesCaptured: frames.filter(frame => frame.steps.length > 0).length,
   }
   const orderOf = route => scheduled.get(route) ?? Number.MAX_SAFE_INTEGER
@@ -263,7 +294,7 @@ try {
   const map = { projectName, origin: start.origin, viewport, frames, connections, gaps, coverage }
   await writeFile(join(output, 'map.json'), JSON.stringify(map, null, 2))
   await context.close()
-  await capturePreviews(browser, output, map, contextOptions)
+  await capturePreviews(browser, output, map, { ...contextOptions, presets, concurrency })
   console.log('Mapped', frames.length, 'frames and', connections.length, 'connections. Gaps:', gaps.length)
 } finally {
   await browser.close()

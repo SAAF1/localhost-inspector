@@ -71,66 +71,84 @@ export async function capture(page, encoder, output, file, overviewWidth) {
 export async function capturePreviews(browser, output, map, contextOptions = {}) {
   const { origin, viewport, frames } = map
   if (!/^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(origin)) throw Error('Expected a localhost map')
-  const context = await captureContext(browser, origin, viewport, 2, contextOptions)
+  const { presets: wantedPresets, concurrency = 4, ...ctxOpts } = contextOptions
+  const allPresets = Object.entries(framePresets(viewport))
+  const chosenPresets = wantedPresets?.length
+    ? allPresets.filter(([name]) => wantedPresets.includes(name))
+    : allPresets
+  const context = await captureContext(browser, origin, viewport, 2, ctxOpts)
   const previews = {}
   const gaps = []
   try {
-    const page = await context.newPage()
-    const encoder = await context.newPage()
-    for (const [preset, { width, height }] of Object.entries(framePresets(viewport))) {
+    const work = []
+    for (const [preset, size] of chosenPresets) {
       for (const frame of frames) {
         const url = new URL(frame.route, origin)
-        if (!/^frame-\d+$/.test(frame.id) || url.origin !== origin) continue
-        try {
-          await page.setViewportSize({ width, height })
-          const response = await page.goto(url.href, { waitUntil: 'domcontentloaded', timeout: 5500 })
-          if (!response?.ok()) throw Error('Page unavailable')
-          await page.waitForFunction(() => document.body.innerText.trim(), null, { timeout: 1600 })
-          for (const step of frame.steps) {
-            try {
-              await locateTrigger(page, step).click({ timeout: 1400 })
-            } catch (error) {
-              const trigger = locateTrigger(page, step, true)
-              const opened = new URL(page.url())
-              if (preset !== 'desktop' && opened.origin === origin && flowRoute(opened) === frame.route &&
-                  await trigger.count() === 1 && !(await trigger.isVisible())) {
-                const variants = (previews[frame.id] ??= {})
-                variants[preset] = { unavailable: 'hidden-control' }
-              }
-              throw error
-            }
-          }
-          const deadline = Date.now() + 800
-          while (!(await verifyCaptureState(page, frame, origin))) {
-            if (Date.now() >= deadline) throw Error('Mapped state changed at this size')
-            await pause(40)
-          }
-          const prefix = frame.id + '-' + preset
-          const fixed = prefix + '.webp'
-          const sharp = await capture(page, encoder, output, fixed)
-          const variants = (previews[frame.id] ??= {})
-          variants[preset] = { fixed, sharp }
-          const expandedHeight = await growToContents(height, () => page.evaluate(contentOverflow), async height => {
-            await page.setViewportSize({ width, height })
-            await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
-            return verifyCaptureState(page, frame, origin)
-          })
-          if (expandedHeight) {
-            const hug = prefix + '-hug.webp'
-            const hugSharp = await capture(page, encoder, output, hug)
-            Object.assign(variants[preset], { hug, hugSharp, height: expandedHeight })
-          }
-        } catch {
-          if (!previews[frame.id]?.[preset]?.fixed) gaps.push({ id: frame.id, label: frame.label, preset,
-            reason: previews[frame.id]?.[preset]?.unavailable ?? 'capture-failed' })
-        }
+        if (/^frame-\d+$/.test(frame.id) && url.origin === origin) work.push({ preset, size, frame, url })
       }
     }
+    const workers = Math.max(1, Math.min(concurrency, work.length || 1))
+    let next = 0
+    async function runWorker() {
+      const page = await context.newPage()
+      const encoder = await context.newPage()
+      try {
+        while (next < work.length) {
+          const { preset, size: { width, height }, frame, url } = work[next++]
+          try {
+            await page.setViewportSize({ width, height })
+            const response = await page.goto(url.href, { waitUntil: 'domcontentloaded', timeout: 5500 })
+            if (!response?.ok()) throw Error('Page unavailable')
+            await page.waitForFunction(() => document.body.innerText.trim(), null, { timeout: 1600 })
+            for (const step of frame.steps) {
+              try {
+                await locateTrigger(page, step).click({ timeout: 1400 })
+              } catch (error) {
+                const trigger = locateTrigger(page, step, true)
+                const opened = new URL(page.url())
+                if (preset !== 'desktop' && opened.origin === origin && flowRoute(opened) === frame.route &&
+                    await trigger.count() === 1 && !(await trigger.isVisible())) {
+                  const variants = (previews[frame.id] ??= {})
+                  variants[preset] = { unavailable: 'hidden-control' }
+                }
+                throw error
+              }
+            }
+            const deadline = Date.now() + 800
+            while (!(await verifyCaptureState(page, frame, origin))) {
+              if (Date.now() >= deadline) throw Error('Mapped state changed at this size')
+              await pause(40)
+            }
+            const prefix = frame.id + '-' + preset
+            const fixed = prefix + '.webp'
+            const sharp = await capture(page, encoder, output, fixed)
+            const variants = (previews[frame.id] ??= {})
+            variants[preset] = { fixed, sharp }
+            const expandedHeight = await growToContents(height, () => page.evaluate(contentOverflow), async nextHeight => {
+              await page.setViewportSize({ width, height: nextHeight })
+              await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+              return verifyCaptureState(page, frame, origin)
+            })
+            if (expandedHeight) {
+              const hug = prefix + '-hug.webp'
+              const hugSharp = await capture(page, encoder, output, hug)
+              Object.assign(variants[preset], { hug, hugSharp, height: expandedHeight })
+            }
+          } catch {
+            if (!previews[frame.id]?.[preset]?.fixed) gaps.push({ id: frame.id, label: frame.label, preset,
+              reason: previews[frame.id]?.[preset]?.unavailable ?? 'capture-failed' })
+          }
+        }
+      } finally {
+        await Promise.all([page.close(), encoder.close()])
+      }
+    }
+    await Promise.all(Array.from({ length: workers }, () => runWorker()))
     const file = join(output, 'previews.json')
     await writeFile(file + '.tmp', JSON.stringify(previews))
     await rename(file + '.tmp', file)
     console.log('Responsive previews:', Object.values(previews).reduce((count, variants) => count + Object.values(variants).filter(view => view.fixed).length, 0),
-      'of', frames.length * 3, 'states', gaps.length ? JSON.stringify(gaps) : '')
+      'of', work.length, 'states', gaps.length ? JSON.stringify(gaps) : '')
   } finally { await context.close() }
 }
 
