@@ -1,6 +1,7 @@
+// biome-ignore-all lint/style/noExcessiveLinesPerFile: This entry point owns both HTTP routing and the Vite host lifecycle.
 import { createHash, randomUUID } from 'node:crypto'
-import { watch } from 'node:fs'
-import { createReviewApi } from './review-api.mjs'
+import { lstatSync, watch } from 'node:fs'
+import { createReviewApi, readJsonBody, reply } from './review-api.mjs'
 import { sketchAssetStore, sketchStore } from './sketch-store.mjs'
 import { queueVariantCapture } from './variant-capture-queue.mjs'
 import { createServer } from 'node:http'
@@ -17,7 +18,7 @@ import { recaptureFrame } from './recapture-frame.mjs'
 import { canvasActivity, activityFile } from './canvas-activity.mjs'
 import { canvasHelper } from './canvas-helper.mjs'
 import { variantCatalogs } from './variant-catalogs.mjs'
-import { canvasProject, linkedCanvas } from './canvas.mjs'
+import { canvasProject, canvasVariants, invalidateCanvasCatalog, linkedCanvas } from './canvas.mjs'
 import { readBuiltAsset, savedPreviewFrames, types } from './canvas-preview.mjs'
 
 const sourceMode = process.argv[2] === '--source'
@@ -68,7 +69,30 @@ const editor = durableCanvas && comparison?.role !== 'proposal' && (await canvas
 
 const sketches = editor && sketchStore(mapRoot)
 const sketchAssets = editor && sketchAssetStore(mapRoot)
-const reviewApi = durableCanvas && comparison?.role !== 'proposal' && createReviewApi(mapRoot)
+let variantsWatcher
+let reviewCatalog
+let knownOwners = new Set()
+function reviewRows() {
+  if (!variantsWatcher) return canvasVariants(mapRoot)
+  if (!reviewCatalog) {
+    const read = canvasVariants(mapRoot).then(rows => {
+      if (reviewCatalog === read) knownOwners = new Set(rows.map(row => row.id.split('~')[0]))
+      return rows.map(({ id, anchor, section }) => ({ id, anchor, section }))
+    }).catch(error => {
+      if (reviewCatalog === read) reviewCatalog = null
+      throw error
+    })
+    reviewCatalog = read
+  }
+  return reviewCatalog
+}
+const reviewApi = durableCanvas && comparison?.role !== 'proposal' && createReviewApi(mapRoot, reviewRows)
+if (reviewApi) {
+  watchVariants()
+  // The first map and review requests share the canonical manifests. Prepare
+  // the small membership index once, before advertising the listening server.
+  await reviewRows().catch(() => {})
+}
 
 async function comparisonForOriginal(origin) {
   try {
@@ -92,7 +116,34 @@ function activityVersion(variants, activity) {
   return hash.digest('hex')
 }
 
-// Notify open canvases when the launcher publishes or removes its link.
+function watchVariants() {
+  if (variantsWatcher || !durableCanvas) return
+  variantsWatcher = watch(join(mapRoot, 'variants'), { recursive: true }, (event, name) => {
+    if (name) {
+      const match = /^([A-Za-z0-9][A-Za-z0-9_-]{0,127})(?:[/\\]frame\.json)?$/.exec(name)
+      if (!match) return
+      const owner = match[1]
+      if (name === owner) {
+        const entry = lstatSync(join(mapRoot, 'variants', owner), { throwIfNoEntry: false })
+        if (entry?.isDirectory()) {
+          if (event !== 'rename' && knownOwners.has(owner)) return
+          knownOwners.add(owner)
+        } else if (!knownOwners.delete(owner)) return
+      }
+      invalidateCanvasCatalog(mapRoot, owner)
+    } else invalidateCanvasCatalog(mapRoot)
+    reviewCatalog = null
+    refreshOpenCanvases()
+  })
+  variantsWatcher.on('error', () => {
+    variantsWatcher.close()
+    variantsWatcher = null
+    reviewCatalog = null
+    invalidateCanvasCatalog(mapRoot)
+    refreshOpenCanvases()
+  })
+}
+
 function streamProposalLink(origin, response, deferOrigins, knownVersion) {
   const watcher = watch(mapRoot, (_, name) => {
     if (!name || name === 'proposal-preview.json') void publish()
@@ -141,19 +192,43 @@ function streamProposalLink(origin, response, deferOrigins, knownVersion) {
     clearTimeout(activityTimer)
     activityTimer = setTimeout(publishActivity, 30)
   }
-  const variantsWatcher = durableCanvas && watch(join(mapRoot, 'variants'), (_, name) => {
-    if (!name || !name.startsWith('.')) scheduleActivity()
-  })
-  variantsWatcher?.on('error', () => response.end())
   watcher.on('error', () => response.end())
   activityListeners.add(scheduleActivity)
+  watchVariants()
   response.on('close', () => {
     activityListeners.delete(scheduleActivity)
     watcher.close()
-    variantsWatcher?.close()
+    if (!reviewApi && !activityListeners.size) { variantsWatcher?.close(); variantsWatcher = null }
     clearTimeout(activityTimer)
   })
   void publish().then(() => publishActivity(true))
+}
+
+function sameOriginGet(request, origin) {
+  const site = request.headers['sec-fetch-site']
+  const source = request.headers.origin
+  return (!site || site === 'same-origin') && (!source || source === origin) && (site === 'same-origin' || source === origin)
+}
+
+// Workspace modules are frozen at startup. Keep their content validators for
+// the same lifetime; HTML still uses the editor-specific response path.
+const assetTags = new Map()
+function workspaceAsset(path, request, response) {
+  if (!mapRoot) return servePreviewAsset(path, response)
+  if (!/\.(?:m?js|css|woff2)$/.test(path)) return serveWorkspaceAsset(path, response, Boolean(editor))
+  return serveWorkspaceAsset(path, {
+    writeHead(status, headers) {
+      return {
+        end(bytes) {
+          const etag = assetTags.get(path) ?? '"' + createHash('sha256').update(bytes).digest('base64url') + '"'
+          assetTags.set(path, etag)
+          const validation = { etag, 'cache-control': 'no-cache' }
+          if (request.headers['if-none-match'] === etag) response.writeHead(304, validation).end()
+          else response.writeHead(status, { ...headers, ...validation }).end(bytes)
+        },
+      }
+    },
+  })
 }
 
 async function serve(request, response) {
@@ -174,6 +249,21 @@ async function serve(request, response) {
     return reviewApi(request, response, origin, 'marks', url)
   }
   if (editor && path === flowPath + 'workspace-inspector') return handleVariantInspector(request, response, new URL(origin), editor)
+  if (mapRoot && comparison?.role !== 'proposal') {
+    if (path === flowPath + 'release-preview-origin' && request.method === 'POST') {
+      if (request.headers.origin !== origin) return response.writeHead(403).end()
+      try {
+        const { id } = await readJsonBody(request)
+        if (typeof id !== 'string' || !id) return reply(response, 400, { ok: false, error: 'Expected preview ID' })
+        const released = await mergeSavedFrames?.releaseOrigin?.(id)
+        return reply(response, 200, { ok: true, released: Boolean(released), activeCount: mergeSavedFrames?.activeOriginCount?.() ?? 0 })
+      } catch (error) { return reply(response, error.status ?? 400, { ok: false, error: error.message }) }
+    }
+    if (path === flowPath + 'preview-origin-stats' && request.method === 'GET') {
+      if (!sameOriginGet(request, origin)) return response.writeHead(403).end()
+      return reply(response, 200, { ok: true, activeCount: mergeSavedFrames?.activeOriginCount?.() ?? 0 })
+    }
+  }
   if (editor && mapRoot && path === flowPath + 'recapture-frame' && request.method === 'POST') {
     if (request.headers.origin !== origin) { response.writeHead(403).end(); return }
     let body = ''
@@ -205,9 +295,7 @@ async function serve(request, response) {
     const deferOrigins = url.searchParams.get('previewOrigins') === 'on-demand' ||
       request.headers['x-inspector-preview-origins'] === 'on-demand'
     if (mergeSavedFrames && comparison?.role !== 'proposal' && relative === 'preview-origin') {
-      const site = request.headers['sec-fetch-site']
-      if ((site && site !== 'same-origin') || (request.headers.origin && request.headers.origin !== origin) ||
-          (site !== 'same-origin' && request.headers.origin !== origin)) {
+      if (!sameOriginGet(request, origin)) {
         response.writeHead(403).end()
         return
       }
@@ -239,7 +327,7 @@ async function serve(request, response) {
         'x-content-type-options': 'nosniff' }).end(bytes)
       return
     }
-    if (await (mapRoot ? serveWorkspaceAsset(path, response, Boolean(editor)) : servePreviewAsset(path, response))) return
+    if (workspaceAsset(path, request, response)) return
     if (mapRoot && /^((map|previews|audit)\.json|frame-\d+(\.png|-thumb\.webp|-(desktop|tablet|phone)(-hug)?(-2x)?\.webp))$/.test(relative)) {
       // Candidate screenshots and inventories must never come from the original.
       if (comparison?.role === 'proposal' && relative !== 'map.json') {
