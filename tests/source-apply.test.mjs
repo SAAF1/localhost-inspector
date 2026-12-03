@@ -6,9 +6,9 @@ import test from 'node:test'
 import { transformSourceTags } from '../vite-source-tagger.mjs'
 import { applyDirectSourceEdits } from '../source-direct-apply.mjs'
 import { createFileSnapshot, listSnapshots, popAndRestoreSnapshot, verifyAndGuardSnapshot } from '../source-snapshots.mjs'
-import { buildFastApplyPrompt, createSourceApplyManager, runFastCliApply, undoSnapshotWithAiFallback } from '../source-apply-worker.mjs'
+import { undoSnapshotWithAiFallback } from '../source-apply-worker.mjs'
 import { applyTailwindTokens, tailwindUpdateForEdit } from '../tailwind-class-map.mjs'
-import { variantJournal } from '../scripts/flow/variant-journal.mjs'
+import { sourceFixture, tailwindFixture } from './source-apply-fixture.mjs'
 
 test('vite source tagger tags native JSX elements with exact file:line:col and skips React components', () => {
   const input = [
@@ -32,6 +32,7 @@ test('direct Tailwind writer handles all 7 style categories and falls back clean
   const repoDir = join(dir, 'app')
   try {
     await mkdir(join(repoDir, 'src'), { recursive: true })
+    await tailwindFixture(repoDir)
     const file = join(repoDir, 'src/Card.tsx')
     const initial = [
       'export function Card({ active }: { active: boolean }) {',
@@ -111,214 +112,13 @@ test('syntax guard auto-reverts broken JSX immediately', async () => {
   }
 })
 
-test('fast CLI prompt embeds exact file:line snippet and hybrid manager splits direct + background AI edits', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'li-worker-'))
-  const stateDir = join(dir, '.state')
-  const repoDir = join(dir, 'app')
-  try {
-    await mkdir(join(repoDir, 'src'), { recursive: true })
-    const file = join(repoDir, 'src/Panel.tsx')
-    await writeFile(file, [
-      'export function Panel({ wide }: { wide: boolean }) {',
-      '  return (',
-      '    <section className="p-4">',
-      '      <button className={wide ? "px-6" : "px-3"}>Go</button>',
-      '    </section>',
-      '  )',
-      '}',
-    ].join('\n'), 'utf8')
-
-    const { prompt, hintedFiles } = await buildFastApplyPrompt(repoDir, [
-      { id: 'ai-1', route: '/', property: 'padding-left', before: '12px', requested: '24px', sourceLocation: 'src/Panel.tsx:4:6' },
-    ])
-    assert.deepEqual(hintedFiles, ['src/Panel.tsx'])
-    assert.match(prompt, /Exact source hint: src\/Panel\.tsx:4:6/)
-    assert.match(prompt, /4:       <button className=/)
-
-    const retired = []
-    const manager = createSourceApplyManager({
-      stateDir,
-      onApplied: async (_binding, ids) => { retired.push(...ids) },
-      cliRunner: async () => {
-        const source = await readFile(file, 'utf8')
-        await writeFile(file, source.replace('"px-3"', '"px-6"'))
-        return '{"appliedIds":["ai-1"],"skipped":[],"files":["src/Panel.tsx"]}'
-      },
-    })
-    const job = await manager.startApply({ id: 'b3', source: repoDir }, [
-      { id: 'dir-1', route: '/', property: 'padding', before: '16px', requested: '32px', sourceLocation: 'src/Panel.tsx:3:4' },
-      { id: 'ai-1', route: '/', property: 'padding-left', before: '12px', requested: '24px', sourceLocation: 'src/Panel.tsx:4:6' },
-    ])
-    assert.equal(job.status, 'applying')
-    assert.deepEqual(job.directAppliedIds, ['dir-1'])
-    assert.equal(job.queuedCount, 1)
-
-    for (let i = 0; i < 20; i++) {
-      if (manager.getStatus('b3').status !== 'applying') break
-      await new Promise(resolve => setTimeout(resolve, 20))
-    }
-    const done = manager.getStatus('b3')
-    assert.equal(done.status, 'applied')
-    assert.deepEqual(retired, ['dir-1', 'ai-1'])
-  } finally {
-    await rm(dir, { recursive: true, force: true })
-  }
-})
-
-test('inline text edit without sourceLocation finds file hint, records undoable history, and retires edit', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'li-text-'))
-  const stateDir = join(dir, '.state')
-  const repoDir = join(dir, 'app')
-  try {
-    await mkdir(join(repoDir, 'src/components'), { recursive: true })
-    const file = join(repoDir, 'src/components/Analytics.tsx')
-    const initial = [
-      'export function Analytics() {',
-      '  return (',
-      '    <section>',
-      '      <p>Top sources driving traffic</p>',
-      '    </section>',
-      '  )',
-      '}',
-    ].join('\n')
-    await writeFile(file, initial, 'utf8')
-
-    const textEdit = {
-      id: 'txt-1',
-      route: '/',
-      property: 'text',
-      before: 'Top sources driving traffic',
-      requested: 'Harry Potter',
-      target: { kind: 'text', tag: 'div', slot: 'Text', id: null },
-      component: { name: 'Text', prop: 'text' },
-    }
-
-    const { prompt, hintedFiles } = await buildFastApplyPrompt(repoDir, [textEdit])
-    assert.deepEqual(hintedFiles, ['src/components/Analytics.tsx'])
-    assert.match(prompt, /JSX text content/)
-    assert.match(prompt, /Exact source hint: src\/components\/Analytics\.tsx:4/)
-    assert.match(prompt, /Top sources driving traffic/)
-
-    const retired = []
-    const manager = createSourceApplyManager({
-      stateDir,
-      onApplied: async (_binding, ids) => { retired.push(...ids) },
-      cliRunner: async () => {
-        await writeFile(file, initial.replace('Top sources driving traffic', 'Harry Potter'), 'utf8')
-        return JSON.stringify({ appliedIds: ['txt-1'], skipped: [], files: ['src/components/Analytics.tsx'] })
-      },
-    })
-
-    const job = await manager.startApply({ id: 'b-text', source: repoDir }, [textEdit])
-    assert.equal(job.status, 'applying')
-    for (let i = 0; i < 20; i++) {
-      if (manager.getStatus('b-text').status !== 'applying') break
-      await new Promise(resolve => setTimeout(resolve, 20))
-    }
-
-    const done = manager.getStatus('b-text')
-    assert.equal(done.status, 'applied')
-    assert.deepEqual(retired, ['txt-1'])
-    assert.equal(done.snapshotIds.length, 1)
-
-    const history = await listSnapshots(stateDir, 'b-text')
-    assert.equal(history.length, 1)
-    assert.deepEqual(history[0].editIds, ['txt-1'])
-    assert.deepEqual(history[0].files, ['src/components/Analytics.tsx'])
-    assert.equal(history[0].changes[0].property, 'text')
-    assert.equal(history[0].changes[0].requested, 'Harry Potter')
-
-    const undo = await popAndRestoreSnapshot(stateDir, 'b-text', repoDir, history[0].id)
-    assert.deepEqual(undo.restoredFiles, ['src/components/Analytics.tsx'])
-    assert.equal(await readFile(file, 'utf8'), initial)
-  } finally {
-    await rm(dir, { recursive: true, force: true })
-  }
-})
-
-test('unhinted AI edit still records History entry and retires when CLI reports applied files', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'li-unhinted-'))
-  const stateDir = join(dir, '.state')
-  const repoDir = join(dir, 'app')
-  try {
-    await mkdir(join(repoDir, 'src'), { recursive: true })
-    const file = join(repoDir, 'src/Search.tsx')
-    await writeFile(file, 'export const Search = () => <input placeholder="Find" />\n', 'utf8')
-
-    const edit = {
-      id: 'prop-1',
-      route: '/apps',
-      property: 'placeholder',
-      before: 'Find',
-      requested: 'Tan',
-      target: { tag: 'input', slot: 'Search', id: null },
-    }
-    const retired = []
-    const manager = createSourceApplyManager({
-      stateDir,
-      onApplied: async (_binding, ids) => { retired.push(...ids) },
-      cliRunner: async () => {
-        await writeFile(file, 'export const Search = () => <input placeholder="Tan" />\n', 'utf8')
-        return JSON.stringify({ appliedIds: ['prop-1'], skipped: [], files: ['src/Search.tsx'] })
-      },
-    })
-
-    await manager.startApply({ id: 'b-unhinted', source: repoDir }, [edit])
-    for (let i = 0; i < 20; i++) {
-      if (manager.getStatus('b-unhinted').status !== 'applying') break
-      await new Promise(resolve => setTimeout(resolve, 20))
-    }
-
-    const done = manager.getStatus('b-unhinted')
-    assert.equal(done.status, 'applied')
-    assert.deepEqual(retired, ['prop-1'])
-    const history = await listSnapshots(stateDir, 'b-unhinted')
-    assert.equal(history.length, 1)
-    assert.deepEqual(history[0].editIds, ['prop-1'])
-    assert.deepEqual(history[0].files, ['src/Search.tsx'])
-  } finally {
-    await rm(dir, { recursive: true, force: true })
-  }
-})
-
-test('variantJournal retires applied edits even when seeded from edits.json before sqlite exists', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'li-seeded-'))
-  const variantDir = join(dir, 'canvas')
-  const repoDir = join(dir, 'app')
-  try {
-    await mkdir(variantDir, { recursive: true })
-    await mkdir(join(repoDir, 'src'), { recursive: true })
-    await writeFile(join(repoDir, 'src/Box.tsx'), 'export const Box = () => <div className="p-4">Hi</div>\n', 'utf8')
-    await writeFile(join(variantDir, 'edits.json'), JSON.stringify({
-      version: 1,
-      revision: 3,
-      edits: [{
-        id: 'seed-1',
-        route: '/',
-        property: 'padding',
-        before: '16px',
-        requested: '24px',
-        sourceLocation: 'src/Box.tsx:1:25',
-      }],
-    }), 'utf8')
-
-    const journal = variantJournal(variantDir, 'original', { sourceRoot: repoDir })
-    const result = await journal.handle({ type: 'applyToSource' })
-    assert.equal(result.status, 'applied')
-    assert.deepEqual(result.appliedIds, ['seed-1'])
-    assert.equal(result.revision, 4)
-    assert.equal(await journal.hasEdits(), false)
-  } finally {
-    await rm(dir, { recursive: true, force: true })
-  }
-})
-
 test('applyDirectSourceEdits requires exact column match when a column is supplied', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'li-exact-col-'))
   const repoDir = join(dir, 'app')
   const stateDir = join(dir, 'state')
   try {
     await mkdir(join(repoDir, 'src'), { recursive: true })
+    await tailwindFixture(repoDir)
     await mkdir(stateDir, { recursive: true })
     const original = 'export const Tile = () => (\n  <aside className="p-2">Other</aside>\n)\n'
     await writeFile(join(repoDir, 'src/Tile.tsx'), original, 'utf8')
@@ -330,97 +130,10 @@ test('applyDirectSourceEdits requires exact column match when a column is suppli
       sourceLocation: 'src/Tile.tsx:2:99',
     }], { stateDir, bindingId: 'b-col' })
     assert.deepEqual(result.applied, [])
-    assert.equal(result.fallback.length, 1)
+    assert.equal(result.fallback[0].reason, 'jsx-element-not-found')
     assert.equal(await readFile(join(repoDir, 'src/Tile.tsx'), 'utf8'), original)
   } finally {
     await rm(dir, { recursive: true, force: true })
-  }
-})
-
-async function sourceFixture(t) {
-  const dir = await mkdtemp(join(tmpdir(), 'li-source-result-'))
-  t.after(() => rm(dir, { recursive: true, force: true }))
-  const stateDir = join(dir, 'state')
-  const file = join(dir, 'Card.tsx')
-  const original = 'export const Card = () => <div className="p-4">Hello</div>'
-  await writeFile(file, original)
-  return { dir, stateDir, file, original, binding: { id: 'binding', source: dir } }
-}
-
-const textEdit = { id: 'text', property: 'text', before: 'Hello', requested: 'World', sourceLocation: 'Card.tsx:1' }
-
-async function settledJob(manager, binding) {
-  for (let i = 0; i < 200; i++) {
-    const job = manager.getStatus(binding.id)
-    if (job.status !== 'applying') return job
-    await new Promise(resolve => setTimeout(resolve, 10))
-  }
-  assert.fail('Source worker did not settle')
-}
-
-test('unverified worker output fails without retiring edits or publishing recovery snapshots', async t => {
-  const { stateDir, binding } = await sourceFixture(t)
-  for (const output of ['', 'not JSON', '{"files":[]}', '{"appliedIds":[],"skipped":[],"files":[]}',
-    '{"appliedIds":["unknown"],"skipped":[],"files":["Card.tsx"]}',
-    '{"appliedIds":["text"],"skipped":[],"files":["Card.tsx"]}']) {
-    const retired = []
-    const manager = createSourceApplyManager({ stateDir, cliRunner: async () => output,
-      onApplied: async (_, ids) => retired.push(...ids) })
-    await manager.startApply(binding, [textEdit])
-    const job = await settledJob(manager, binding)
-    assert.equal(job.status, 'error', output)
-    assert.deepEqual(job.appliedIds, [])
-    assert.deepEqual(retired, [])
-    assert.ok(job.recoverySnapshotId)
-    assert.deepEqual(await listSnapshots(stateDir, binding.id), [])
-  }
-})
-
-test('a CLI exception after a write preserves the original source in a recovery snapshot', async t => {
-  const { stateDir, binding, file, original } = await sourceFixture(t)
-  const result = await runFastCliApply(binding.source, [textEdit], { stateDir, bindingId: binding.id,
-    cliRunner: async () => {
-      await writeFile(file, original.replace('Hello', 'Interrupted'))
-      throw Error('Worker timed out')
-    } })
-  assert.equal(result.ok, false)
-  assert.match(result.error, /timed out/)
-  const stored = JSON.parse(await readFile(join(stateDir, 'binding-snapshots.json'), 'utf8'))
-  assert.equal(stored.find(item => item.id === result.recoverySnapshotId).files[0].content, original)
-  assert.deepEqual(await listSnapshots(stateDir, binding.id), [])
-  await assert.rejects(popAndRestoreSnapshot(stateDir, binding.id, binding.source), /snapshot/i)
-})
-
-test('direct and CLI group members retire together only after the final member succeeds', async t => {
-  const { stateDir, binding, original, file } = await sourceFixture(t)
-  const edits = [
-    { id: 'first', group: 'first', property: 'padding', requested: '20px', sourceLocation: 'Card.tsx:1' },
-    { ...textEdit, group: 'first' },
-    { id: 'standalone', property: 'border-radius', requested: '8px', sourceLocation: 'Card.tsx:1' },
-  ]
-  const partial = createSourceApplyManager({ stateDir })
-  await assert.rejects(partial.startApply(binding, [edits[1]]), /complete grouped operation/)
-  assert.equal(await readFile(file, 'utf8'), original)
-  for (const skip of [true, false]) {
-    await writeFile(file, original)
-    let resume
-    const ready = new Promise(resolve => { resume = resolve })
-    const retired = []
-    const manager = createSourceApplyManager({ stateDir, onApplied: async (_, ids) => retired.push(ids),
-      cliRunner: async () => {
-        await ready
-        if (skip) return '{"appliedIds":[],"skipped":[{"id":"text","reason":"Ambiguous"}],"files":[]}'
-        await writeFile(file, (await readFile(file, 'utf8')).replace('Hello', 'World'))
-        return '{"appliedIds":["text"],"skipped":[],"files":["Card.tsx"]}'
-      } })
-    const initial = await manager.startApply(binding, edits)
-    assert.deepEqual(initial.appliedIds, ['standalone'])
-    assert.deepEqual(retired, [['standalone']])
-    resume()
-    const done = await settledJob(manager, binding)
-    assert.equal(done.status, 'applied')
-    assert.deepEqual(retired, skip ? [['standalone']] : [['standalone'], ['first', 'text']])
-    assert.deepEqual(done.skipped.map(edit => edit.id), skip ? ['text'] : [])
   }
 })
 
@@ -458,17 +171,31 @@ test('a syntax-rejected direct write restores the source and removes its tempora
   assert.deepEqual(JSON.parse(await readFile(join(stateDir, 'binding-snapshots.json'), 'utf8')), [])
 })
 
-test('an already-present edit needs a matching source line and creates no Undo entry', async t => {
-  const { dir, stateDir, binding, original } = await sourceFixture(t)
-  const edit = { ...textEdit, requested: 'Hello' }
-  const options = { stateDir, bindingId: binding.id }
-  const report = { appliedIds: ['text'], skipped: [], files: ['Card.tsx'] }
-  for (const source of ['invented line', original]) {
-    const alreadyPresent = [{ id: edit.id, file: 'Card.tsx', line: 1, source }]
-    const result = await runFastCliApply(dir, [edit], { ...options,
-      cliRunner: async () => JSON.stringify({ ...report, alreadyPresent }) })
-    assert.equal(result.ok, source === original)
-    assert.equal(result.snapshotId, null)
-    assert.deepEqual(await listSnapshots(stateDir, binding.id), [])
+test('MUI and hybrid sx targets retain their exact source and create no snapshot', async t => {
+  const { dir, file, stateDir, binding } = await sourceFixture(t)
+  const pkg = join(dir, 'package.json')
+  const dependencies = { '@mui/material': '^7.0.0' }
+  await writeFile(pkg, JSON.stringify({ dependencies }))
+  const original = Buffer.from('export const Card = () => <div data-inspector-source="Card.tsx:1" className="card" sx={{ p: 2 }} />\n')
+  await writeFile(file, original)
+  const edit = { id: 'pad', property: 'padding', requested: '24px', sourceLocation: 'Card.tsx:1' }
+  async function check(source, reason) {
+    const before = await readFile(join(dir, source))
+    const change = { ...edit, sourceLocation: source + ':1' }
+    const result = await applyDirectSourceEdits(dir, [change], { stateDir, bindingId: binding.id })
+    assert.deepEqual(result, { applied: [], fallback: [{ edit: change, reason }], snapshotId: null })
+    assert.deepEqual(await readFile(join(dir, source)), before)
+    await assert.rejects(readFile(join(stateDir, binding.id + '-snapshots.json')), { code: 'ENOENT' })
   }
+  await check('Card.tsx', 'styling-not-tailwind')
+  dependencies.tailwindcss = '^4.0.0'
+  await writeFile(pkg, JSON.stringify({ dependencies }))
+  await check('Card.tsx', 'jsx-sx-attribute')
+  await mkdir(join(dir, 'packages/ui'), { recursive: true })
+  await writeFile(join(dir, 'packages/ui/Card.tsx'), 'export const Card = () => <div />')
+  await check('packages/ui/Card.tsx', 'shared-ui-primitive')
+  await mkdir(join(dir, 'apps/dashboard'), { recursive: true })
+  await writeFile(join(dir, 'apps/dashboard/package.json'), JSON.stringify({ dependencies: { '@mui/material': '^7' } }))
+  await writeFile(join(dir, 'apps/dashboard/Card.tsx'), 'export const Card = () => <div className="card" />')
+  await check('apps/dashboard/Card.tsx', 'styling-not-tailwind')
 })

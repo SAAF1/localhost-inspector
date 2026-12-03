@@ -61,7 +61,7 @@ export function stripCssComments(css) {
   return out
 }
 
-export function parseCssBlocks(css) {
+export function parseCssBlocks(css, statements) {
   const text = stripCssComments(css)
   let index = 0
   function readBody(nested) {
@@ -70,6 +70,7 @@ export function parseCssBlocks(css) {
     function flushDecl() {
       const item = buffer.trim()
       buffer = ''
+      if (!nested && item.startsWith('@')) statements?.push(item)
       if (!item || item.startsWith('@')) return
       const colon = item.indexOf(':')
       if (colon <= 0) return

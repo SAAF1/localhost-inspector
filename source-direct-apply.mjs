@@ -1,6 +1,8 @@
+import { existsSync } from 'node:fs'
 import { readFile, realpath, writeFile } from 'node:fs/promises'
-import { isAbsolute, relative, resolve, sep } from 'node:path'
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { parse } from '@babel/parser'
+import { detectStyling } from './scripts/flow/token-inventory.mjs'
 import MagicString from 'magic-string'
 import { createFileSnapshot, finalizeFileSnapshot, removeSnapshot, verifyAndGuardSnapshot } from './source-snapshots.mjs'
 import { applyTailwindTokens, tailwindUpdateForEdit } from './tailwind-class-map.mjs'
@@ -64,13 +66,25 @@ async function resolveRepoFile(repoRoot, relativeFile) {
 }
 
 export async function applyDirectSourceEdits(repoRoot, edits, { stateDir, bindingId }) {
+  const root = await realpath(repoRoot).catch(() => null)
+  const styling = new Map()
+  function usesTailwind(dir) {
+    if (!styling.has(dir)) {
+      try { styling.set(dir, detectStyling(dir).directApply === 'tailwind') } catch { styling.set(dir, false) }
+    }
+    return styling.get(dir)
+  }
+  if (!root || !usesTailwind(root)) {
+    return { applied: [], fallback: edits.map(edit => ({ edit, reason: 'styling-not-tailwind' })), snapshotId: null }
+  }
+  const sharedPrimitive = /(?:^|\/)(?:components|packages)\/ui\//i
   const eligibleByFile = new Map()
   const fallback = []
 
   for (const edit of edits) {
     const loc = parseSourceLocation(edit.sourceLocation ?? edit.target?.sourceLocation)
     const update = tailwindUpdateForEdit(edit)
-    const isSharedPrimitive = loc && /(?:^|\/)components\/ui\//i.test(loc.file)
+    const isSharedPrimitive = loc && sharedPrimitive.test(loc.file)
     if (!loc || !update || isSharedPrimitive) {
       fallback.push({
         edit,
@@ -89,7 +103,17 @@ export async function applyDirectSourceEdits(repoRoot, edits, { stateDir, bindin
     let resolved
     let code
     try {
-      resolved = await resolveRepoFile(repoRoot, relativeFile)
+      resolved = await resolveRepoFile(root, relativeFile)
+      if (sharedPrimitive.test(resolved.absolute)) {
+        for (const item of items) fallback.push({ edit: item.edit, reason: 'shared-ui-primitive' })
+        continue
+      }
+      let owner = dirname(resolved.absolute)
+      while (owner !== root && !existsSync(join(owner, 'package.json'))) owner = dirname(owner)
+      if (!usesTailwind(owner)) {
+        for (const item of items) fallback.push({ edit: item.edit, reason: 'styling-not-tailwind' })
+        continue
+      }
       code = await readFile(resolved.absolute, 'utf8')
     } catch {
       for (const item of items) fallback.push({ edit: item.edit, reason: 'source-file-unreadable' })
@@ -109,6 +133,10 @@ export async function applyDirectSourceEdits(repoRoot, edits, { stateDir, bindin
       const opening = findJsxOpeningElement(ast, item.loc.line, item.loc.column)
       if (!opening) {
         fallback.push({ edit: item.edit, reason: 'jsx-element-not-found' })
+        continue
+      }
+      if (opening.attributes.some(attr => attr.type === 'JSXAttribute' && attr.name?.name === 'sx')) {
+        fallback.push({ edit: item.edit, reason: 'jsx-sx-attribute' })
         continue
       }
       const classInfo = readLiteralClassName(opening)
