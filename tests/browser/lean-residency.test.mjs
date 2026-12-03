@@ -27,14 +27,16 @@ test('fifteen opens retain drafts and pending saves, rebound the Inspector, and 
       const id = url.searchParams.get('id')
       opened.push(id)
       if (id === ids[0]) await gate.promise
-      const origin = await merge.resolveOrigin(id)
+      const client = req.headers['x-inspector-client']
+      const origin = await merge.resolveOrigin(id, typeof client === 'string' ? client : undefined)
       res.end(JSON.stringify({ id, origin }))
     } else if (url.pathname.endsWith('/release-preview-origin')) {
       let body = ''
       for await (const chunk of req) body += chunk
-      const { id } = JSON.parse(body)
-      released.push(id)
-      res.end(JSON.stringify({ ok: await merge.releaseOrigin(id) }))
+      const { id, client, releaseAll } = JSON.parse(body)
+      const ok = releaseAll && client ? (await merge.releaseClient(client)) > 0 : await merge.releaseOrigin(id, client)
+      if (ok && id) released.push(id)
+      res.end(JSON.stringify({ ok }))
     } else if (url.pathname.endsWith('.webp')) {
       res.writeHead(200, { 'content-type': 'image/png' }).end(Buffer.from(
         'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR42mP8z8BQDwAFgwJ/lZjmWQAAAABJRU5ErkJggg==', 'base64'))
@@ -136,8 +138,10 @@ test('fifteen opens retain drafts and pending saves, rebound the Inspector, and 
   await radius.waitFor()
   assert.equal(opened.filter(id => id === ids[2]).length, 2)
 
-  // A clean eviction in this tab cannot close an origin used by another tab.
-  const peer = await context.newPage()
+  // A clean eviction in this tab cannot close an origin used by another browser profile.
+  const peerContext = await browser.newContext()
+  t.after(() => peerContext.close())
+  const peer = await peerContext.newPage()
   await peer.goto(page.url())
   const peerCard = peer.locator('[data-variant="' + ids[2] + '"]')
   await peerCard.locator(':scope > button').click()
@@ -154,4 +158,6 @@ test('fifteen opens retain drafts and pending saves, rebound the Inspector, and 
   assert.equal((await fetch(peerOrigin)).status, 200)
   assert.equal(await peerDraft.inputValue(), 'other tab')
   await peer.close()
+  await page.waitForTimeout(150)
+  await assert.rejects(fetch(peerOrigin))
 })

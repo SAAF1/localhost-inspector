@@ -64,7 +64,7 @@ export function holdOrigin(id) {
 export function fetchPreviewOrigin(id) {
   leases.add(id)
   return originOperation(id, () =>
-    fetch('./preview-origin?id=' + encodeURIComponent(id) + '&client=' + encodeURIComponent(clientId)))
+    fetch('./preview-origin?id=' + encodeURIComponent(id), { headers: { 'x-inspector-client': clientId } }))
 }
 
 export function releaseOrigin(id) {

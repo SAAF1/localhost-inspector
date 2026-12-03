@@ -306,8 +306,8 @@ async function serve(request, response) {
         return
       }
       const id = url.searchParams.get('id')
-      const client = url.searchParams.get('client')
-      const preview = await mergeSavedFrames.resolveOrigin(id, client && client.length <= 128 ? client : undefined)
+      const client = request.headers['x-inspector-client'] || url.searchParams.get('client')
+      const preview = await mergeSavedFrames.resolveOrigin(id, typeof client === 'string' && client.length <= 128 ? client : undefined)
       if (!preview) { response.writeHead(404).end(); return }
       response.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' })
         .end(JSON.stringify({ id, origin: preview }))
