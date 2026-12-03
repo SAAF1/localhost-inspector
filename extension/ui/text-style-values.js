@@ -98,6 +98,36 @@
     (observed.endsWith('px') && expected?.endsWith('px') &&
       Math.abs(parseFloat(observed) - parseFloat(expected)) <= Math.max(0.0001, Math.abs(parseFloat(expected)) * 0.000005))
 
+  ui.matchesUnmarkedType = (root, token, values) => {
+    if (token.proof?.var) return false
+    function matches(property, raw) {
+      if (raw == null) return false
+      let value = String(raw)
+      if (property === 'font-family') {
+        if (!CSS.supports(property, value)) return false
+        style.fontFamily = value
+        value = style.fontFamily
+      } else if (value.endsWith('rem')) value = parseFloat(value) * parseFloat(getComputedStyle(root).fontSize) + 'px'
+      else if (property === 'line-height' && number.test(value)) value = Number(value) * parseFloat(values['font-size']) + 'px'
+      return ui.textStyleMatches(values[property], value)
+    }
+    if (token.kind === 'recipe') {
+      const fields = Object.entries(token.fields ?? {})
+      if (!fields.length || fields.every(([, field]) => field?.proof?.var)) return false
+      const modes = new Set(['light', ...fields.flatMap(([, field]) => Object.keys(field?.values ?? {}))])
+      return [...modes].some(mode => fields.every(([key, field]) => {
+        const property = key.replace(/[A-Z]/g, c => '-' + c.toLowerCase())
+        return properties.includes(property) && (typeof field === 'object' && field !== null ?
+          matches(property, field.values?.[mode] ?? field.values?.light) : matches(property, field))
+      }))
+    }
+    const property = { family: 'font-family', size: 'font-size', weight: 'font-weight',
+      'line-height': 'line-height', 'letter-spacing': 'letter-spacing' }[token.kind]
+    if (!property) return false
+    const literal = Array.isArray(token.value) ? token.kind === 'family' ? token.value.join(', ') : token.value[0] : token.value
+    return [literal, ...Object.values(token.values ?? {})].some(raw => matches(property, raw))
+  }
+
   ui.textStyleName = (node, catalog) => {
     if (!catalog) return null
     const name = catalog.names.find(name => properties.every(property =>

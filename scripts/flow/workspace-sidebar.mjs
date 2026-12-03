@@ -244,11 +244,12 @@ export function connectSidebar({ data, dock, getFrame, selectedRoute, livePage, 
 
   function publish() {
     inventoryChanged = false
-    panel.update(ui.variablesInventory([...scans.values()], catalogs.componentCatalog?.revision), {
+    panel.update(ui.variablesInventory([...scans.values()], catalogs.componentCatalog?.revision, catalogs.tokenPolicyRevision), {
       fontDocument: getFrame().contentDocument,
       canCreateTextStyle: catalogs.canCreateTextStyle === true,
     })
-    const checked = [...mapped].filter(route => scans.has(route)).length
+    const checked = [...mapped].filter(route => scans.has(route) &&
+      (!catalogs.tokenPolicyRevision || scans.get(route).tokenPolicyRevision === catalogs.tokenPolicyRevision)).length
     const componentsChecked = [...mapped].filter(route => scans.get(route)?.componentCoverage === 'configurable-definitions' &&
       (!catalogs.componentCatalog || (scans.get(route).verifiedComponentRoots && scans.get(route).componentRevision === catalogs.componentCatalog.revision))).length
     const coverage = count => count < mapped.size ? count + ' of ' + mapped.size + ' mapped pages inspected.' : ''

@@ -85,7 +85,7 @@ export function muiThemes(project, reader) {
           name, fields: plain(role), file: role.values().next().value?.file ?? file })
       }
       if (args.has('spacing')) tokens.push({ name: 'spacing', category: 'spacing', kind: 'scale', theme,
-        value: plain(args.get('spacing')), file })
+        value: plain(args.get('spacing')), proof: cssVariables ? { var: '--' + (cssVarPrefix ? cssVarPrefix + '-' : '') + 'spacing' } : null, file })
     })
   }
   const ramps = [...reader.rampSources.values()]

@@ -125,6 +125,25 @@
     return Number.isFinite(pixels) && pixels <= 2000 ? pixels : null
   }
 
+  ui.auditSpacingLiteral = (root, value, mui) => {
+    if (mui && typeof value === 'number') return value + 'px'
+    if (typeof value !== 'string') return null
+    const match = length.exec(value)
+    if (!match || !match[2] && Number(match[1]) !== 0) return null
+    return Number(match[1]) * (match[2]?.toLowerCase() === 'rem' ? parseFloat(getComputedStyle(root).fontSize) : 1) + 'px'
+  }
+
+  ui.auditSpacingExpression = (node, expression, observed) => {
+    const left = /^calc\(\s*var\(\s*(--[\w-]+)\s*\)\s*\*\s*(-?(?:\d+\.?\d*|\.\d+))\s*\)$/.exec(expression)
+    const right = !left && /^calc\(\s*(-?(?:\d+\.?\d*|\.\d+))\s*\*\s*var\(\s*(--[\w-]+)\s*\)\s*\)$/.exec(expression)
+    if (!left && !right) return null
+    const name = left ? left[1] : right[2]
+    const base = ui.resolveSpacingLength(node, name)
+    const expected = base * Number(left ? left[2] : right[1])
+    return base !== null && observed.endsWith('px') &&
+      Math.abs(parseFloat(observed) - expected) <= Math.max(0.0001, Math.abs(expected) * 0.000005) ? name : null
+  }
+
   ui.supportsSpacingGap = node => {
     const style = getComputedStyle(node)
     return ['flex', 'inline-flex'].includes(style.display) && !ui.autoSpacing(style.justifyContent) &&

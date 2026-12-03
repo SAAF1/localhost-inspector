@@ -92,15 +92,20 @@
       item.unmapped = true
       sourceById.set(JSON.stringify([def.source, def.name]), item)
     }
+    const catalogByCategory = { color: catalogs.colorCatalog, spacing: catalogs.spacingCatalog, typography: catalogs.textStyleCatalog }
+    const unconfigured = category => catalogs.configured === false || catalogByCategory[category]?.configured === false
     const definitions = []
-    for (const name of catalogs.textStyleCatalog?.names ?? []) {
+    const typeCatalog = catalogs.textStyleCatalog
+    const typeNames = unconfigured('typography') ? [] : typeCatalog?.names ?? []
+    for (const name of typeNames) {
       const values = ui.textStyleValues(root, name)
       if (values) {
         definitions.push({ name, label: styleLabel(name), values })
         entry('typography', name, styleLabel(name), typography(values), { status: 'official' })
       }
     }
-    for (const draft of catalogs.pendingTextStyles ?? []) {
+    const drafts = typeCatalog?.tokens || unconfigured('typography') ? [] : catalogs.pendingTextStyles ?? []
+    for (const draft of drafts) {
       if (draft.source !== catalogs.textStyleCatalog?.source || definitions.some(item => item.name === draft.name)) continue
       if (!draft.values || !cssKeys.every(key => typeof draft.values[key] === 'string')) continue
       const label = draft.label || styleLabel(draft.name)
@@ -118,54 +123,59 @@
     }
     const scaleFamilies = new Set(catalogs.typographyScale?.families ?? [])
     const scaleSizes = new Map((catalogs.typographyScale?.sizes ?? []).map(item => [item.name, item]))
-    function recordOfficialValue(category, value, name) {
+    function recordValue(category, value, token) {
       const key = category === 'color' ? rawColorId(value, rawColors) : value
       const list = officialValues[category].get(key) ?? []
-      if (!list.includes(name)) list.push(name)
+      if (!list.includes(token)) list.push(token)
       officialValues[category].set(key, list)
     }
     for (const category of ['color', 'spacing']) {
-      const catalog = category === 'color' ? catalogs.colorCatalog : catalogs.spacingCatalog
-      for (const name of catalog?.names ?? []) {
-        // Preserve roles even when the development build inlines their public alias.
-        const alias = catalog.aliases?.[name]
-        for (const key of new Set([name, alias].filter(Boolean))) {
-          const names = tokens[category].get(key) ?? []
-          names.push(name)
-          tokens[category].set(key, names)
+      const catalog = catalogByCategory[category]
+      if (!catalog || unconfigured(category)) continue
+      const approved = catalog.tokens ?? catalog.names?.map(name => ({ name, proof: { var: name, alias: catalog.aliases?.[name] } })) ?? []
+      for (const token of approved) {
+        const { name, proof } = token
+        for (const key of new Set([proof?.var, proof?.alias].filter(Boolean))) {
+          const roles = tokens[category].get(key) ?? []
+          roles.push(token)
+          tokens[category].set(key, roles)
+          const value = resolvers[category](root, key)
+          if (!value) continue
+          recordValue(category, value, token)
+          entry(category, token.id ?? name, simpleLabel(name), value, { status: 'official' })
         }
-        const value = resolvers[category](root, name) ?? (alias && resolvers[category](root, alias))
-        if (value) {
-          recordOfficialValue(category, value, name)
-          entry(category, name, simpleLabel(name), value, { status: 'official' })
+        for (const raw of [token.value, ...Object.values(token.values ?? {}), ...Object.values(token.modes ?? {}).map(mode => mode.value)]) {
+          const value = category === 'color' ? typeof raw === 'string' && ui.normalizeSolidColor(raw) :
+            ui.auditSpacingLiteral(root, raw, token.system === 'mui')
+          if (value) recordValue(category, value, token)
         }
       }
     }
 
     function classifyUnnamed(category, value) {
+      if (unconfigured(category)) return { status: 'not-set-up' }
       const key = category === 'color' ? rawColorId(value, rawColors) : value
       const matches = officialValues[category].get(key)
-      return matches?.length ? { status: 'detached', matchedToken: matches[0], matchedTokens: matches } : { status: 'unofficial' }
+      if (!matches?.length) return { status: 'unofficial' }
+      const unmarked = matches.find(token => !token.proof?.var)
+      return { status: unmarked ? 'unknown' : 'detached', matchedToken: (unmarked ?? matches[0]).name,
+        matchedTokens: matches.map(token => token.name) }
     }
 
     function measured(category, node, property, value, declaration) {
-      if (!tokens[category].size) return entry(category, null, undefined, value, { status: 'unofficial' })
-      const expression = (declaration === undefined ? ui.auditDeclaration(node, property) : declaration) || ''
-      // A tint retains its source role even though its rendered RGBA differs.
-      const tint = category === 'color' && /^color-mix\(in (srgb|oklab|oklch),\s*var\(\s*(--[\w-]+)\s*\)\s+([\d.]+)%,\s*transparent\)$/i.exec(expression)
-      if (tint) {
-        const roles = tokens.color.get(tint[2])
-        const base = resolvers.color(node, tint[2])
-        const expected = base && expression.replace(/var\([^)]*\)/, base)
-        if (roles?.length === 1 && expected && CSS.supports('color', expected) &&
-            rawColorId(expected, rawColors) === rawColorId(value, rawColors)) {
-          return entry(category, roles[0], simpleLabel(roles[0]), value, { status: 'official' })
+      if (tokens[category].size) {
+        const expression = (declaration === undefined ? ui.auditDeclaration(node, property) : declaration) || ''
+        const direct = reference.exec(expression)?.[1]
+        const marker = direct ? (resolvers[category](node, direct) === value && direct) : category === 'color'
+          ? ui.auditColorExpression(node, expression, value) : ui.auditSpacingExpression(node, expression, value)
+        const roles = tokens[category].get(marker)
+        if (roles?.length === 1 && (category !== 'spacing' || direct || roles[0].kind === 'scale' ||
+            marker === '--spacing' || marker === '--mui-spacing')) {
+          const { id, name } = roles[0]
+          return entry(category, id ?? name, simpleLabel(name), value, { status: 'official' })
         }
       }
-      const authored = reference.exec(expression)?.[1]
-      const names = tokens[category].get(authored)
-      const name = names?.length === 1 && resolvers[category](node, authored) === value ? names[0] : null
-      return entry(category, name, name ? simpleLabel(name) : undefined, value, name ? { status: 'official' } : classifyUnnamed(category, value))
+      return entry(category, null, undefined, value, classifyUnnamed(category, value))
     }
 
     function spacing(node, property, value) {
@@ -237,7 +247,12 @@
               }
             }
           }
-          add(entry('typography', match?.name, match?.label, recipe, audit), 'typography')
+          if (unconfigured('typography')) audit = { status: 'not-set-up' }
+          else if (audit.status !== 'official') {
+            const token = catalogs.textStyleCatalog?.tokens?.find(token => ui.matchesUnmarkedType(root, token, values))
+            if (token) audit = { status: 'unknown', matchedToken: token.name }
+          }
+          add(entry('typography', match?.name ?? audit.scaleTokens, match?.label, recipe, audit), 'typography')
           if (painted(textStyle.color)) {
             const item = placeholder ? entry('color', null, undefined, textStyle.color, classifyUnnamed('color', textStyle.color)) :
               measured('color', node, 'color', textStyle.color)
@@ -299,16 +314,21 @@
         occurrence.unique = counts.get(JSON.stringify([occurrence.property, occurrence.key])) === 1
       }
     }
-    return { page, entries: [...entries.values()], componentCoverage: 'configurable-definitions', verifiedComponentRoots: true, componentRevision: catalogs.componentCatalog?.revision }
+    return { page, entries: [...entries.values()], tokenPolicyRevision: catalogs.tokenPolicyRevision,
+      unconfigured: Object.keys(catalogByCategory).filter(unconfigured), componentCoverage: 'configurable-definitions', verifiedComponentRoots: true, componentRevision: catalogs.componentCatalog?.revision }
   }
 
-  ui.variablesInventory = (scans, componentRevision) => {
+  ui.variablesInventory = (scans, componentRevision, tokenPolicyRevision) => {
     // The latest scan replaces its previous counts after a route revisits.
     const latest = new Map(scans.map(scan => [scan.page.id, scan]))
     const entries = new Map()
     const rawColors = new Map()
+    const unconfigured = new Set()
     for (const scan of latest.values()) {
+      const currentPolicy = !tokenPolicyRevision || scan.tokenPolicyRevision === tokenPolicyRevision
+      if (currentPolicy) for (const category of scan.unconfigured ?? []) unconfigured.add(category)
       for (const item of scan.entries) {
+        if (item.category !== 'component' && !currentPolicy) continue
         // Older captures counted DOM part labels and registrations with no controls.
         if (item.category === 'component' && scan.componentCoverage !== 'configurable-definitions') continue
         if (item.source && item.category === 'component' && (!scan.verifiedComponentRoots ||
@@ -321,7 +341,7 @@
         for (const occurrence of item.occurrences) combined.occurrences.push(occurrence)
       }
     }
-    return { pages: [...latest.values()].map(scan => scan.page), entries: [...entries.values()] }
+    return { unconfigured: [...unconfigured], pages: [...latest.values()].map(scan => scan.page), entries: [...entries.values()] }
   }
 
   ui.findVariableOccurrence = (item, previous) => {

@@ -5,7 +5,8 @@ import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from
 import { access, mkdir, readFile, realpath, rename, stat, writeFile } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { promisify } from 'node:util'
-import { discoverVariablesCatalog } from './variables-catalog.mjs'
+import { discoverComponentCatalog } from './component-catalog.mjs'
+import { auditTokenCatalog, bindingRegistrations, copyTokenPolicy, readTokenPolicy } from './token-policy.mjs'
 import { completeHandoff } from './complete-handoff.mjs'
 import { declaresVariable, journalTarget, textStyleProperties, validRoute, variableName } from './journal-values.mjs'
 import { completedEditIds } from './journal-edits.mjs'
@@ -19,6 +20,7 @@ import { addVisualEvidence, maxEvidenceLength, removeVisualEvidence, saveVisualE
 const exec = promisify(execFile)
 const stateArgument = process.argv[2]
 const root = stateArgument && resolve(stateArgument)
+const helperPort = Number(process.env.INSPECTOR_HELPER_PORT || 5188)
 const [mode, ...args] = process.argv.slice(3)
 const catalogKinds = new Map([
   ['register-colors', 'colors'],
@@ -26,8 +28,8 @@ const catalogKinds = new Map([
   ['register-font-families', 'font-families'],
   ['register-text-styles', 'text-styles'],
 ])
-if (!root || (!['bind', 'status', 'handoff', 'proposal-readiness', 'complete', 'serve', 'register-button-size', 'copy-registrations', 'visual-evidence'].includes(mode) && !catalogKinds.has(mode))) {
-  throw Error('Usage: local-helper.mjs <state-dir> bind <port> <repo-dir> | register-colors/register-spacing/register-font-families/register-text-styles <port> <relative.css> <name>... | register-button-size <port> <target-key> <relative-source> | copy-registrations <original-port> <proposal-port> | status | handoff <port> | complete <port> <report.json> | visual-evidence <port> on|off | serve')
+if (!root || (!['bind', 'status', 'handoff', 'token-policy', 'proposal-readiness', 'complete', 'serve', 'register-button-size', 'copy-registrations', 'visual-evidence'].includes(mode) && !catalogKinds.has(mode))) {
+  throw Error('Usage: local-helper.mjs <state-dir> bind <port> <repo-dir> | register-colors/register-spacing/register-font-families/register-text-styles <port> <relative.css> <name>... | register-button-size <port> <target-key> <relative-source> | copy-registrations <original-port> <proposal-port> | status | token-policy <port> [verdicts.json] | handoff <port> | complete <port> <report.json> | visual-evidence <port> on|off | serve')
 }
 if (!['handoff', 'proposal-readiness', 'complete'].includes(mode)) await mkdir(root, { recursive: true, mode: 0o700 })
 const configPath = join(root, 'bindings.json')
@@ -107,6 +109,10 @@ async function readCatalog(binding, kind = 'colors') {
   return catalog && verifyCatalog(binding, catalog, kind)
 }
 
+async function tokenPolicy(binding, patch) {
+  return readTokenPolicy(root, binding, await bindingRegistrations(binding, readCatalog), patch)
+}
+
 async function verifyPublishedDefinitions(binding, edits, projectStyles = []) {
   for (const [kind, property, command] of [
     ['colors', 'pendingColor', 'register-colors'],
@@ -183,6 +189,7 @@ if (mode === 'copy-registrations') {
     }
     await atomic(path(proposal), registration)
   }
+  await copyTokenPolicy(root, original, proposal)
   await printJson({ skipped })
   process.exit(0)
 }
@@ -251,21 +258,30 @@ if (mode === 'handoff' || mode === 'proposal-readiness') {
     await printJson({ revision: journal.revision, pending: handoff.operations.length + (handoff.textStyleDefinitions?.length || 0) })
     process.exit(0)
   }
+  handoff.tokenPolicy = await tokenPolicy(binding)
   await addVisualEvidence(root, binding, handoff)
   await printJson(handoff)
   process.exit(0)
 }
 
-if (mode === 'complete') {
+if (mode === 'complete' || mode === 'token-policy') {
   const [port, reportPath] = args
-  if (args.length !== 2) throw Error('Expected a port and a completion report path')
+  if (mode === 'token-policy' && args.length === 1) {
+    const binding = (await read(configPath, {}))[originFor(port)]
+    if (!binding) throw Error('No saved project connection for this origin')
+    await verify(binding)
+    await printJson(await tokenPolicy(binding))
+    process.exit(0)
+  }
+  if (args.length !== 2) throw Error('Expected a port and JSON file path')
   const origin = originFor(port)
   const report = await readFile(reportPath, 'utf8').then(JSON.parse)
   const pairingKey = (await readFile(keyPath, 'utf8')).trim()
-  const response = await fetch('http://127.0.0.1:5188/inspector', {
+  const response = await fetch('http://127.0.0.1:' + helperPort + '/inspector', {
     method: 'POST',
     headers: { 'content-type': 'application/json', authorization: 'Bearer ' + pairingKey },
-    body: JSON.stringify({ type: 'complete', origin, expectedRevision: report?.revision, report }),
+    body: JSON.stringify(mode === 'complete' ? { type: 'complete', origin, expectedRevision: report?.revision, report }
+      : { type: 'setTokenVerdicts', origin, patch: report }),
     signal: AbortSignal.timeout(10_000),
   })
   const result = await response.json()
@@ -357,11 +373,15 @@ async function handle(message) {
   if (message.expectedBindingId && message.expectedBindingId !== binding.id) throw Error('Canvas helper binding changed')
   if (startupCatalogs.has(message.type) || message.type === 'load') await verifyRead(binding)
   else await verify(binding)
+  if (message.type === 'tokenPolicy') return tokenPolicy(binding)
+  if (message.type === 'setTokenVerdicts') {
+    if (!message.patch) throw Error('Expected a token verdict update')
+    return tokenPolicy(binding, message.patch)
+  }
   if (message.type === 'variablesCatalog') {
-    const [colorCatalog, spacingCatalog, textStyleCatalog] = await Promise.all([
-      readCatalog(binding), readCatalog(binding, 'spacing'), readCatalog(binding, 'text-styles'),
-    ])
-    return discoverVariablesCatalog(binding.source, { colorCatalog, spacingCatalog, textStyleCatalog })
+    const registrations = await bindingRegistrations(binding, readCatalog)
+    const policy = await readTokenPolicy(root, binding, registrations)
+    return auditTokenCatalog({ ...registrations, componentCatalog: await discoverComponentCatalog(binding.source) }, policy)
   }
   if (message.type === 'colorCatalog') {
     const catalog = await readCatalog(binding)
@@ -443,7 +463,6 @@ async function handle(message) {
     ...(binding.visualEvidence === true && ['save', 'saveTextStyle', 'saveSharedPadding', 'savePairedPadding', 'saveCornerRadii', 'saveFlexLayout', 'saveGap', 'saveStroke'].includes(message.type) ? { visualEvidence: true } : {}),
   }
 }
-const helperPort = Number(process.env.INSPECTOR_HELPER_PORT || 5188)
 const helperHost = '127.0.0.1:' + helperPort
 createServer(async (req, res) => {
   const authorization = Buffer.from(req.headers.authorization ?? '')

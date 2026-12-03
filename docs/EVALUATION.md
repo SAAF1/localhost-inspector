@@ -46,6 +46,21 @@ For creation, register a writable text-style stylesheet. Omit style names to sta
 
 Registration tells the Inspector which choices the project maintains. A matching rendered color or size alone cannot establish which token authored an existing value. Keep the project stylesheet or its maintained upstream source authoritative.
 
+### Confirm token verdicts for the audit
+
+Read the bound project's candidates, current verdicts, and revision with `node local-helper.mjs "$state" token-policy 5173`. The first read seeds the Allowed List from verified color, spacing, and text-style registrations. A category needs at least one confirmed `use` verdict before the audit rates it. A compiled literal matching an approved token can appear as **Unknown** when its origin cannot be proved in the browser.
+
+With the helper running, submit a JSON file using `node local-helper.mjs "$state" token-policy 5173 verdicts.json`. Use the revision and token IDs from the read. Each update changes only the supplied verdicts.
+
+```json
+{
+  "expectedRevision": "<revision from token-policy>",
+  "tokens": [{ "id": "css:color:color:--color-surface", "verdict": "use" }]
+}
+```
+
+Accepted verdicts are `use`, `phase-out`, `ignore`, and `decide-later`. A `phase-out` row may include a `replaceWith` token ID from the same category. The handoff includes the resolved policy and its revision for source guidance.
+
 ## Follow a saved edit into source
 
 The extension selects a live element and writes a reversible preview. The helper verifies the app binding and persists the journal with revision checks. Use the helper's `status` command to locate the journal. A record can include the route, target evidence, CSS property, prior value, requested value, observed value, and token identity. This example is an excerpt for reading the journal.

@@ -40,7 +40,7 @@ export function resolveTokens(inventory, allowedList) {
   if (allowedList?.confirmed === true && Array.isArray(allowedList.tokens)) {
     for (const entry of allowedList.tokens) {
       if (['use', 'ignore', 'decide-later'].includes(entry?.verdict) ||
-          (entry?.verdict === 'phase-out' && typeof entry.replaceWith === 'string' && entry.replaceWith.trim())) {
+          (entry?.verdict === 'phase-out' && (entry.replaceWith === undefined || typeof entry.replaceWith === 'string' && entry.replaceWith.trim()))) {
         decisions.set(entry.id, entry)
       }
     }
@@ -48,9 +48,9 @@ export function resolveTokens(inventory, allowedList) {
   const status = { color: 'not-set-up', spacing: 'not-set-up', typography: 'not-set-up' }
   const tokens = inventory.tokens.map(token => {
     const decision = decisions.get(token.id)
-    if (decision) status[token.category] = 'set-up'
+    if (decision?.verdict === 'use') status[token.category] = 'set-up'
     return { ...token, verdict: decision?.verdict ?? 'decide-later',
-      ...(decision?.verdict === 'phase-out' && { replaceWith: decision.replaceWith }) }
+      ...(decision?.verdict === 'phase-out' && decision.replaceWith && { replaceWith: decision.replaceWith }) }
   })
   return { status, tokens }
 }

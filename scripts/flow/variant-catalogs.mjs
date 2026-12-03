@@ -1,6 +1,6 @@
 import { readFile, realpath, stat } from 'node:fs/promises'
 import { dirname, join, resolve, sep } from 'node:path'
-import { discoverVariablesCatalog } from '../../variables-catalog.mjs'
+import { standaloneAuditCatalog } from '../../token-policy.mjs'
 import { declaresVariable, textStyleProperties, variableName } from '../../journal-values.mjs'
 
 async function optional(file) {
@@ -38,8 +38,8 @@ export function variantCatalogs(directory, { canvas = dirname(dirname(directory)
       const kinds = { fontFamilyCatalog: 'font-families', colorCatalog: 'colors', spacingCatalog: 'spacing', textStyleCatalog: 'text-styles' }
       if (type === 'variablesCatalog') {
         const root = await source()
-        return root ? discoverVariablesCatalog(root, { colorCatalog: await catalog('colors'),
-          spacingCatalog: await catalog('spacing'), textStyleCatalog: await catalog('text-styles') }) : {}
+        return standaloneAuditCatalog(root, { colorCatalog: await catalog('colors'),
+          spacingCatalog: await catalog('spacing'), textStyleCatalog: await catalog('text-styles') })
       }
       if (!Object.hasOwn(kinds, type)) throw Error('Unknown catalog')
       const item = await catalog(kinds[type])

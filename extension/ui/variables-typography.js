@@ -47,6 +47,8 @@
       const match = entry.matchedToken || entry.matchedTokens?.join(', ')
       return match ? 'Detached · matches ' + match : 'Detached'
     }
+    if (entry.status === 'not-set-up') return 'Not set up'
+    if (entry.status === 'unknown') return entry.matchedToken ? 'Unknown · matches ' + entry.matchedToken : 'Unknown'
     if (entry.status === 'unofficial') return 'Unofficial'
     if (entry.status === 'official' && !entry.name && entry.scaleTokens?.length) {
       return 'Official scale · ' + entry.scaleTokens.join(', ')

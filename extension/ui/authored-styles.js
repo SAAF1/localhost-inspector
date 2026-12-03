@@ -1,6 +1,5 @@
 (() => {
   const ui = window.LocalhostInspector
-  const plainSelector = /^(?:[.#](?:[\w-]|\\.)+|[a-z][\w-]*|\*)$/i
   const simpleCompound = /^(?:[a-z][\w-]*|\*)?(?:[.#](?:[\w-]|\\[^a-zA-Z0-9\s])+)*$/i
   const documentPath = location.pathname
   const inherited = /^(?:font-family|font-size|font-weight|line-height|letter-spacing|color)$/
@@ -246,11 +245,7 @@
       return JSON.stringify([...path, winner.selector, winner.value, winner.important])
     }
     if (winners.every(entry => entry.value === winners[0].value)) return winners[0].value
-    const selectors = winners.map(entry => entry.selector)
-    if (selectors.every(selector => selector === selectors[0]) || selectors.every(selector =>
-      plainSelector.test(selector) && /[.#*]/.test(selector[0]) && selector[0] === selectors[0][0],
-    )) return winners.at(-1).value
-    return null
+    return strongestRule(winners)?.value ?? null
   }
 
   function propertySource(node, property) {
@@ -279,24 +274,28 @@
   ui.auditDeclaration = (node, property, strict = false) => {
     if (node.getRootNode() !== node.ownerDocument) return strict ? null : ui.authoredProperty(node, property)
     const axis = ['row-gap', 'column-gap'].indexOf(property)
-    const paddingSide = ['padding-top', 'padding-right', 'padding-bottom', 'padding-left'].indexOf(property)
+    const edge = /^(padding|margin)-(top|right|bottom|left)$/.exec(property)
+    const side = edge && ['top', 'right', 'bottom', 'left'].indexOf(edge[2])
     const borderSide = /^border-(top|right|bottom|left)-color$/.exec(property)?.[1]
-    const names = axis >= 0 ? [property, 'gap'] : declarationNames(node, property)
+    const names = axis >= 0 ? [property, 'gap'] : edge?.[1] === 'margin'
+      ? declarationNames(node, 'padding-' + edge[2]).map(name => name.replace('padding', 'margin')) : declarationNames(node, property)
     if (property === 'background-color') names.push('background')
     if (borderSide) names.push('border-' + borderSide, 'border-color', 'border')
     if (names.length === 1) return ui.authoredProperty(node, property)
     function project(name, value) {
       if (name === property) return value
-      const parts = value.trim().split(/\s+/)
+      // Whitespace inside calc(), var(), or color functions belongs to one shorthand component.
+      const parts = Array.from(value.matchAll(/(?:[^()\s]+|\((?:[^()]|\([^()]*\))*\))+/g), match => match[0])
+      if (parts.join('').replace(/\s/g, '') !== value.replace(/\s/g, '')) return value
       if (name === 'gap' && parts.length <= 2) return parts[axis] ?? parts[0]
-      if (name === 'padding' && parts.length <= 4 && paddingSide >= 0) {
+      if (name === edge?.[1] && parts.length <= 4) {
         const [top, right = top, bottom = top, left = right] = parts
-        return [top, right, bottom, left][paddingSide]
+        return [top, right, bottom, left][side]
       }
       // Only a single explicit color token in a simple solid border qualifies.
       if (/^border(?:-(?:top|right|bottom|left))?$/.test(name) &&
           parts.length === 3 && parts.includes('solid') && parts.some(part => /^(?:[\d.]+px|thin|medium|thick)$/.test(part))) {
-        return parts.find(part => /^var\(--[\w-]+\)$/.test(part)) ?? value
+        return parts.find(part => /^(?:var|rgb|hsl)\(/.test(part)) ?? value
       }
       return value
     }

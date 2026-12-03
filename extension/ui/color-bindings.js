@@ -20,6 +20,18 @@
   }
   ui.resolveColorVariable = (node, name) => namePattern.test(name)
     ? ui.normalizeSolidColor(getComputedStyle(node).getPropertyValue(name).trim()) : null
+  // Check the actual channels in the element's scope, including inherited variables and explicit alpha.
+  ui.auditColorExpression = (node, expression, observed) => {
+    const wrapper = /^(?:hsl|rgb)\(\s*var\(\s*(--[\w-]+)\s*\)\s*(?:\/\s*(?:[\d.]+%?|var\(\s*--[\w-]+\s*\)))?\s*\)$/i
+    const tint = /^color-mix\(in (?:srgb|oklab|oklch),\s*var\(\s*(--[\w-]+)\s*\)\s+[\d.]+%,\s*transparent\)$/i
+    const name = (wrapper.exec(expression) ?? tint.exec(expression))?.[1]
+    if (!name) return null
+    const computed = getComputedStyle(node)
+    const expected = expression.replace(/var\(\s*(--[\w-]+)\s*\)/g, (_, key) => computed.getPropertyValue(key).trim() || 'invalid')
+    if (!CSS.supports('color', expected)) return null
+    const channels = ui.colorChannels(expected)
+    return ui.colorChannels(observed).every((channel, i) => channel === channels[i]) ? name : null
+  }
   ui.colorVariableValue = name => 'var(' + name + ')'
 
   const sides = ['top', 'right', 'bottom', 'left']

@@ -174,7 +174,7 @@ export async function discoverProjectSetup(repoRoot) {
     if (!total && !officialStyleCandidates.has(source)) continue
     styleSheetsSummary.push({
       source,
-      recommendedOfficial: officialStyleCandidates.size ? officialStyleCandidates.has(source) : true,
+      recommendedOfficial: officialStyleCandidates.has(source),
       themeColors: tokens.themeColors.length,
       totalColors: tokens.colorCatalog.length,
       spacing: tokens.spacingCatalog.length,

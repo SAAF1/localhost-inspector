@@ -85,7 +85,7 @@ export async function discoverVariablesCatalog(root, registered = {}) {
     for (const kind of kinds) {
       if (registered[kind] && registered[kind].source !== source) continue
       if (declared[kind].length) sources[kind].add(source)
-      for (const name of declared[kind]) found[kind].add(name)
+      if (!registered[kind]) for (const name of declared[kind]) found[kind].add(name)
       const aliasKey = aliasKeys[kind]
       if (aliasKey) {
         for (const [token, alias] of Object.entries(declared[aliasKey])) {

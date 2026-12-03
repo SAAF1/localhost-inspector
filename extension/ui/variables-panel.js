@@ -365,7 +365,9 @@
       const rows = inventory.entries.filter(entry => entry.category === category).map(entry => ({
         entry, hits: !file ? entry.occurrences : entry.occurrences.filter(hit => hit.pageId === scopedPage),
       })).filter(row => !file || row.hits.length)
-      if (!rows.length) body.append(ui.element('p', 'li-var-message', category === 'component' ? 'No components with registered slots or properties found.' : 'No ' + (file ? fileCategories : projectCategories)[category].toLowerCase() + ' found.'))
+      const notSetUp = inventory.unconfigured?.includes(category) || rows.length > 0 && rows.every(row => row.entry.status === 'not-set-up')
+      if (notSetUp) body.append(ui.element('p', 'li-var-message', 'Not set up'))
+      else if (!rows.length) body.append(ui.element('p', 'li-var-message', category === 'component' ? 'No components with registered slots or properties found.' : 'No ' + (file ? fileCategories : projectCategories)[category].toLowerCase() + ' found.'))
       if (category === 'component') {
         const list = ui.element('div', 'li-var-list li-component-list')
         for (const { entry, hits } of rows) {
@@ -375,11 +377,12 @@
         body.append(list)
         return
       }
-      if (rows.some(({ entry }) => entry.status)) {
-        const counts = { official: 0, detached: 0, unofficial: 0 }
+      if (!notSetUp && rows.some(({ entry }) => entry.status)) {
+        const counts = { official: 0, detached: 0, unofficial: 0, unknown: 0 }
         for (const { entry } of rows) if (entry.status in counts) counts[entry.status]++
         const summary = ui.element('div', 'li-audit-summary')
-        for (const [key, label] of [['official', 'Official'], ['detached', 'Detached'], ['unofficial', 'Unofficial']]) {
+        for (const [key, label] of [['official', 'Official'], ['detached', 'Detached'], ['unofficial', 'Unofficial'], ['unknown', 'Unknown']]) {
+          if (key === 'unknown' && !counts.unknown) continue
           const stat = ui.element('span', 'li-audit-stat', label + ': ' + counts[key])
           stat.dataset.auditStatus = key
           summary.append(stat)

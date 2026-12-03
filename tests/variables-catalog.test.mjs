@@ -109,3 +109,12 @@ test('parses nested CSS blocks, @theme inline aliases, and atomic typography sca
     sizes: [{ name: '--text-xs', lineHeight: '--text-xs--line-height' }],
   })
 })
+
+test('registering one role excludes its sibling and the sibling’s public alias', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'explicit-roles-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const css = ':root { --brand: blue; --experiment: red } @theme inline { --color-experiment: var(--experiment) }'
+  await writeFile(join(root, 'theme.css'), css)
+  const { colorCatalog } = await discoverVariablesCatalog(root, { colorCatalog: { source: 'theme.css', names: ['--brand'], css } })
+  assert.deepEqual(colorCatalog, { source: 'theme.css', names: ['--brand'] })
+})

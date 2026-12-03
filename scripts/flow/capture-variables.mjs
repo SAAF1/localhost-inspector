@@ -4,13 +4,13 @@ import { join } from 'node:path'
 import { setTimeout as pause } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
 import { chromium } from 'playwright'
-import { discoverVariablesCatalog } from '../../variables-catalog.mjs'
+import { standaloneAuditCatalog } from '../../token-policy.mjs'
 import { captureContext, verifyCaptureState } from './capture-previews.mjs'
 
 const modules = ['ui/authored-styles', 'ui/text-style-values', 'ui/color-bindings', 'ui/solid-color-picker', 'ui/spacing-gap', 'variables-audit']
 
 export async function prepareAuditCapture(repo) {
-  const catalogs = await discoverVariablesCatalog(repo)
+  const catalogs = await standaloneAuditCatalog(repo)
   const scripts = await Promise.all(modules.map(name =>
     readFile(new URL('../../extension/' + name + '.js', import.meta.url), 'utf8')))
   return { catalogs, scripts }
