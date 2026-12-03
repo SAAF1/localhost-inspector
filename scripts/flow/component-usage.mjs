@@ -6,7 +6,7 @@ import { parseArgs } from 'node:util'
 import { parse } from '@babel/parser'
 
 const skipDirs = new Set(['node_modules', 'dist', 'build', '.next', '.git', 'coverage'])
-const iconPackages = new Set([
+export const iconPackages = new Set([
   'lucide-react', '@mui/icons-material', '@tabler/icons-react', '@tabler/icons-react-native',
   '@radix-ui/react-icons', '@phosphor-icons/react', '@heroicons/react', 'react-icons',
 ])

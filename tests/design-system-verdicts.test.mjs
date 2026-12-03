@@ -168,3 +168,42 @@ test('live review API persists same-origin decisions and concurrent human and ag
   assert.equal((await post('/comment', comment)).status, 400)
   assert.equal(await readFile(join(canvas, 'design-system-verdicts.json'), 'utf8'), '{malformed')
 })
+
+test('sheet rolls noisy sources up into designer-level groups and keeps each exact source', async t => {
+  const { dir, save } = await fixture(t)
+  const local = {
+    UiButton: 'src/components/ui/button', Header: 'src/components/layout/header', DataTable: 'src/components/data-table/table',
+    Shared: 'src/components/shared', UsersTable: 'src/features/users/components/users-table', SignIn: 'src/features/auth/sign-in/form',
+    Theme: 'src/context/theme', Brand: 'src/assets/brand-icons/github', Logo: 'src/assets/logo', Kit: 'packages/ui/src/card',
+  }
+  for (const [name, path] of Object.entries(local)) await save('app/' + path + '.tsx', `export const ${name} = () => null`)
+  const packages = {
+    '@radix-ui/react-dialog': 'Dialog', '@radix-ui/react-tabs': 'Tabs', '@radix-ui/react-icons': 'Cross', '@tanstack/react-router': 'Link',
+    '@tanstack/react-query': 'QueryClientProvider', 'lucide-react': 'Search', '@mui/material': 'Chip', sonner: 'Toaster', cmdk: 'Command',
+    recharts: 'LineChart', '@clerk/react': 'SignedIn',
+  }
+  await save('app/package.json', '{}')
+  await save('app/App.tsx', [
+    ...Object.entries(local).map(([name, path]) => `import { ${name} } from './${path}'`),
+    ...Object.entries(packages).map(([pkg, name]) => `import { ${name} } from '${pkg}'`),
+    `export const App = () => <>${[...Object.keys(local), ...Object.values(packages)].map(name => '<' + name + ' />').join('')}</>`,
+  ].join('\n'))
+  await save('canvas/canvas-project.json', '{"version":1}')
+  const { sections } = await buildDesignSystemSheet(join(dir, 'canvas'), join(dir, 'app'))
+  const groups = Object.fromEntries(sections.map(section => [section.sourceGroup, section.items.map(item => item.name).sort()]))
+  assert.deepEqual(groups, {
+    'src/components/ui': ['UiButton'],
+    'src/components': ['DataTable', 'Header', 'Shared'],
+    'Feature-specific': ['SignIn', 'Theme', 'UsersTable'],
+    Icons: ['Brand', 'Cross', 'Logo', 'Search'],
+    'packages/ui': ['Kit'],
+    '@radix-ui': ['Dialog', 'Tabs'],
+    '@tanstack': ['Link', 'QueryClientProvider'],
+    '@mui/material': ['Chip'],
+    'Third-party': ['Command', 'LineChart', 'SignedIn', 'Toaster'],
+  })
+  const radix = sections.find(section => section.sourceGroup === '@radix-ui').items
+  assert.deepEqual(radix.map(item => item.source).sort(), ['@radix-ui/react-dialog', '@radix-ui/react-tabs'])
+  assert.equal(sections.find(section => section.sourceGroup === 'Feature-specific').items
+    .find(item => item.name === 'UsersTable').source, 'src/features/users/components/users-table.tsx')
+})

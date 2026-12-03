@@ -172,8 +172,6 @@ export function syncCardBadge(ui, groups, variantId, count, handlers) {
   else top.append(next)
 }
 
-const CANVAS_LENS_SVG = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2.5" width="4.5" height="4" rx="1"/><rect x="9.5" y="9.5" width="4.5" height="4" rx="1"/><path d="M6.5 4.5H9a1.5 1.5 0 0 1 1.5 1.5v3.5"/></svg>'
-const GRID_LENS_SVG = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2.2" y="2.2" width="4.6" height="4.6" rx="1"/><rect x="9.2" y="2.2" width="4.6" height="4.6" rx="1"/><rect x="2.2" y="9.2" width="4.6" height="4.6" rx="1"/><rect x="9.2" y="9.2" width="4.6" height="4.6" rx="1"/></svg>'
 
 export function createPageCommentBadge(ui, variantId, count, { onClick, onHover } = {}) {
   const badge = ui.element('button', 'vr-page-comment-badge')
@@ -206,7 +204,6 @@ export function buildGlassCardHead(ui, item, { focused = false, pageCommentCount
 }
 
 const DIGEST = /^[a-f0-9]{64}$/
-const COLUMN_KEY = 'inspectorVariantReviewColumns'
 
 export function buildPreviewSurface(ui, snapshot) {
   const preview = ui.element('span', 'variant-review-preview')
@@ -235,83 +232,6 @@ export function buildPreviewSurface(ui, snapshot) {
     preview.append(img)
   }
   return preview
-}
-
-export function createColumnSlider(ui, element, defaultColumns = 1) {
-  const host = ui.element('div', 'vr-column-slider')
-  const iconSingle = ui.element('button', 'vr-col-icon')
-  iconSingle.type = 'button'
-  iconSingle.setAttribute('aria-label', '1 column')
-  iconSingle.title = '1 column'
-  iconSingle.innerHTML = '<svg viewBox="0 0 14 14" aria-hidden="true"><rect x="2" y="2.5" width="10" height="9" rx="1.5"/></svg>'
-
-  const input = ui.element('input', 'li-color-slider vr-col-range')
-  input.type = 'range'
-  input.min = '1'
-  input.max = '3'
-  input.step = '1'
-  input.setAttribute('aria-label', 'Grid columns')
-
-  const iconMulti = ui.element('button', 'vr-col-icon')
-  iconMulti.type = 'button'
-  iconMulti.setAttribute('aria-label', '3 columns')
-  iconMulti.title = '3 columns'
-  iconMulti.innerHTML = '<svg viewBox="0 0 14 14" aria-hidden="true"><rect x="1.5" y="2.5" width="2.8" height="9" rx="0.8"/><rect x="5.6" y="2.5" width="2.8" height="9" rx="0.8"/><rect x="9.7" y="2.5" width="2.8" height="9" rx="0.8"/></svg>'
-
-  host.append(iconSingle, input, iconMulti)
-
-  let columns = Math.min(3, Math.max(1, Number(defaultColumns) || 1))
-  function setColumns(value, persist = false) {
-    const parsed = Number(value)
-    columns = Number.isFinite(parsed) ? Math.min(3, Math.max(1, Math.round(parsed))) : 1
-    input.value = String(columns)
-    input.setAttribute('aria-valuetext', columns === 1 ? '1 column' : `${columns} columns`)
-    element.setAttribute('data-columns', String(columns))
-    element.style.setProperty('--review-columns', String(columns))
-    if (persist) {
-      try { sessionStorage.setItem(COLUMN_KEY, String(columns)) } catch { /* Keep active setting. */ }
-    }
-  }
-
-  let saved = null
-  try { saved = sessionStorage.getItem(COLUMN_KEY) } catch { /* Ignore storage errors. */ }
-  setColumns(saved && saved !== 'auto' ? saved : 1, false)
-
-  input.addEventListener('input', () => setColumns(input.value, true))
-  iconSingle.addEventListener('click', () => setColumns(1, true))
-  iconMulti.addEventListener('click', () => setColumns(3, true))
-
-  return {
-    host,
-    get value() { return columns },
-    setColumns: value => setColumns(value, true),
-  }
-}
-
-export function createLensPill(ui, element, { onChooseLens }) {
-  const pill = ui.element('div', 'vr-lens-pill'); pill.hidden = true
-  const seg = ui.element('div', 'vr-lens-seg')
-  seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', 'View mode')
-  const mkBtn = (label, svg) => {
-    const btn = ui.element('button', 'vr-lens-btn')
-    btn.type = 'button'; btn.setAttribute('aria-label', label); btn.title = label; btn.innerHTML = svg
-    return btn
-  }
-  const canvasBtn = mkBtn('Canvas view', CANVAS_LENS_SVG), gridBtn = mkBtn('Grid view', GRID_LENS_SVG)
-  seg.append(canvasBtn, gridBtn)
-  const sep = ui.element('span', 'vr-lens-sep'), columnSlider = createColumnSlider(ui, element, 1)
-  pill.append(seg, sep, columnSlider.host)
-  let currentLens = 'canvas'
-  function setLens(lens) {
-    currentLens = lens === 'grid' ? 'grid' : 'canvas'
-    canvasBtn.setAttribute('aria-pressed', String(currentLens === 'canvas'))
-    gridBtn.setAttribute('aria-pressed', String(currentLens === 'grid'))
-    sep.hidden = columnSlider.host.hidden = currentLens !== 'grid'
-  }
-  setLens('canvas')
-  canvasBtn.addEventListener('click', () => { if (currentLens !== 'canvas') onChooseLens('canvas') })
-  gridBtn.addEventListener('click', () => { if (currentLens !== 'grid') onChooseLens('grid') })
-  return { pill, columnSlider, setLens, setVisible(visible) { pill.hidden = !visible }, get lens() { return currentLens } }
 }
 
 export function createBottomDock(ui, { editable, onToggleMarks, onChooseTool }) {

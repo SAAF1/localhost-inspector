@@ -52,6 +52,8 @@ const assets = new Map([
   ['screen-xray.mjs', ['screen-xray.mjs', 'text/javascript']],
   ['variant-review.mjs', ['variant-review.mjs', 'text/javascript']],
   ['variant-review.css', ['variant-review.css', 'text/css']],
+  ['lens-pill.mjs', ['lens-pill.mjs', 'text/javascript']],
+  ['lens-pill.css', ['lens-pill.css', 'text/css']],
   ['mark-callsigns.mjs', ['mark-callsigns.mjs', 'text/javascript']],
   ['variant-review-store.mjs', ['variant-review-store.mjs', 'text/javascript']],
   ['variant-queue.mjs', ['variant-queue.mjs', 'text/javascript']],
@@ -60,7 +62,7 @@ const assets = new Map([
   ['variant-review-feedback.mjs', ['variant-review-feedback.mjs', 'text/javascript']],
   ['inventory-ui.mjs', ['inventory-ui.mjs', 'text/javascript']],
   ['workspace-sidebar.mjs', ['workspace-sidebar.mjs', 'text/javascript']],
-  ...['design-system-sheet', 'design-system-cards', 'design-system-filter', 'design-system-feedback', 'design-system-sources'].map(name =>
+  ...['design-system-sheet', 'design-system-cards', 'design-system-colors', 'design-system-canvas', 'design-system-filter', 'design-system-feedback', 'design-system-sources'].map(name =>
     [name + '.mjs', [name + '.mjs', 'text/javascript']]),
   ['design-system-sheet.css', ['design-system-sheet.css', 'text/css']],
   ['design-system-panels.css', ['design-system-panels.css', 'text/css']],

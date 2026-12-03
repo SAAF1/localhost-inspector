@@ -6,8 +6,9 @@ import { createFeedbackRail } from './variant-review-feedback.mjs'
 import { createMarkOverlay } from './variant-review-marks.mjs'
 import {
   buildGlassCardHead, buildOrientationNode, buildPreviewSurface, countPageComments,
-  createBottomDock, createLensPill, createReviewStore, syncCardBadge,
+  createBottomDock, createReviewStore, syncCardBadge,
 } from './variant-review-store.mjs'
+import { createLensPill } from './lens-pill.mjs'
 import { variantSectionName } from './variant-sections.mjs'
 
 const MARK_HIT_SEL = '.vr-reaction-strip, .variant-review-box, .vr-vector-mark, .vr-vector-tag, .vr-text-mark, .vr-text-input, .vr-page-comment-badge, .vr-bottom-dock, .variant-focus-bar, .vr-lens-pill'

@@ -1,12 +1,16 @@
 // The Design System Sheet: live boards from /api/design-system, filters, verdicts and feedback.
 import { categories, categoryOf, itemLabel, itemVerdict, locationsBoard, renderBoard, sectionLabel, verdictButton, bucketLabels } from './design-system-cards.mjs'
 import { createSheetFeedback } from './design-system-feedback.mjs'
+import { createSheetCanvas } from './design-system-canvas.mjs'
 import { filterChip, matchesFilters, openFilterPopover, verdictFilters } from './design-system-filter.mjs'
 import { createSourceList } from './design-system-sources.mjs'
+import { createLensPill } from './lens-pill.mjs'
 
 const ui = window.LocalhostInspector
-const featureKey = 'feature-specific'
 const handBuilt = 'Possible hand-built'
+// Roll-up boards (design-system-groups.mjs) follow the app's own kits and folders.
+const catchAll = new Set(['Icons', 'Feature-specific', 'Third-party'])
+const modeKey = 'inspectorDesignSystemMode'
 
 function shadowStyles(...sheets) {
   const base = ui.element('style')
@@ -40,18 +44,19 @@ export function createDesignSystemSheet({ viewport, dock }) {
   filters.append(filterButton, chips)
   const status = ui.element('p', 'ds-status')
   status.setAttribute('role', 'status')
-  const modes = ui.element('div', 'ds-modes')
-  modes.setAttribute('role', 'group')
-  modes.setAttribute('aria-label', 'Sheet layout')
-  const modeButtons = [['canvas', 'Canvas mode', 'flowFreeform'], ['column', 'Column mode', 'flowColumn']].map(([mode, label, icon]) => {
-    const button = ui.action(label, icon, () => setMode(mode))
-    button.dataset.mode = mode
-    modes.append(button)
-    return button
-  })
-  toolbar.append(filters, status, modes)
+  const stage = ui.element('div', 'ds-stage')
   const boards = ui.element('div', 'ds-boards')
-  root.append(...shadowStyles('./design-system-sheet.css'), toolbar, boards)
+  stage.append(boards)
+  // The same [Canvas | Grid] pill and column slider as the workspace, with the sheet's own column setting.
+  const lens = createLensPill(ui, boards, { onChooseLens: mode => setMode(mode), columns: { defaultColumns: 2, storageKey: 'inspectorDesignSystemColumns' } })
+  lens.setVisible(true)
+  const camera = createSheetCanvas({ stage, plane: boards, onPanStart: () => { closeFilter?.(); ui.closeMenu() } })
+  const controls = ui.element('div', 'ds-view-controls')
+  controls.append(camera.zoom, lens.pill)
+  toolbar.append(filters, status, controls)
+  root.append(...shadowStyles('./lens-pill.css', './design-system-sheet.css'), toolbar, stage)
+  // The workspace canvas pans on wheel; the sheet owns its own scrolling and zoom.
+  host.addEventListener('wheel', event => event.stopPropagation())
   ui.bindTooltips(root)
   viewport.append(host)
 
@@ -59,19 +64,20 @@ export function createDesignSystemSheet({ viewport, dock }) {
   const sources = createSourceList()
   const state = { sheet: null, error: null, loading: null, query: '', categories: new Set(), verdict: 'all',
     source: null, drill: null, selected: null, mode: 'canvas' }
-  try { state.mode = sessionStorage.getItem('inspectorDesignSystemMode') === 'column' ? 'column' : 'canvas' } catch {}
+  try { state.mode = ['grid', 'column'].includes(sessionStorage.getItem(modeKey)) ? 'grid' : 'canvas' } catch {}
   let closeFilter = null
 
   const sections = () => state.sheet?.sections ?? []
   const allItems = () => sections().flatMap(section => section.items)
   const findItem = id => allItems().find(item => item.id === id)
-  const inSource = (item, key) => !key || (key === featureKey ? item.type === 'component' && item.files === 1 : item.sourceGroup === key)
+  const inSource = (item, key) => !key || item.sourceGroup === key
   const visible = (item, filtersOnly = false) => matchesFilters(item, state, categoryOf, itemLabel) &&
     (filtersOnly || ((!state.drill || item.id === state.drill) && inSource(item, state.source)))
 
   function orderedSections() {
     const uses = section => section.items.reduce((sum, item) => sum + (item.uses ?? 0), 0)
-    const rank = section => section.sourceGroup === handBuilt ? 2 : section.items.some(item => item.type === 'component') ? 0 : 1
+    const rank = section => section.sourceGroup === handBuilt ? 3 : catchAll.has(section.sourceGroup) ? 2
+      : section.items.some(item => item.type === 'component') ? 0 : 1
     return [...sections()].sort((a, b) => rank(a) - rank(b) || uses(b) - uses(a))
   }
 
@@ -113,7 +119,7 @@ export function createDesignSystemSheet({ viewport, dock }) {
 
   function setMode(mode) {
     state.mode = mode
-    try { sessionStorage.setItem('inspectorDesignSystemMode', mode) } catch {}
+    try { sessionStorage.setItem(modeKey, mode) } catch {}
     render()
   }
 
@@ -132,7 +138,7 @@ export function createDesignSystemSheet({ viewport, dock }) {
   function renderChips() {
     const list = []
     if (state.drill) list.push([itemLabel(findItem(state.drill)), () => change({ drill: null })])
-    if (state.source) list.push([state.source === featureKey ? 'Feature-specific' : state.source, () => change({ source: null })])
+    if (state.source) list.push([state.source, () => change({ source: null })])
     if (state.query.trim()) list.push([state.query.trim(), () => change({ query: '' })])
     for (const key of state.categories) {
       list.push([categories.find(([value]) => value === key)[1], () => {
@@ -152,11 +158,14 @@ export function createDesignSystemSheet({ viewport, dock }) {
     const count = key => allItems().filter(entry => inSource(entry, key) && visible(entry, true)).length
     const rows = [{ key: null, label: 'All', meta: String(count(null)) }]
     for (const section of orderedSections()) {
+      const matching = count(section.sourceGroup)
+      // A filter such as Colors leaves only the sources that have matches (and the chosen one).
+      if (!matching && section.sourceGroup !== state.source) continue
       const fresh = section.items.filter(entry => entry.isNew).length
-      const meta = section.reviewedAt ? bucketLabels[section.bucket] : (fresh ? fresh + ' new · ' : '') + count(section.sourceGroup)
-      rows.push({ key: section.sourceGroup, label: section.sourceGroup, meta, tone: section.reviewedAt && section.bucket })
+      const meta = section.reviewedAt ? bucketLabels[section.bucket] : (fresh ? fresh + ' new · ' : '') + matching
+      rows.push({ key: section.sourceGroup, label: section.sourceGroup, meta, tone: section.reviewedAt && section.bucket,
+        muted: catchAll.has(section.sourceGroup) })
     }
-    rows.push({ key: featureKey, label: 'Feature-specific', meta: String(count(featureKey)), muted: true })
     sources.render({ rows, current: state.source, onChoose: key => change({ source: key, drill: null }) })
   }
 
@@ -189,8 +198,9 @@ export function createDesignSystemSheet({ viewport, dock }) {
 
   function render() {
     const focused = focusKey()
-    for (const button of modeButtons) button.setAttribute('aria-pressed', String(button.dataset.mode === state.mode))
-    boards.dataset.mode = state.mode
+    lens.setLens(state.mode)
+    stage.dataset.mode = boards.dataset.mode = state.mode
+    camera.setEnabled(state.mode === 'canvas')
     renderChips()
     filterButton.toggleAttribute('data-active', Boolean(chips.childElementCount))
     renderSources()

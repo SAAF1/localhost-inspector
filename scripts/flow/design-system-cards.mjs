@@ -1,4 +1,6 @@
 // Boards and cards of the Design System Sheet. App names and values always go in textContent.
+import { colorPanel } from './design-system-colors.mjs'
+
 const ui = window.LocalhostInspector
 
 export const bucketLabels = { use: 'Use', 'phase-out': 'Phase out', ignore: 'Ignore', 'decide-later': 'Decide later' }
@@ -52,7 +54,7 @@ export function itemVerdict(item, onChoose) {
   return button
 }
 
-function chip(text, className = '') {
+export function chip(text, className = '') {
   return ui.element('span', ('ds-chip ' + className).trim(), text)
 }
 
@@ -117,7 +119,8 @@ function componentCard(item, ctx) {
   card.append(usageLine(item, ctx))
   const source = item.type === 'hand-built' ? item.locations?.[0] : item.source !== item.sourceGroup && item.source
   if (source) {
-    const code = ui.element('code', 'ds-source', source.split('/').at(-1))
+    // Files show their name; packages keep their full name, such as @radix-ui/react-dialog.
+    const code = ui.element('code', 'ds-source', /\.[cm]?[jt]sx?(:\d+)?$/.test(source) ? source.split('/').at(-1) : source)
     code.title = source
     card.append(code)
   }
@@ -143,11 +146,7 @@ function tokenRow(item, ctx) {
   row.onclick = () => ctx.onSelect({ type: 'item', id: item.id })
   const text = ui.element('span', 'ds-token-text')
   text.append(ui.element('span', 'ds-token-name', item.name), ui.element('span', 'ds-token-value', value))
-  if (item.category === 'color') {
-    const swatch = ui.element('span', 'ds-swatch')
-    swatch.style.background = value
-    row.append(swatch, text)
-  } else if (item.category === 'typography') {
+  if (item.category === 'typography') {
     const sample = ui.element('span', 'ds-specimen', 'Ag')
     const size = pixels(item.kind === 'recipe' ? item.fields?.['font-size']?.values?.light : value)
     if (size) sample.style.fontSize = Math.min(26, Math.max(10, size)) + 'px'
@@ -213,7 +212,7 @@ export function renderBoard(section, shown, ctx) {
   cards.append(...shown.filter(item => item.type !== 'token').map(item => componentCard(item, ctx)))
   for (const [key, label] of categories.slice(1)) {
     const tokens = shown.filter(item => item.type === 'token' && item.category === key)
-    if (tokens.length) cards.append(categoryCard(key, label, tokens, ctx))
+    if (tokens.length) cards.append(key === 'color' ? colorPanel(tokens, ctx) : categoryCard(key, label, tokens, ctx))
   }
   board.append(header, cards)
   return board

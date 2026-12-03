@@ -4,6 +4,7 @@ import { constants, closeSync, fstatSync, openSync, readFileSync, renameSync, rm
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { scanComponentUsage } from './component-usage.mjs'
+import { masterGroups } from './design-system-groups.mjs'
 import { scanTokens } from './token-inventory.mjs'
 
 const filename = 'design-system-verdicts.json'
@@ -110,7 +111,9 @@ export async function buildDesignSystemSheet(canvasDir, appRoot) {
       note: own?.note ?? null, reviewedAt: own?.reviewedAt ?? null,
       isNew: Boolean(verdict?.reviewedAt && !section.known.has(item.id)) })
   }
-  for (const row of usage.components) add(row.sourceGroup, {
+  // Boards follow designer-level groups; each item keeps its exact package or folder as its source.
+  const groupOf = masterGroups(usage.components)
+  for (const row of usage.components) add(groupOf(row), {
     ...row, type: 'component', id: 'component:' + JSON.stringify([row.source, row.name]),
   })
   for (const row of tokens) add(row.file, { ...row, type: 'token' })

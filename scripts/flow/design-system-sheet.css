@@ -5,7 +5,7 @@
   --ds-later: var(--li-active); --ds-later-surface: light-dark(#e5f4ff, #10283d);
   --ds-flag: light-dark(#b42318, #f87171); --ds-new: var(--li-component); --ds-new-surface: light-dark(#f3ecfb, #2b1d3d);
   --ds-board: light-dark(#e2e5ea, #24272c);
-  display: block; overflow: auto; overscroll-behavior: contain; container-type: inline-size;
+  display: flex; flex-direction: column; overflow: hidden; container-type: inline-size;
   color: var(--li-text); background: light-dark(#eaecf0, #18191b);
   font: 400 12px/16px var(--li-font, system-ui);
 }
@@ -14,11 +14,11 @@ button { font: inherit; color: inherit; }
 button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--li-active); outline-offset: 1px; }
 
 .ds-toolbar {
-  position: sticky; top: 0; z-index: 2; display: flex; align-items: flex-start; gap: 12px;
-  padding: 12px 16px 8px; background: linear-gradient(180deg, light-dark(#eaecf0, #18191b) 75%, transparent);
+  position: relative; z-index: 2; flex: none; display: flex; align-items: flex-start; gap: 12px;
+  padding: 12px calc(16px + var(--ds-toolbar-end, 0px)) 8px 16px;
 }
 .ds-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; flex: 1; }
-.ds-filter-button, .ds-filter-chip, .ds-modes {
+.ds-filter-button, .ds-filter-chip {
   display: inline-flex; align-items: center; height: 34px; box-sizing: border-box;
   border: 1px solid var(--li-border); border-radius: 10px; background: var(--li-surface);
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
@@ -38,9 +38,15 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
 .ds-filter-chip-remove .li-icon { width: 12px; height: 12px; }
 .ds-status { margin: 9px 0 0; color: var(--ds-flag); font-weight: 500; }
 .ds-status:empty { display: none; }
-.ds-modes { padding: 2px; gap: 2px; flex: none; }
-.ds-modes .li-icon-button { width: 28px; height: 28px; border-radius: 7px; }
-.ds-modes .li-icon-button[aria-pressed="true"] { background: var(--li-field); color: var(--li-text); }
+.ds-view-controls { display: flex; align-items: center; gap: 6px; flex: none; }
+.ds-zoom { position: relative; color: var(--li-text); }
+.ds-zoom[hidden] { display: none; }
+.ds-zoom-select {
+  appearance: none; cursor: pointer; height: 28px; width: 64px; padding: 0 20px 0 6px; text-align: end;
+  border: 0; border-radius: 6px; background: transparent; color: inherit; font: 11px system-ui;
+}
+.ds-zoom-select:hover { background: var(--li-surface); }
+.ds-zoom .li-icon { position: absolute; right: 5px; top: 8px; width: 12px; height: 12px; pointer-events: none; }
 
 /* Filter popover */
 .ds-filter-pop {
@@ -65,9 +71,19 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
 .ds-filter-choice input { margin: 0; accent-color: var(--li-active); }
 .ds-filter-count { color: var(--li-muted); font-variant-numeric: tabular-nums; }
 
-/* Boards: wrapped side by side on the canvas, stacked in Column mode. Same markup either way. */
-.ds-boards { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 16px; padding: 4px 16px 48px; }
-.ds-boards[data-mode="column"] { flex-direction: column; flex-wrap: nowrap; align-items: stretch; }
+/* Stage: Grid mode scrolls the boards in columns; Canvas mode pans and zooms one board plane. Same markup either way. */
+.ds-stage { position: relative; flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.ds-stage[data-mode="canvas"] { overflow: hidden; cursor: grab; touch-action: none; }
+.ds-stage[data-panning] { cursor: grabbing; user-select: none; }
+.ds-boards { box-sizing: border-box; gap: 16px; padding: 4px 16px 48px; }
+.ds-boards[data-mode="canvas"] {
+  position: absolute; top: 0; left: 0; display: flex; flex-wrap: wrap; align-items: flex-start;
+  width: 100%; transform-origin: 0 0;
+}
+/* At 100% the boards wrap to the visible width; a board with Colors takes a whole row. */
+.ds-boards[data-mode="canvas"] .ds-board:has(.ds-colors) { flex-basis: 100%; }
+.ds-boards[data-mode="grid"] { display: grid; grid-template-columns: repeat(var(--review-columns, 2), minmax(0, 1fr)); align-items: start; }
+.ds-boards[data-mode="grid"] .ds-board { max-width: none; min-width: 0; }
 .ds-board {
   flex: 0 1 auto; max-width: 100%; box-sizing: border-box; padding: 12px; border-radius: 14px;
   background: var(--ds-board); outline: 2px solid transparent; outline-offset: -2px;
@@ -147,7 +163,6 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
 .ds-token-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .ds-token-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ds-token-value { color: var(--li-muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ds-swatch { width: 22px; height: 22px; flex: none; border-radius: 6px; box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.12); }
 .ds-specimen {
   display: grid; place-items: center; width: 30px; height: 30px; flex: none; overflow: hidden;
   border-radius: 6px; background: var(--li-field); font-size: 14px; font-weight: 600; line-height: 1;
@@ -155,3 +170,45 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
 .ds-bar { flex: none; height: 8px; border-radius: 2px; background: color-mix(in srgb, var(--ds-new) 55%, transparent); }
 .ds-location .ds-source { margin-top: 2px; }
 .ds-empty { margin: 24px 4px; color: var(--li-muted); font-size: 13px; }
+
+/* Colors: full board width, semantic role groups as swatch grids, base ramps as strips */
+.ds-colors {
+  flex: 1 0 100%; box-sizing: border-box; display: flex; flex-direction: column; gap: 6px;
+  padding: 12px; border-radius: 10px; background: var(--li-surface);
+}
+.ds-color-kind { margin: 8px 0 0; color: var(--li-muted); font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+.ds-color-group { display: flex; flex-direction: column; gap: 8px; margin-top: 2px; }
+.ds-color-group-title { display: flex; align-items: baseline; gap: 6px; margin: 0; font-size: 12px; font-weight: 600; }
+.ds-color-count { color: var(--li-muted); font-weight: 500; font-variant-numeric: tabular-nums; }
+.ds-swatch-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; }
+.ds-color {
+  display: flex; flex-direction: column; min-width: 0; padding: 0; overflow: hidden; text-align: left; cursor: pointer;
+  border: 1px solid var(--li-border); border-radius: 8px; background: var(--li-surface);
+}
+.ds-color:hover { border-color: color-mix(in srgb, var(--li-text) 30%, transparent); }
+.ds-color[data-selected] { border-color: var(--li-active); box-shadow: 0 0 0 1px var(--li-active); }
+.ds-color-block {
+  position: relative; display: block; height: 52px; box-shadow: inset 0 -1px 0 rgba(15, 23, 42, 0.08);
+}
+.ds-color-flags { position: absolute; top: 6px; right: 6px; display: flex; gap: 4px; }
+.ds-color-text { display: flex; flex-direction: column; gap: 1px; padding: 6px 8px 7px; min-width: 0; }
+.ds-color-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ds-color-value { color: var(--li-muted); font-size: 10.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ds-ramps { display: flex; flex-direction: column; gap: 6px; }
+.ds-ramp { display: grid; grid-template-columns: minmax(64px, 120px) minmax(0, 1fr); align-items: center; gap: 10px; }
+.ds-ramp-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ds-ramp-strip { display: flex; min-width: 0; border-radius: 7px; overflow: hidden; box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.1); }
+.ds-ramp-step {
+  flex: 1 1 0; min-width: 22px; height: 34px; padding: 0 0 3px; border: 0; cursor: pointer;
+  display: flex; align-items: flex-end; justify-content: center;
+}
+.ds-ramp-step[data-selected] { box-shadow: inset 0 0 0 2px var(--li-active); }
+.ds-ramp-step { position: relative; }
+.ds-ramp-step[data-flagged]::after {
+  content: ""; position: absolute; top: 4px; right: 4px; width: 6px; height: 6px; border-radius: 50%;
+  background: var(--ds-new); box-shadow: 0 0 0 1.5px var(--li-surface);
+}
+.ds-ramp-label {
+  padding: 0 3px; border-radius: 3px; background: color-mix(in srgb, var(--li-surface) 80%, transparent);
+  color: var(--li-text); font-size: 9.5px; line-height: 13px; font-variant-numeric: tabular-nums;
+}
