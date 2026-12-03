@@ -93,4 +93,6 @@ For the next trial, use the installed extension on one ordinary screen. Check sa
 
 Record the assumption, the cost of reversing the choice, and the result before building the dependent feature. A reversible experiment can supply that evidence.
 
+**Recorded live-residency checkpoint:** Bounded clean-preview eviction (`softCap = 6` clean live iframes and helper HTTP preview listeners, with dirty/interacted/pending views pinned up to `hardPinnedCap = 16` before prompting) assumes clean snapshots demote safely while dirty views remain resident until explicitly closed. Reversing it requires only removing the `live-residency.mjs` eviction gate in `proposal-view.mjs` and the `release-preview-origin` handler in `serve.mjs`. Verified in `tests/browser/residency-proof.test.mjs` and `tests/browser/lean-residency.test.mjs` across two identical-route views with distinct unsaved inputs, a delayed save acknowledgment, 15 sequential opens, Undo isolation, and clean-snapshot reopening.
+
 For contributor checks, see [AGENTS.md](../AGENTS.md#checks-and-tests).

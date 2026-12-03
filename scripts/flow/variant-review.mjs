@@ -316,8 +316,12 @@ export function createVariantReview(viewport, frames, {
 
   function hydrateSection(key) {
     if (!key || !store.ensureSectionLoaded) return
-    void Promise.resolve(store.ensureSectionLoaded(key)).then(() => {
+    void Promise.resolve(store.ensureSectionLoaded(key)).then(ok => {
+      if (!ok) return
+      renderQueue()
       if (!element.hidden && (!sectionKey || sectionKey === key)) render()
+      onMarksChange?.(null)
+      syncFeedbackRail()
     }).catch(error => feedbackRail.setError(error.message))
   }
 
@@ -418,14 +422,19 @@ export function createVariantReview(viewport, frames, {
         if (dirty) render()
         element.scrollTop = scroll
         layoutGridWindows()
-        hydrateSection(sectionKey)
-        void refreshReviewContext()
+        if (sectionKey) hydrateSection(sectionKey)
+        else void refreshReviewContext()
       }
     },
     setCanvasFocus(section, selectedId = null) {
       canvasFocusEntries = section?.entries ?? null
-      if (canvasFocusEntries) { focusedVariantId = selectedId ?? canvasFocusEntries[0]?.id ?? null; feedbackRail.show(true); syncFeedbackRail(); void refreshReviewContext() }
-      else feedbackRail.show(!element.hidden)
+      if (canvasFocusEntries) {
+        focusedVariantId = selectedId ?? canvasFocusEntries[0]?.id ?? null
+        feedbackRail.show(true)
+        syncFeedbackRail()
+        if (section?.key) hydrateSection(section.key)
+        else void refreshReviewContext()
+      } else feedbackRail.show(!element.hidden)
     },
     focusCanvasVariant(variantId) { if (canvasFocusEntries && variantId) focusVariant(variantId, { scrollCard: false, scrollRail: true, log: true }) },
     update(entries, responses) {
@@ -436,7 +445,11 @@ export function createVariantReview(viewport, frames, {
         [key, { key, name: list[0].section || frames.get(list[0].anchor).label || 'Variants', entries: list }]))
       if (sectionKey && !sections.has(sectionKey)) sectionKey = ''
       renderQueue(); dirty = true
-      if (!element.hidden) { render(); void refreshReviewContext() }
+      if (!element.hidden) {
+        render()
+        if (sectionKey) hydrateSection(sectionKey)
+        else void refreshReviewContext()
+      }
     },
   }
 }

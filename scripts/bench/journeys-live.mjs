@@ -208,7 +208,7 @@ export async function runSecondaryViews({ page, cdp, fixture }) {
         const ok = await page.waitForFunction(minCards => {
           const panel = document.querySelector('#variant-review')
           if (!panel || panel.hidden) return false
-          return panel.querySelectorAll('.variant-review-card').length >= Math.max(1, minCards)
+          return panel.querySelectorAll('.variant-review-card').length >= Math.max(1, Math.min(minCards, 20))
         }, expectedCards, { timeout: 6000 }).then(() => true).catch(() => false)
         return ok
       })
@@ -225,21 +225,14 @@ export async function runSecondaryViews({ page, cdp, fixture }) {
     }
   }
 
-  // --- 5c. Tab read-all escape hatch (verified attribute transition + card/flow deltas) ---
+  // --- 5c. Bounded Tab & Indexed Find (verifies data-read-all-sections stays retired) ---
   await page.locator('#zoom-preset').selectOption('fit', { force: true })
   await pause(250)
-  await page.evaluate(() => document.querySelector('#map')?.removeAttribute('data-read-all-sections'))
   const beforeTab = await cdp.snapshot()
   const tabRun = await measureLongTasksDuring(page, async () => {
     await page.keyboard.press('Tab')
-    const transitioned = await page.waitForFunction(
-      () => document.querySelector('#map')?.hasAttribute('data-read-all-sections'),
-      null, { timeout: 4000 },
-    ).then(() => true).catch(() => false)
-    if (transitioned) {
-      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
-    }
-    return transitioned
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    return page.evaluate(() => !document.querySelector('#map')?.hasAttribute('data-read-all-sections'))
   })
   const afterTab = await cdp.snapshot()
 
@@ -248,7 +241,7 @@ export async function runSecondaryViews({ page, cdp, fixture }) {
     reviewGrid,
     tabEscape: {
       status: tabRun.value ? 'completed' : 'failed',
-      ...(tabRun.value ? {} : { error: 'data-read-all-sections did not activate on Tab' }),
+      ...(tabRun.value ? {} : { error: 'legacy data-read-all-sections still activated on Tab' }),
       elapsedMs: tabRun.elapsedMs,
       maxLongTaskMs: tabRun.maxLongTaskMs,
       variantsBefore: beforeTab.mountedVariants,

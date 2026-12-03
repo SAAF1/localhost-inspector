@@ -189,8 +189,8 @@ export async function generateFixture(browser, profile) {
       if (item.hasMark) await writeVariantReviewFiles(storeDir, item, i, sharpDigest)
     }
 
-    // Match workspace.mjs:154 (variantFrames.size >= 512 total variants).
-    const overview = items.length >= 512 && smallDigests.length ? await buildOverviewAtlas(browser, previewAssetsDir, smallDigests) : null
+    // Match prepare-variant-previews.mjs + workspace.mjs overview threshold (>= 32 variants).
+    const overview = items.length >= 32 && smallDigests.length ? await buildOverviewAtlas(browser, previewAssetsDir, smallDigests) : null
     // Review and sketch filtering use JSON.stringify([anchor, section]) without "section:" prefix.
     const reviewSectionKeys = [...new Set(items.map(item => JSON.stringify([item.anchor, item.section])))]
     const mapJson = {
