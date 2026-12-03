@@ -1,5 +1,7 @@
+// biome-ignore-all lint/style/noExcessiveLinesPerFile: Both Layers hosts share this tree model and its selection, hover and disclosure state.
+import { createVirtualList } from './virtual-list.mjs'
 import { createLayerHover, revealLayerLabel } from './workspace-layer-hover.mjs'
-import { addLayerRow, toggleLayerBranch, updateLayerSelection, visibilityButton } from './workspace-layer-row.mjs'
+import { addLayerRow, updateLayerSelection, visibilityButton } from './workspace-layer-row.mjs'
 import { createLayerFlows } from './workspace-layer-flows.mjs'
 import { layerDetails } from './workspace-layer-details.mjs'
 
@@ -15,6 +17,14 @@ export function createWorkspaceLayers({ getDocument, selectNode, componentFor, g
   let selectedGroup = new Set()
   let revealNode
   let selectingRow = false
+  let virtualList
+  let revealHover
+  let menuKey
+  let menuEvents
+  function rememberMenuTarget(event) {
+    menuKey = event.target.closest('[data-key][data-flow]')?.dataset.key
+    setTimeout(() => { menuKey = null }, 0)
+  }
   let currentTree
   let ancestryExpanded = new WeakSet()
   let previewBranches = []
@@ -23,9 +33,14 @@ export function createWorkspaceLayers({ getDocument, selectNode, componentFor, g
       const folded = keys.filter(key => outlineDisclosure.get(key) === false)
       if (commit) for (const key of folded) outlineDisclosure.set(key, true)
       const next = commit ? [] : folded
-      if (next.length === previewBranches.length && next.every((key, i) => key === previewBranches[i])) return
-      previewBranches = next
-      if (mount) paint()
+      if (next.length !== previewBranches.length || next.some((key, i) => key !== previewBranches[i])) {
+        previewBranches = next
+        if (mount) paint()
+      }
+      if (virtualList && menuKey) {
+        const row = visibleRows.find(row => row.node === menuKey)
+        if (row && !row.item?.isConnected) virtualList.reveal(row.index)
+      }
     },
   })
   const revealLabel = (label, center) => revealLayerLabel(mount, label, center)
@@ -133,8 +148,19 @@ export function createWorkspaceLayers({ getDocument, selectNode, componentFor, g
     doc.defaultView.addEventListener('resize', schedule)
   }
 
+  function visible() { return mount?.isConnected && mount.checkVisibility({ visibilityProperty: true }) }
+
+  // Floating inspection can send a selection while the Layers iframe is hidden.
+  // Paint that retained selection when docking first gives the panel a viewport.
+  const whenVisible = new IntersectionObserver(() => {
+    if (visible()) {
+      whenVisible.disconnect()
+      paint()
+    }
+  })
+
   function schedule() {
-    if (!mount || pending) return
+    if (!visible() || pending) return
     pending = requestAnimationFrame(() => {
       pending = null
       if (mount?.isConnected) render(mount)
@@ -158,10 +184,10 @@ export function createWorkspaceLayers({ getDocument, selectNode, componentFor, g
         disclosure.set(parent, true)
       }
     }
-    if (!mount) return
+    if (!visible()) return
     const current = getOutline?.()
     const visibleTarget = node && visibleRows.find(row => row.node === node)
-    if (!temporaryBranches && visibleTarget && sameSelection && !group.length &&
+    if (!virtualList && !temporaryBranches && visibleTarget && sameSelection && !group.length &&
         current?.activeKey === previousActive && current?.selectedKey === previousSelection) {
       for (const row of visibleRows) updateLayerSelection(row, row.node === node)
       if (revealNode) revealLabel(visibleTarget.text, true)
@@ -206,10 +232,17 @@ export function createWorkspaceLayers({ getDocument, selectNode, componentFor, g
   }
 
   function paint() {
+    if (!visible()) {
+      if (mount) whenVisible.observe(mount)
+      return
+    }
+    whenVisible.disconnect()
     if (renameEditor?.isConnected) {
       repaintAfterRename = true
       return
     }
+    virtualList?.destroy()
+    virtualList = null
     hover.resetRows()
     const tree = ui.element('div', 'workspace-layers-tree')
     tree.setAttribute('role', 'tree')
@@ -220,10 +253,11 @@ export function createWorkspaceLayers({ getDocument, selectNode, componentFor, g
     const restorePointerFocus = previousFocus?.hasAttribute('data-pointer-focus')
     const rows = []
     visibleRows = rows
-    let labelToReveal
+    let rowToReveal
 
     function focus(record) {
       if (!record) return
+      if (virtualList && !record.item?.isConnected) virtualList.reveal(record.index)
       focused = record.node
       const previous = tree.querySelector('[role=treeitem][tabindex="0"]')
       if (previous !== record.item) {
@@ -251,7 +285,13 @@ export function createWorkspaceLayers({ getDocument, selectNode, componentFor, g
     previousSelection = selectedKey
     const liveSelection = selected?.isConnected || [...selectedGroup].some(node => node.isConnected)
 
-    const rowContext = { ui, rows, focus, onFocus(node) { focused = node } }
+    // Build the logical tree first. Allocate controls only for rows we mount.
+    function describe(options) {
+      options.index = rows.length
+      options.inSelection = Boolean(options.direct || options.parent?.inSelection)
+      rows.push(options)
+      return options
+    }
     const roots = source?.body ? renderedChildren(source.body) : []
     const deepPath = activeKey && !hover.hasTemporaryBranches ? selectedPath(roots) : []
     function findFrame(items) {
@@ -277,7 +317,7 @@ export function createWorkspaceLayers({ getDocument, selectNode, componentFor, g
       return []
     }
 
-    function append(nodes, container, level, parent, rootLevel = level, compactBranch = null) {
+    function append(nodes, level, parent, rootLevel = level, compactBranch = null) {
       for (const node of nodes) {
         const children = renderedChildren(node)
         const branch = children.length > 0
@@ -287,8 +327,8 @@ export function createWorkspaceLayers({ getDocument, selectNode, componentFor, g
         const component = componentFor(node)
         const label = component || details.label
         const hidden = node.hasAttribute(hiddenAttribute)
-        const eye = visibilityButton(ui, (hidden ? 'Show ' : 'Hide ') + label, hidden, () => toggleVisibility(node))
-        const record = addLayerRow(rowContext, { node, container, level, parent, branch, expanded, label, hidden, eye, component,
+        const makeEye = () => visibilityButton(ui, (hidden ? 'Show ' : 'Hide ') + label, hidden, () => toggleVisibility(node))
+        const record = describe({ node, level, parent, branch, expanded, label, hidden, makeEye, component,
           icon: component ? 'instance' : details.icon,
           title: component && details.label !== component ? component + ' · ' + details.label : label,
           direct: node === selected || selectedGroup.has(node),
@@ -299,10 +339,7 @@ export function createWorkspaceLayers({ getDocument, selectNode, componentFor, g
               return
             }
             disclosure.set(node, !record.expanded)
-            if (hover.hasTemporaryBranches) { paint(); return }
-            toggleLayerBranch(ui, rows, record, () => append(renderedChildren(node), record.group, level + 1, record, rootLevel))
-            hover.setRows(rows)
-            syncCollapse()
+            paint()
           },
           onSelect() {
             if (!node.isConnected || node.ownerDocument !== getDocument()) return
@@ -311,14 +348,14 @@ export function createWorkspaceLayers({ getDocument, selectNode, componentFor, g
             finally { selectingRow = false }
           },
         })
-        if (node === revealNode) labelToReveal = record.text
-        if (expanded) append(compactBranch ? compactBranch.slice(1, 2) : children, record.group, level + 1, record, rootLevel,
+        if (node === revealNode) rowToReveal = record
+        if (expanded) append(compactBranch ? compactBranch.slice(1, 2) : children, level + 1, record, rootLevel,
           compactBranch?.slice(1))
       }
     }
 
     const pathKeys = new Set([...(outline?.pathKeys ?? []), ...previewBranches])
-    function appendOutline(items, container, level, parent) {
+    function appendOutline(items, level, parent) {
       // A wide tree still offers every sibling. Reveal the selected range by
       // default and build other ranges only when the user expands them.
       if (outline?.large && items.length > 128) {
@@ -332,10 +369,10 @@ export function createWorkspaceLayers({ getDocument, selectNode, componentFor, g
           if (onPath && (activeChanged || selectionChanged)) outlineDisclosure.delete(key)
           const expanded = outlineDisclosure.get(key) ?? (onPath && defaultExpanded !== false)
           const toggle = () => { outlineDisclosure.set(key, !expanded); paint() }
-          const record = addLayerRow(rowContext, { node: key, container, level, parent,
+          const record = describe({ node: key, level, parent,
             label: first === last ? first.label : first.label + ' – ' + last.label,
             icon: 'section', branch: true, expanded, outlineKind: 'group', onSelect: toggle, onToggle: toggle })
-          if (expanded) appendOutline(range, record.group, level + 1, record)
+          if (expanded) appendOutline(range, level + 1, record)
         }
         return
       }
@@ -352,7 +389,7 @@ export function createWorkspaceLayers({ getDocument, selectNode, componentFor, g
         if (openForSelection && item.key !== request?.key) outlineDisclosure.delete(item.key)
         const defaultOpen = !outline?.large || active || pathKeys.has(item.key)
         const expanded = branch && hover.expand(item.key, (section || active) && (previewBranches.includes(item.key) || (outlineDisclosure.get(item.key) ?? defaultOpen)))
-        const record = addLayerRow(rowContext, { node: item.key, container, level, parent, label: item.label, icon: item.kind,
+        const record = describe({ node: item.key, level, parent, label: item.label, icon: item.kind,
           direct, branch, expanded: Boolean(expanded), outlineKind: item.kind,
           onSelect() { onOpenOutline(item.key, Boolean(expanded)) },
           onToggle() {
@@ -364,14 +401,14 @@ export function createWorkspaceLayers({ getDocument, selectNode, componentFor, g
             paint()
           },
         })
-        if (selectionChanged && direct) labelToReveal = record.text
+        if (selectionChanged && direct) rowToReveal = record
         if (!expanded) continue
-        if (section) appendOutline(children, record.group, level + 1, record)
+        if (section) appendOutline(children, level + 1, record)
         else if ((active || (hover.document === source && item.key === (outline.sourceKey || outline.hoverKey))) && source?.body) {
           const children = roots
           const path = item === activeFrame ? deepPath : []
           if (!path.length) {
-            append(children, record.group, level + 1, record)
+            append(children, level + 1, record)
             continue
           }
           const target = selected
@@ -387,13 +424,13 @@ export function createWorkspaceLayers({ getDocument, selectNode, componentFor, g
             paint()
             currentTree.querySelector('.workspace-layer-ancestry-toggle')?.focus({ preventScroll: true })
           }
-          record.group.append(toggle)
-          if (expandedPath) append(children, record.group, level + 1, record)
+          record.ancestryToggle = toggle
+          if (expandedPath) append(children, level + 1, record)
           else {
             tree.setAttribute('data-compressed-ancestry', '')
             const tail = path.slice(-3)
-            append(tail.slice(0, 1), record.group, level + 2, record, level + 2, tail)
-            for (const row of rows.slice(-3)) row.item.setAttribute('aria-level', String(level + 1 + path.indexOf(row.node)))
+            append(tail.slice(0, 1), level + 2, record, level + 2, tail)
+            for (const row of rows.slice(-3)) row.ariaLevel = level + 1 + path.indexOf(row.node)
           }
         }
       }
@@ -408,14 +445,14 @@ export function createWorkspaceLayers({ getDocument, selectNode, componentFor, g
           outlineDisclosure.delete(key)
         }
         const expanded = previewBranches.includes(key) || (outlineDisclosure.get(key) ?? true)
-        const section = addLayerRow(rowContext, { node: key, container: tree, level: 1,
+        const section = describe({ node: key, level: 1,
           label: flow.label, icon: 'section', branch: true, expanded, outlineKind: 'flow', direct,
           onSelect() { onOpenOutline(key, expanded) },
           onToggle() { outlineDisclosure.set(key, !expanded); paint() } })
-        if (expanded) appendOutline(flow.items, section.group, 2, section)
+        if (expanded) appendOutline(flow.items, 2, section)
       }
-    } else if (outline) appendOutline(outline.items, tree, 1, null)
-    else if (source?.body) append(renderedChildren(source.body), tree, 1, null)
+    } else if (outline) appendOutline(outline.items, 1, null)
+    else if (source?.body) append(renderedChildren(source.body), 1, null)
     const sketchPath = new Set()
     function revealSketch(items) {
       for (const item of items ?? []) {
@@ -426,35 +463,29 @@ export function createWorkspaceLayers({ getDocument, selectNode, componentFor, g
       return false
     }
     if (sketchChanged && selectedSketch) revealSketch(outline?.sketchItems)
-    function appendSketches(items, container, level, parent) {
+    function appendSketches(items, level, parent) {
       for (const item of items ?? []) {
         const branch = item.children.length > 0
         if (sketchPath.has(item.key)) outlineDisclosure.delete(item.key)
         const expanded = branch && (outlineDisclosure.get(item.key) ?? true)
         const direct = outline.sketchSelection?.has(item.key)
         const icon = { frame: 'frame', section: 'section', stack: 'section' }[item.kind] ?? item.kind + 'Layer'
-        const row = addLayerRow(rowContext, { node: item.key, container, level, parent, label: item.label, icon, direct, branch,
+        const row = describe({ node: item.key, level, parent, label: item.label, icon, direct, branch,
           expanded, outlineKind: item.kind,
           onSelect: event => onOpenOutline(item.key, { extend: event?.shiftKey }),
           onRename: item.rename ? () => renameSketch(row) : undefined,
           onToggle() { outlineDisclosure.set(item.key, !expanded); paint() },
         })
-        const line = row.item.firstElementChild
-        line.onpointerenter = () => onHoverSketch?.(item.key.slice(7))
-        line.onpointerleave = () => onHoverSketch?.()
-        if (sketchChanged && item.key === selectedSketch) labelToReveal = row.text
-        if (expanded) appendSketches(item.children, row.group, level + 1, row)
+        row.sketchId = item.key.slice(7)
+        if (sketchChanged && item.key === selectedSketch) rowToReveal = row
+        if (expanded) appendSketches(item.children, level + 1, row)
       }
     }
-    appendSketches(outline?.sketchItems, tree, 1, null)
-    hover.setRows(rows)
-    function syncCollapse() {
-      collapse.disabled = !rows.some(row => row.branch)
-      const label = rows.some(row => row.expanded) ? 'Collapse layers' : 'Expand layers'
-      collapse.setAttribute('aria-label', label)
-      ui.setTooltip(collapse, label)
-    }
-    syncCollapse()
+    appendSketches(outline?.sketchItems, 1, null)
+    collapse.disabled = !rows.some(row => row.branch)
+    const collapseLabel = rows.some(row => row.expanded) ? 'Collapse layers' : 'Expand layers'
+    collapse.setAttribute('aria-label', collapseLabel)
+    ui.setTooltip(collapse, collapseLabel)
     const nextFocus = rows.find(row => row.node === focused) ??
       rows.find(row => row.node === selected) ?? rows[0]
     if (!nextFocus) {
@@ -463,17 +494,98 @@ export function createWorkspaceLayers({ getDocument, selectNode, componentFor, g
       mount.replaceChildren(ui.element('p', 'workspace-layer-empty', 'No rendered layers'))
       return
     }
-    nextFocus.item.tabIndex = 0
-    if (restoreFocus && restorePointerFocus) nextFocus.item.dataset.pointerFocus = ''
+    const windowed = rows.length > 80
+    const rendered = []
+    let flowsConnected = false
+    function materialize(row) {
+      const container = windowed ? document.createDocumentFragment() : row.parent?.group ?? tree
+      const record = addLayerRow({ ui, rows: rendered, focus, onFocus(node) { focused = node } },
+        { ...row, container, eye: row.makeEye?.() })
+      Object.assign(row, record)
+      if (row.ariaLevel) row.item.setAttribute('aria-level', row.ariaLevel)
+      if (row.ancestryToggle) (windowed ? row.item.firstElementChild : row.group).append(row.ancestryToggle)
+      if (row.sketchId) {
+        row.item.firstElementChild.onpointerenter = () => onHoverSketch?.(row.sketchId)
+        row.item.firstElementChild.onpointerleave = () => onHoverSketch?.()
+      }
+      if (row === nextFocus) row.item.tabIndex = 0
+      if (windowed) row.item.style.height = '32px'
+      return row.item
+    }
+    const savedScroll = mount.scrollTop
     if (currentTree?.parentNode === mount) currentTree.replaceWith(tree)
     else mount.replaceChildren(tree)
     currentTree = tree
-    flowNavigation.connect(mount, outline?.flows ?? [], outline?.flowKey, tree, selectedKey)
-    if (labelToReveal) {
-      revealLabel(labelToReveal, Boolean(revealNode))
+    function connectFlows() {
+      if (flowsConnected && !(outline?.flows?.length > 1)) return
+      flowsConnected = true
+      flowNavigation.connect(mount, outline?.flows ?? [], outline?.flowKey, tree, selectedKey)
+      if (windowed && !menuEvents && outline?.flows?.length > 1) {
+        const menu = mount.getRootNode().querySelector('.workspace-layer-flow-menu')
+        menuEvents = new AbortController()
+        for (const name of ['pointerover', 'focusin', 'click']) {
+          menu?.addEventListener(name, rememberMenuTarget, { capture: true, signal: menuEvents.signal })
+        }
+      }
+    }
+    if (windowed) {
+      // addLayerRow handles activation and disclosure. Navigate the logical
+      // order here, including neighbors outside the currently mounted window.
+      tree.addEventListener('keydown', event => {
+        if (!event.target.matches('[role=treeitem]') || event.altKey || event.ctrlKey || event.metaKey) return
+        const row = rows.find(candidate => candidate.node === focused)
+        if (!row) return
+        let next
+        switch (event.key) {
+          case 'ArrowLeft': if (row.expanded) return; next = row.parent; break
+          case 'ArrowRight': if (!row.expanded) return; next = rows[row.index + 1]; break
+          case 'ArrowDown': next = rows[row.index + 1]; break
+          case 'ArrowUp': next = rows[row.index - 1]; break
+          case 'Home': next = rows[0]; break
+          case 'End': next = rows.at(-1); break
+          default: return
+        }
+        event.preventDefault()
+        event.stopPropagation()
+        if (next) {
+          virtualList.reveal(next.index)
+          focus(next)
+        }
+      }, true)
+      let previousWindow = []
+      virtualList = createVirtualList({ container: mount, content: tree, rowHeight: 32, overscan: 7, renderRow: materialize,
+        onWindowChange(from, to) {
+          for (const row of previousWindow) {
+            if (row.index >= from && row.index < to) continue
+            for (const key of ['item', 'text', 'group', 'caret', 'eye']) delete row[key]
+          }
+          previousWindow = rows.slice(from, to)
+          rendered.length = 0
+          rendered.push(...previousWindow)
+          hover.setRows(previousWindow)
+          if (!previousWindow.some(row => row.item.tabIndex === 0) && previousWindow.length) previousWindow[0].item.tabIndex = 0
+          connectFlows()
+        },
+      })
+      tree.style.height = rows.length * 32 + 'px'
+      mount.scrollTop = savedScroll
+      virtualList.setItems(rows)
+      if (restoreFocus) virtualList.reveal(nextFocus.index)
+      const target = revealHover ?? outline?.hoverKey
+      if (target) virtualList.reveal(rows.findIndex(row => row.node === target))
+    } else {
+      rows.forEach(materialize)
+      mount.scrollTop = savedScroll
+      hover.setRows(rows)
+      connectFlows()
+    }
+    if (restoreFocus && restorePointerFocus && nextFocus.item) nextFocus.item.dataset.pointerFocus = ''
+    if (rowToReveal) {
+      virtualList?.reveal(rowToReveal.index)
+      revealLabel(rowToReveal.text, Boolean(revealNode))
       revealNode = null
     }
-    if (restoreFocus) ((restoreEye && nextFocus.eye) || nextFocus.item).focus({ preventScroll: true })
+    if (restoreFocus) ((restoreEye && nextFocus.eye) || nextFocus.item)?.focus({ preventScroll: true })
   }
 
   function render(container, header) {
@@ -481,7 +593,16 @@ export function createWorkspaceLayers({ getDocument, selectNode, componentFor, g
     if (header && collapse.parentNode !== header) header.append(collapse, flowNavigation.headerButton)
     const doc = getDocument()
     const resume = container && !mount
+    if (container !== mount) {
+      whenVisible.disconnect()
+      menuEvents?.abort()
+      menuEvents = null
+    }
     if (!container) {
+      virtualList?.destroy()
+      virtualList = null
+      currentTree?.remove()
+      currentTree = null
       hover.clear()
       hover.resetRows()
       visibleRows = []
@@ -494,9 +615,11 @@ export function createWorkspaceLayers({ getDocument, selectNode, componentFor, g
 
   function setHovered(node) {
     if (node?.ownerDocument && (!node.isConnected || node.ownerDocument !== getDocument())) return
-    hover.update(node)
+    if (!visible()) return
+    revealHover = node
+    try { hover.update(node) } finally { revealHover = null }
   }
 
-  return { render, setSelected, setHovered, syncOutlineHover: hover.syncOutlineHover,
+  return { render, setSelected, setHovered, syncOutlineHover() { if (visible()) hover.syncOutlineHover() },
     resumeFlowMenu: flowNavigation.resume, suspendFlowMenu: flowNavigation.suspend }
 }
