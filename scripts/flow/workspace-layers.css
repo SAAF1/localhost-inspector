@@ -195,7 +195,7 @@
 .flow-children > button + button { margin-top:2px; }
 .workspace-layer-flow-list button:hover { background:var(--li-field); }
 .workspace-layer-flow-list button[aria-current=true] { background:var(--li-field); }
-.workspace-layer-flow-list { --flow-label-offset: calc(var(--li-icon-size) + var(--li-space-small)); overflow-y: auto; overscroll-behavior: contain; padding: 0 8px 8px; }
+.workspace-layer-flow-list { --flow-label-offset: calc(var(--li-icon-size) + var(--li-space-small)); overflow-y: auto; overscroll-behavior: none; padding: 0 8px 8px; }
 .workspace-layer-flow-option span { min-width: 0; overflow-wrap: anywhere; }
 .workspace-layer-flow-option .li-icon { flex: none; width: 14px; height: 14px; color: var(--li-muted); }
 .workspace-layer-flow-option small { margin-inline-start: auto; min-width: 16px; padding: 0 4px; box-sizing: border-box; border-radius: 99px; background: var(--li-field); color: var(--li-muted); font-weight: 400; text-align: center; }

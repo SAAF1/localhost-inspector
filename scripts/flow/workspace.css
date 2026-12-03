@@ -1,7 +1,7 @@
 /* biome-ignore-all lint/style/noExcessiveLinesPerFile: The workspace ships its canvas and toolbar styles as one ordered stylesheet. */
 :root { --action-size: 24px; --workspace-action-size: 32px; --workspace-icon-size: 20px;
   --workspace-toolbar-height: calc(var(--workspace-action-size) + 8px); --action-inset: 12px; --action-gap: 6px; color-scheme: light dark; color: #1c1e21; background: #eaecf0; font: 14px system-ui; }
-html, body { overscroll-behavior: none; }
+html, body, #viewport, #map, #workspace-sidebar, #localhost-inspector-dock { overscroll-behavior: none; overscroll-behavior-x: none; }
 body { margin: 0; }
 #workspace-toolbar {
   position: absolute; top: var(--action-inset); right: var(--action-inset); z-index: 1;
@@ -157,7 +157,6 @@ body[data-expanded] #app-preview[data-frame-selected] { outline: 3px solid #2563
 #map:not([data-gesturing]) .flow-frame:not([data-source-applying]):hover img,
 .flow-frame:where(:focus-visible, [data-loading], [aria-pressed="true"]) img { outline-color: #2563c9; }
 .flow-frame[data-opening] :is(img, .flow-preview-unavailable) { outline: 2px solid #2563c9; }
-.flow-frame[data-loading] { cursor: progress; }
 .flow-frame.active :is(img, .flow-preview-unavailable) { visibility: hidden; }
 #viewport[data-spa-switching] #app-preview { visibility: hidden; }
 #viewport[data-spa-switching] .flow-frame.active :is(img, .flow-preview-unavailable) { visibility: visible; }

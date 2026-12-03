@@ -3,7 +3,18 @@
 import { applyFrameTheme } from './frame-theme.mjs'
 
 if (window.parent !== window) {
-  document.documentElement.style.overscrollBehaviorX = 'none'
+  const overscrollSheet = new CSSStyleSheet()
+  overscrollSheet.replaceSync('html, body { overscroll-behavior-x: none !important; }')
+  document.adoptedStyleSheets = [...document.adoptedStyleSheets, overscrollSheet]
+  window.addEventListener('wheel', event => {
+    if (event.defaultPrevented || event.ctrlKey || Math.abs(event.deltaX) <= Math.abs(event.deltaY)) return
+    let node = event.target instanceof Element ? event.target : null
+    while (node && node !== document.documentElement) {
+      if (node.scrollWidth > node.clientWidth + 1 && /(auto|scroll)/.test(getComputedStyle(node).overflowX)) return
+      node = node.parentElement
+    }
+    event.preventDefault()
+  }, { passive: false })
   const themeMatch = /^li-frame-theme:(light|dark)$/.exec(window.name)
   if (themeMatch) applyFrameTheme(document, themeMatch[1])
 }

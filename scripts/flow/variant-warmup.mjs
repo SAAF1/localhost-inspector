@@ -15,18 +15,23 @@ function clear() {
 
 if (enabled) {
   let pointed
-  function schedule(cover, delay) {
+  function schedule(cover, delay, force = false) {
     const warm = covers.get(cover)
     if (current !== cover) clear()
     if (!warm || discard) return
     current = cover
     clearTimeout(timer)
     const start = () => {
-      if (cover.isConnected && cover.matches(':hover') && cover.getBoundingClientRect().width >= 280) discard = warm()
+      if (cover.isConnected && (force || (cover.matches(':hover') && cover.getBoundingClientRect().width >= 280))) discard = warm()
     }
     if (delay) timer = setTimeout(start, delay)
     else start()
   }
+  document.addEventListener('pointerdown', event => {
+    if (!event.isTrusted || event.button !== 0) return
+    const cover = event.target instanceof Element ? event.target.closest('.linked-frame > button') : null
+    if (cover && covers.has(cover)) schedule(cover, 0, true)
+  }, { capture: true, passive: true })
   document.addEventListener('pointermove', event => {
     if (!event.isTrusted || event.pointerType !== 'mouse' || event.buttons) return
     pointed = event.target

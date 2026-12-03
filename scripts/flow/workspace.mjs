@@ -2217,6 +2217,18 @@ viewport.addEventListener('wheel', event => {
   if (!(event.ctrlKey && event.deltaY > 0)) warmAt(event.clientX, event.clientY, event.metaKey)
 }, { passive: false })
 
+// Prevent horizontal two-finger trackpad pans over sidebars, toolbars, or docks
+// from triggering Chrome's Back/Forward history swipe while the canvas is open.
+window.addEventListener('wheel', event => {
+  if (!expanded || event.defaultPrevented || event.ctrlKey || Math.abs(event.deltaX) <= Math.abs(event.deltaY)) return
+  let node = event.target instanceof Element ? event.target : null
+  while (node && node !== document.documentElement) {
+    if (node.scrollWidth > node.clientWidth + 1 && /(auto|scroll)/.test(getComputedStyle(node).overflowX)) return
+    node = node.parentElement
+  }
+  event.preventDefault()
+}, { passive: false })
+
 function fillsCanvas(card) {
   const bounds = card.getBoundingClientRect()
   const board = viewport.getBoundingClientRect()
@@ -2407,6 +2419,13 @@ viewport.addEventListener('pointerleave', () => {
 })
 viewport.addEventListener('pointerdown', event => {
   if (event.isTrusted && hoverTargetKey(event.target)) disclosureRequest = undefined
+  if (expanded && event.isTrusted && event.button === 0 && !resizing && !pendingCard && !sketches?.dragging) {
+    const card = event.target instanceof Element ? event.target.closest('.flow-frame') : null
+    const frame = card && framesById.get(card.dataset.frame)
+    if (frame && frame.id !== active && !cards.get(frame.id)?.hiddenControl && !isScreenshotOnly(frame) && !canFastSpaHover(frame)) {
+      prepare(frame)
+    }
+  }
   if (!review.visible && review.activeMarkId && !event.target.closest('.vr-reaction-strip, .variant-review-box, .vr-vector-mark, .vr-vector-tag, .vr-text-mark, .vr-text-input, .vr-feedback-rail')) {
     review.setActiveMark(null)
   }
