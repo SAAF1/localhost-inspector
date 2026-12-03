@@ -5,6 +5,7 @@ import { createCoverageFooter } from './workspace-coverage.mjs'
 import { isolateColor } from './color-preview.mjs'
 import { previewSpacing } from './spacing-preview.mjs'
 import './inventory-ui.mjs'
+import { createDesignSystemSheet } from './design-system-sheet.mjs'
 
 const ui = window.LocalhostInspector
 
@@ -199,7 +200,10 @@ export function connectSidebar({ data, dock, getFrame, selectedRoute, livePage, 
     },
   })
   const coverageFooter = createCoverageFooter(ui, data)
+  // With a connected app, the Variables destination becomes the Design System Sheet.
+  const designSystem = data.designSystem ? createDesignSystemSheet({ viewport: document.querySelector('#viewport'), dock }) : null
   pane.append(header, reviewPane, split, panel.element)
+  if (designSystem) pane.append(designSystem.sourceList)
   if (coverageFooter) pane.append(coverageFooter)
   const grip = ui.element('div', 'grip')
   grip.tabIndex = 0
@@ -381,7 +385,14 @@ export function connectSidebar({ data, dock, getFrame, selectedRoute, livePage, 
   function show(view, entry) {
     destination = view
     reviewPane.hidden = split.hidden = view !== 'File'
-    panel.element.hidden = !open
+    const sheet = Boolean(designSystem) && open && view === 'Variables'
+    panel.element.hidden = !open || sheet
+    if (designSystem) {
+      designSystem.sourceList.hidden = !sheet
+      if (coverageFooter) coverageFooter.hidden = sheet
+      if (sheet) designSystem.open()
+      else designSystem.close()
+    }
     file.setAttribute('aria-pressed', String(view === 'File'))
     variables.setAttribute('aria-pressed', String(view === 'Variables'))
     if (open && view === 'File') resizeReview(reviewHeight)

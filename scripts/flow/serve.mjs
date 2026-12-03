@@ -366,6 +366,7 @@ async function serve(request, response) {
         map.origin = origin
         map.comparison = link
         map.proposalEvents = comparison?.role !== 'proposal'
+        map.designSystem = Boolean(reviewApi)
         if (link?.role === 'proposal') {
           for (const frame of map.frames) delete frame.image
         }

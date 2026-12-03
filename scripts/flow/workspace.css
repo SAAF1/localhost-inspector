@@ -286,6 +286,10 @@ body[data-sidebar-open] #viewport { margin-left: var(--workspace-sidebar-width);
 body[data-variant-review] :is(#map, #app-preview, #canvas-sketch) { visibility: hidden; opacity: 0; }
 body[data-variant-review] :is(#sketch-toolbar, #zoom, #zoom-control, #notice, #frame-view-toggle, #frame-view-menu) { display: none; }
 body[data-variant-review] #workspace-toolbar { z-index: 2; }
+#design-system-sheet { position: relative; z-index: 1; grid-area: 1 / 1; min-width: 0; min-height: 0; }
+body[data-design-system-sheet] :is(#map, #app-preview, #canvas-sketch) { visibility: hidden; }
+body[data-design-system-sheet] #app-preview { grid-area: 1 / 1; }
+body[data-design-system-sheet] :is(#variant-review, .vr-lens-pill, .variant-focus-bar, #sketch-toolbar, #zoom, #zoom-control, #notice, .vr-feedback-rail) { display: none; }
 body[data-variant-focus] :is(#app-preview, #map .section-disclosure),
 body[data-variant-focus] #map > :not([data-focus-root], .variant-overview) { display: none; }
 .variant-focus-bar {

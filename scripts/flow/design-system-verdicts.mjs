@@ -7,6 +7,7 @@ import { scanComponentUsage } from './component-usage.mjs'
 import { scanTokens } from './token-inventory.mjs'
 
 const filename = 'design-system-verdicts.json'
+export const handBuiltGroup = 'Possible hand-built'
 const buckets = new Set(['use', 'phase-out', 'ignore', 'decide-later'])
 const record = value => value !== null && typeof value === 'object' && !Array.isArray(value)
 const dictionary = entries => Object.assign(Object.create(null), entries)
@@ -113,6 +114,9 @@ export async function buildDesignSystemSheet(canvasDir, appRoot) {
     ...row, type: 'component', id: 'component:' + JSON.stringify([row.source, row.name]),
   })
   for (const row of tokens) add(row.file, { ...row, type: 'token' })
+  for (const row of usage.handBuilt) add(handBuiltGroup, {
+    ...row, type: 'hand-built', id: 'hand-built:' + JSON.stringify([row.kind, row.name]),
+  })
   return { sections: [...sections.values()].map(({ known: _known, ...section }) => section),
     duplicateNames: usage.duplicateNames, icons: usage.iconSummary, handBuilt: usage.handBuilt,
     styling, threads: doc.threads }
@@ -124,6 +128,8 @@ export async function designSystemGuidance(canvasDir, appRoot) {
   const latestHuman = id => threads[id]?.findLast(comment => comment.author.role === 'human')
   for (const { items, sourceGroup } of sections) {
     for (const { id, name, type, bucket, verdictSource, replaceWith, isNew } of items) {
+      // Undecided hand-built controls are scan candidates, not guidance for agents.
+      if (type === 'hand-built' && !verdictSource) continue
       const row = { id, name, type, sourceGroup, isNew }
       if (bucket === 'use') summary.use.push(row)
       if (bucket === 'decide-later') summary.decideLater.push(row)

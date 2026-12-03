@@ -1,0 +1,245 @@
+// The Design System Sheet: live boards from /api/design-system, filters, verdicts and feedback.
+import { categories, categoryOf, itemLabel, itemVerdict, locationsBoard, renderBoard, sectionLabel, verdictButton, bucketLabels } from './design-system-cards.mjs'
+import { createSheetFeedback } from './design-system-feedback.mjs'
+import { filterChip, matchesFilters, openFilterPopover, verdictFilters } from './design-system-filter.mjs'
+import { createSourceList } from './design-system-sources.mjs'
+
+const ui = window.LocalhostInspector
+const featureKey = 'feature-specific'
+const handBuilt = 'Possible hand-built'
+
+function shadowStyles(...sheets) {
+  const base = ui.element('style')
+  base.textContent = ui.tokens + ui.styles
+  return [base, ...sheets.map(href => Object.assign(ui.element('link'), { rel: 'stylesheet', href }))]
+}
+
+async function request(path, body) {
+  const response = await fetch('./api/design-system' + path, body && {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+  })
+  const result = await response.json().catch(() => null)
+  if (!response.ok || !result?.ok) throw Error(result?.error ?? 'The design system service did not respond.')
+  return result.value
+}
+
+export function createDesignSystemSheet({ viewport, dock }) {
+  const host = ui.element('section', 'ds-sheet-host')
+  host.id = 'design-system-sheet'
+  host.hidden = true
+  host.setAttribute('aria-label', 'Design system sheet')
+  const root = host.attachShadow({ mode: 'open' })
+  const toolbar = ui.element('div', 'ds-toolbar')
+  const filters = ui.element('div', 'ds-filters')
+  const filterButton = ui.element('button', 'ds-filter-button')
+  filterButton.type = 'button'
+  filterButton.setAttribute('aria-haspopup', 'dialog')
+  filterButton.setAttribute('aria-expanded', 'false')
+  filterButton.append(ui.icon('launcherSliders'), ui.element('span', '', 'Filter'))
+  const chips = ui.element('div', 'ds-chip-row')
+  filters.append(filterButton, chips)
+  const status = ui.element('p', 'ds-status')
+  status.setAttribute('role', 'status')
+  const modes = ui.element('div', 'ds-modes')
+  modes.setAttribute('role', 'group')
+  modes.setAttribute('aria-label', 'Sheet layout')
+  const modeButtons = [['canvas', 'Canvas mode', 'flowFreeform'], ['column', 'Column mode', 'flowColumn']].map(([mode, label, icon]) => {
+    const button = ui.action(label, icon, () => setMode(mode))
+    button.dataset.mode = mode
+    modes.append(button)
+    return button
+  })
+  toolbar.append(filters, status, modes)
+  const boards = ui.element('div', 'ds-boards')
+  root.append(...shadowStyles('./design-system-sheet.css'), toolbar, boards)
+  ui.bindTooltips(root)
+  viewport.append(host)
+
+  const feedback = createSheetFeedback(dock, () => shadowStyles('./design-system-sheet.css', './design-system-panels.css'))
+  const sources = createSourceList()
+  const state = { sheet: null, error: null, loading: null, query: '', categories: new Set(), verdict: 'all',
+    source: null, drill: null, selected: null, mode: 'canvas' }
+  try { state.mode = sessionStorage.getItem('inspectorDesignSystemMode') === 'column' ? 'column' : 'canvas' } catch {}
+  let closeFilter = null
+
+  const sections = () => state.sheet?.sections ?? []
+  const allItems = () => sections().flatMap(section => section.items)
+  const findItem = id => allItems().find(item => item.id === id)
+  const inSource = (item, key) => !key || (key === featureKey ? item.type === 'component' && item.files === 1 : item.sourceGroup === key)
+  const visible = (item, filtersOnly = false) => matchesFilters(item, state, categoryOf, itemLabel) &&
+    (filtersOnly || ((!state.drill || item.id === state.drill) && inSource(item, state.source)))
+
+  function orderedSections() {
+    const uses = section => section.items.reduce((sum, item) => sum + (item.uses ?? 0), 0)
+    const rank = section => section.sourceGroup === handBuilt ? 2 : section.items.some(item => item.type === 'component') ? 0 : 1
+    return [...sections()].sort((a, b) => rank(a) - rank(b) || uses(b) - uses(a))
+  }
+
+  function labelFor(id) {
+    if (sections().some(section => section.sourceGroup === id)) return id + ' · section'
+    const item = findItem(id)
+    return item && itemLabel(item) + ' · ' + item.sourceGroup
+  }
+
+  function replacements(item) {
+    const names = allItems().filter(other => other.type === 'component' && other.id !== item.id &&
+      (other.name === item.name || other.bucket === 'use')).map(other => other.sourceGroup + ' ' + other.name)
+    return [...new Set(names)].slice(0, 24)
+  }
+
+  async function setVerdict(target, bucket, replaceWith) {
+    const own = target.type === 'item' && findItem(target.id)
+    const keep = bucket === 'phase-out' && replaceWith === undefined && own?.verdictSource === 'item' ? own.replaceWith : null
+    status.textContent = ''
+    try {
+      state.sheet = await request('/verdict', { targetType: target.type, targetId: target.id, bucket,
+        replaceWith: bucket === 'phase-out' ? replaceWith ?? keep : null })
+    } catch (error) { status.textContent = 'Verdict not saved: ' + error.message }
+    render()
+  }
+
+  async function postComment(text) {
+    const thread = await request('/comment', { targetId: state.selected.id, author: { role: 'human', name: 'Human' }, text })
+    state.sheet.threads[state.selected.id] = thread
+    renderFeedback()
+  }
+
+  function select(target) {
+    if (state.selected?.id !== target?.id) feedback.clearDraft()
+    state.selected = target
+    render()
+    feedback.show()
+  }
+
+  function setMode(mode) {
+    state.mode = mode
+    try { sessionStorage.setItem('inspectorDesignSystemMode', mode) } catch {}
+    render()
+  }
+
+  function change(next) {
+    Object.assign(state, next)
+    render()
+  }
+
+  filterButton.onclick = () => {
+    if (closeFilter && filterButton.getAttribute('aria-expanded') === 'true') { closeFilter(); return }
+    const counts = Object.fromEntries([['all', allItems().length], ...categories.map(([key]) =>
+      [key, allItems().filter(item => categoryOf(item) === key).length])])
+    closeFilter = openFilterPopover(filterButton, state, counts, change)
+  }
+
+  function renderChips() {
+    const list = []
+    if (state.drill) list.push([itemLabel(findItem(state.drill)), () => change({ drill: null })])
+    if (state.source) list.push([state.source === featureKey ? 'Feature-specific' : state.source, () => change({ source: null })])
+    if (state.query.trim()) list.push([state.query.trim(), () => change({ query: '' })])
+    for (const key of state.categories) {
+      list.push([categories.find(([value]) => value === key)[1], () => {
+        const next = new Set(state.categories)
+        next.delete(key)
+        change({ categories: next })
+      }])
+    }
+    if (state.verdict !== 'all') list.push([verdictFilters.find(([value]) => value === state.verdict)[1], () => change({ verdict: 'all' })])
+    chips.replaceChildren(...list.map(([label, remove]) => filterChip(label, () => { remove(); filterButton.focus() })))
+  }
+
+  function renderSources() {
+    if (state.error) return sources.render({ error: state.error })
+    const item = state.drill && findItem(state.drill)
+    if (item) return sources.render({ item, onBack: () => change({ drill: null }) })
+    const count = key => allItems().filter(entry => inSource(entry, key) && visible(entry, true)).length
+    const rows = [{ key: null, label: 'All', meta: String(count(null)) }]
+    for (const section of orderedSections()) {
+      const fresh = section.items.filter(entry => entry.isNew).length
+      const meta = section.reviewedAt ? bucketLabels[section.bucket] : (fresh ? fresh + ' new · ' : '') + count(section.sourceGroup)
+      rows.push({ key: section.sourceGroup, label: section.sourceGroup, meta, tone: section.reviewedAt && section.bucket })
+    }
+    rows.push({ key: featureKey, label: 'Feature-specific', meta: String(count(featureKey)), muted: true })
+    sources.render({ rows, current: state.source, onChoose: key => change({ source: key, drill: null }) })
+  }
+
+  function selectedTarget() {
+    const id = state.selected?.id
+    const section = state.selected?.type === 'section' && sections().find(row => row.sourceGroup === id)
+    const item = state.selected?.type === 'item' && findItem(id)
+    if (!section && !item) return null
+    const target = { id, label: labelFor(id) }
+    const verdict = section
+      ? verdictButton({ label: id }, { section: true, decided: Boolean(section.reviewedAt), bucket: section.bucket,
+        label: sectionLabel(section), onChoose: value => setVerdict(state.selected, value) })
+      : itemVerdict(item, value => setVerdict(state.selected, value))
+    return { target, verdict }
+  }
+
+  function renderFeedback() {
+    if (!state.sheet) return
+    const chosen = selectedTarget()
+    feedback.render({ target: chosen?.target ?? null, verdict: chosen?.verdict, threads: state.sheet.threads, labelFor,
+      onPost: postComment, onSelect: id => select({ type: sections().some(row => row.sourceGroup === id) ? 'section' : 'item', id }) })
+  }
+
+  // Rebuilt boards keep keyboard focus on the same control of the same card or board.
+  function focusKey() {
+    const node = root.activeElement
+    const owner = node?.closest('[data-item-id], [data-source]')
+    return owner && [owner.dataset.itemId ?? owner.dataset.source, node.className]
+  }
+
+  function render() {
+    const focused = focusKey()
+    for (const button of modeButtons) button.setAttribute('aria-pressed', String(button.dataset.mode === state.mode))
+    boards.dataset.mode = state.mode
+    renderChips()
+    filterButton.toggleAttribute('data-active', Boolean(chips.childElementCount))
+    renderSources()
+    renderFeedback()
+    if (!state.sheet) {
+      boards.replaceChildren(ui.element('p', 'ds-empty', state.error ?? 'Reading the design system…'))
+      return
+    }
+    const ctx = { selectedId: state.selected?.id, onSelect: select, onVerdict: setVerdict, replacements,
+      onUses: item => change({ drill: item.id, selected: { type: 'item', id: item.id } }) }
+    const shown = orderedSections().map(section => [section, section.items.filter(item => visible(item))])
+      .filter(([, items]) => items.length)
+    boards.replaceChildren(...shown.map(([section, items]) => renderBoard(section, items, ctx)))
+    const drilled = state.drill && findItem(state.drill)
+    if (drilled?.locations?.length) boards.append(locationsBoard(drilled))
+    if (!boards.childElementCount) boards.append(ui.element('p', 'ds-empty', 'Nothing matches these filters.'))
+    if (focused) {
+      const owner = [...boards.querySelectorAll('[data-item-id], [data-source]')]
+        .find(node => (node.dataset.itemId ?? node.dataset.source) === focused[0])
+      const match = owner?.matches('.' + focused[1].split(' ')[0]) ? owner : owner?.querySelector('.' + focused[1].split(' ')[0])
+      match?.focus({ preventScroll: true })
+    }
+  }
+
+  async function load() {
+    state.loading ??= request('').then(sheet => { state.sheet = sheet; state.error = null })
+      .catch(error => { state.error = 'Design system unavailable: ' + error.message })
+      .finally(() => { state.loading = null; if (!host.hidden) render() })
+    return state.loading
+  }
+
+  return {
+    sourceList: sources.element,
+    get active() { return !host.hidden },
+    open() {
+      if (!host.hidden) return
+      host.hidden = false
+      document.body.toggleAttribute('data-design-system-sheet', true)
+      feedback.setVisible(true)
+      render()
+      void load()
+    },
+    close() {
+      if (host.hidden) return
+      closeFilter?.()
+      ui.closeMenu()
+      host.hidden = true
+      document.body.removeAttribute('data-design-system-sheet')
+      feedback.setVisible(false)
+    },
+  }
+}

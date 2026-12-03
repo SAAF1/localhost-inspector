@@ -69,6 +69,10 @@ Send same-origin JSON to `POST /__inspector-flow/api/design-system/verdict` with
 
 Send `targetId`, `text`, and `author` to `POST /__inspector-flow/api/design-system/comment` to append feedback and receive the updated thread. The author can be `human`, `agent`, or an object with `role` and `name`. The full `review-context` response includes `designSystem.use`, `phaseOut`, and `decideLater`. Phase-out guidance carries the replacement and latest applicable human note. Decisions and threads persist in the canvas's `design-system-verdicts.json`.
 
+Hand-built controls form a `Possible hand-built` section with `hand-built:` item IDs. Agent guidance includes a hand-built item only after it has a section or item verdict.
+
+On a canvas served with an app directory, the Variables rail opens the Design System Sheet instead of the Variables inventory. The sidebar lists sources, with Feature-specific selecting components used in one file. The sheet shows one board per section with each component once, plus Colors, Typography, and Spacing cards. One Filter button searches by name, category, and verdict; active filters appear as dismissible chips. Section headers and component cards set verdicts through the API. Selecting a board, card, or token opens its thread in the Inspector's Feedback tab. Column mode stacks the same boards. Uses opens the scanned file locations in the sidebar; the scan records at most three locations per component, and the sheet shows no live previews. Canvases without an app directory keep the Variables inventory.
+
 
 ## Follow a saved edit into source
 

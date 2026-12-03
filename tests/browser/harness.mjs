@@ -43,6 +43,10 @@ export async function createHarness(options = {}) {
       const origin = 'http://127.0.0.1:' + server.address().port
       if (options.canvas) {
         if (await serveWorkspaceAsset(request.url, response)) return
+        if (options.designSystemApi && request.url.startsWith('/__inspector-flow/api/design-system')) {
+          const url = new URL(request.url, origin)
+          return options.designSystemApi(request, response, origin, url.pathname.slice('/__inspector-flow/'.length), url)
+        }
         if (request.url === '/__inspector-flow/previews.json') {
           response.writeHead(options.flowPreviews ? 200 : 404, { 'content-type': 'application/json' })
           response.end(JSON.stringify(options.flowPreviews ?? null))
@@ -57,7 +61,7 @@ export async function createHarness(options = {}) {
           response.writeHead(200, { 'content-type': 'application/json' })
           response.end(JSON.stringify({ origin, viewport: { width: 1100, height: 1356 },
             frames: options.flowFrames ?? [{ id: 'first', route: '/', label: 'Fixture', steps: [], checkpoint: [], image: 'frame-1.png' }],
-            connections: [], activity: options.flowActivity, variantGroupsPerRow: options.flowVariantGroupsPerRow,
+            connections: [], activity: options.flowActivity, designSystem: Boolean(options.designSystemApi), variantGroupsPerRow: options.flowVariantGroupsPerRow,
             variants: options.flowVariants?.map(variant => ({ origin: variantOrigin, ...variant })) }))
           return
         }
@@ -191,7 +195,7 @@ export async function createHarness(options = {}) {
         if (type === 'resetAll') window.__journal = []
         return { revision: ++window.__revision, pending: await pending(), rebased }
       }
-    }, options)
+    }, { ...options, designSystemApi: undefined })
     if (options.appStyles) await app.addStyleTag({ content: options.appStyles })
     for (const file of (await injectedFiles()).filter(file => file !== 'bridge.js')) {
       await app.addScriptTag({ content: await readFile(join(project, 'extension', file), 'utf8') })
