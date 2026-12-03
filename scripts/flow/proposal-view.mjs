@@ -135,6 +135,9 @@ function previewFrame(map, anchor, label, name, url, gap, variant, inspect, defi
     caption.append(note)
   }
   const app = document.createElement('iframe')
+  const frameTheme = definition?.theme === 'dark' ? 'dark' : 'light'
+  app.name = 'li-frame-theme:' + frameTheme
+  app.style.colorScheme = frameTheme
   app.title = name + ' preview'
   app.inert = true
   app.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-modals')

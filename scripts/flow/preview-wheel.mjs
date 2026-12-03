@@ -1,5 +1,13 @@
 // Wheel events end at the embedded document. Forward canvas gestures in screen
 // pixels; Command-scroll remains available to scroll inside the app.
+import { applyFrameTheme } from './frame-theme.mjs'
+
+if (window.parent !== window) {
+  document.documentElement.style.overscrollBehaviorX = 'none'
+  const themeMatch = /^li-frame-theme:(light|dark)$/.exec(window.name)
+  if (themeMatch) applyFrameTheme(document, themeMatch[1])
+}
+
 export function forwardPreviewWheel(frameWindow, receiver, origin) {
   frameWindow.addEventListener('wheel', event => {
     if (event.metaKey && !event.ctrlKey) return

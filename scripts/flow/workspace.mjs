@@ -1072,7 +1072,9 @@ function prepare(frame) {
   next.className = 'flow-candidate'
   next.title = 'Preparing selected app frame'
   next.inert = true
-  next.style.colorScheme = frame.theme === 'dark' ? 'dark' : 'light'
+  const frameTheme = frame.theme === 'dark' ? 'dark' : 'light'
+  next.name = 'li-frame-theme:' + frameTheme
+  next.style.colorScheme = frameTheme
   const view = viewOf(frame.id)
   sizeFrame(next, expanded ? presets[view.preset] : { width: preview.clientWidth, height: preview.clientHeight })
   next.addEventListener('load', () => {
@@ -1771,6 +1773,7 @@ function toggleView() {
   refreshViewControls()
   if (expanded) {
     if (!layoutVariantSections) refreshVariants()
+    if (preview.contentDocument) applyFrameTheme(preview.contentDocument, framesById.get(active)?.theme || 'light')
     sizeFrame(preview, viewOf(active))
     syncLiveFrame()
     setTimeout(() => {
