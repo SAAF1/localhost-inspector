@@ -8,18 +8,20 @@ import { discoverComponentCatalog } from '../../component-catalog.mjs'
 import { captureContext, encodeThumb } from './capture-previews.mjs'
 import { createAuditCapture, writeAudit } from './capture-variables.mjs'
 import { componentPreviewSites } from './component-preview-sites.mjs'
+import { SPECIMEN_ENTRY, SPECIMEN_PATH, specimenEntryCode, specimenRuntime } from './component-specimen.mjs'
 import { discoverProjectSetup } from './setup.mjs'
 
 const VIRTUAL_ENTRY = '/__inspector-components/entry.js'
 const MATRIX_PATH = '/__inspector-components'
 
-export function buildVariantCases(definition, maxCases = 36) {
+// combine: false sweeps one option at a time, the compact set a card preview shows.
+export function buildVariantCases(definition, maxCases = 36, { combine = true } = {}) {
   const options = Object.entries(definition.options ?? {}).filter(([, vals]) => Array.isArray(vals) && vals.length)
   const defaults = definition.defaults ?? {}
   if (!options.length) return [{ label: 'default', props: { ...defaults } }]
   const totalProduct = options.reduce((acc, [, vals]) => acc * vals.length, 1)
   const cases = []
-  if (totalProduct <= Math.min(24, maxCases)) {
+  if (combine && totalProduct <= Math.min(24, maxCases)) {
     const walk = (index, current, parts) => {
       if (index === options.length) {
         cases.push({ label: parts.join(' · ') || 'default', props: current })
@@ -63,6 +65,7 @@ export async function buildComponentMatrixSpec(repoRoot, { maxGroups = 48, maxCa
       markers: def.markers,
       hasChildren: def.fields.includes('children'),
       cases: buildVariantCases(def, maxCasesPerComponent),
+      specimenCases: buildVariantCases(def, 12, { combine: false }),
     })
   }
   const groups = [...bySource.entries()]
@@ -92,43 +95,11 @@ ${cssImports}
 
 const SPEC = ${JSON.stringify(spec)};
 
-class CardBoundary extends Component {
-  constructor(props) { super(props); this.state = { error: null, triedRoot: false }; }
-  static getDerivedStateFromError(error) { return { error: String(error?.message || error) }; }
-  componentDidCatch() {
-    if (!this.state.triedRoot && this.props.Root) {
-      this.setState({ error: null, triedRoot: true });
-    }
-  }
-  render() {
-    if (this.state.error) {
-      return React.createElement('span', {
-        'data-li-matrix-context': 'true',
-        title: this.state.error,
-        style: { fontSize: 11, color: '#6b7280', background: 'rgba(128,128,128,0.08)', border: '1px dashed rgba(128,128,128,0.3)', borderRadius: 6, padding: '4px 8px' },
-      }, 'Requires parent context');
-    }
-    if (this.state.triedRoot && this.props.Root) {
-      return React.createElement(this.props.Root, { defaultOpen: true }, this.props.children);
-    }
-    return this.props.children;
-  }
-}
-
-function findGroupRoot(comp, mod) {
-  if (!mod) return null;
-  const candidates = Object.keys(mod).filter(k => k !== comp.name && /^[A-Z]/.test(k) && comp.name.startsWith(k));
-  candidates.sort((a, b) => b.length - a.length);
-  for (const key of candidates) {
-    const fn = mod[key];
-    if (typeof fn === 'function' || (fn && typeof fn === 'object' && '$$typeof' in fn)) return fn;
-  }
-  return null;
-}
+${specimenRuntime}
 
 function SpecimenCard({ comp, mod }) {
   const Target = mod?.[comp.name];
-  if (typeof Target !== 'function' && !(Target && typeof Target === 'object' && '$$typeof' in Target)) return null;
+  if (!isComponent(Target)) return null;
   const Root = findGroupRoot(comp, mod);
   return React.createElement('section', {
     'data-li-specimen': comp.name,
@@ -139,19 +110,13 @@ function SpecimenCard({ comp, mod }) {
       React.createElement('span', { style: { fontSize: 11, opacity: 0.6 } }, comp.source + ' · ' + comp.cases.length + ' states')
     ),
     React.createElement('div', { style: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 } },
-      comp.cases.map((item, idx) => {
-        const props = { ...item.props };
-        const child = comp.hasChildren || /Button|Badge|Label|Alert|Chip|Tab|Link/i.test(comp.name) ? (item.label === 'default' ? comp.name : item.label) : undefined;
-        return React.createElement('div', {
-          key: idx,
-          style: { display: 'inline-flex', flexDirection: 'column', gap: 4, alignItems: 'flex-start' },
-        },
-          React.createElement(CardBoundary, { Root },
-            child !== undefined ? React.createElement(Target, props, child) : React.createElement(Target, props)
-          ),
-          React.createElement('span', { style: { fontSize: 10, opacity: 0.55, fontFamily: 'monospace' } }, item.label)
-        );
-      })
+      comp.cases.map((item, idx) => React.createElement('div', {
+        key: idx,
+        style: { display: 'inline-flex', flexDirection: 'column', gap: 4, alignItems: 'flex-start' },
+      },
+        renderCase(comp, Target, Root, item),
+        React.createElement('span', { style: { fontSize: 10, opacity: 0.55, fontFamily: 'monospace' } }, item.label)
+      ))
     )
   );
 }
@@ -221,16 +186,23 @@ createRoot(document.getElementById('li-matrix-root')).render(React.createElement
 }
 
 export function componentMatrixPlugin(spec) {
+  const pages = new Map([[MATRIX_PATH, [VIRTUAL_ENTRY, 'Components']], [MATRIX_PATH + '/', [VIRTUAL_ENTRY, 'Components']],
+    [SPECIMEN_PATH, [SPECIMEN_ENTRY, 'Component specimen']]])
   return {
     name: 'localhost-inspector-component-matrix',
     enforce: 'pre',
-    resolveId(id) { if (id === VIRTUAL_ENTRY) return VIRTUAL_ENTRY },
-    load(id) { if (id === VIRTUAL_ENTRY) return matrixEntryCode(spec) },
+    resolveId(id) { if (id === VIRTUAL_ENTRY || id === SPECIMEN_ENTRY) return id },
+    load(id) {
+      if (id === VIRTUAL_ENTRY) return matrixEntryCode(spec)
+      if (id === SPECIMEN_ENTRY) return specimenEntryCode(spec)
+    },
     configureServer(server) {
       server.middlewares.use(async (req, res, next) => {
-        const path = req.url?.split('?')[0]
-        if (path !== MATRIX_PATH && path !== MATRIX_PATH + '/') return next()
-        const rawHtml = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Components</title></head><body><div id="li-matrix-root"></div><script type="module" src="${VIRTUAL_ENTRY}"></script></body></html>`
+        const page = pages.get(req.url?.split('?')[0])
+        if (!page) return next()
+        const [entry, title] = page
+        const root = entry === VIRTUAL_ENTRY ? 'li-matrix-root' : 'li-specimen-root'
+        const rawHtml = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${title}</title></head><body><div id="${root}"></div><script type="module" src="${entry}"></script></body></html>`
         const html = await server.transformIndexHtml(req.url, rawHtml)
         res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }).end(html)
       })

@@ -43,8 +43,10 @@ function sameOriginJson(request, origin) {
   return request.headers.origin === origin && request.headers['content-type']?.split(';')[0].trim() === 'application/json'
 }
 
-export function createReviewApi(canvasDir, getRows = () => canvasVariants(canvasDir), appRoot) {
+// attachPreviews (design-system-previews.mjs) adds live component previews to the sheet a client reads.
+export function createReviewApi(canvasDir, getRows = () => canvasVariants(canvasDir), appRoot, { attachPreviews } = {}) {
   const lazyContext = lazyReviewContext(canvasDir, getRows)
+  const withPreviews = sheet => attachPreviews ? attachPreviews(sheet) : sheet
   return async function handleReviewApi(request, response, origin, route, url) {
     if (['api/design-system', 'api/design-system/verdict', 'api/design-system/comment'].includes(route)) {
       const read = route === 'api/design-system'
@@ -54,7 +56,7 @@ export function createReviewApi(canvasDir, getRows = () => canvasVariants(canvas
       try {
         const payload = read ? null : await readJsonBody(request)
         const sheet = await buildDesignSystemSheet(canvasDir, appRoot)
-        if (read) return reply(response, 200, { ok: true, value: sheet })
+        if (read) return reply(response, 200, { ok: true, value: await withPreviews(sheet) })
         const section = sheet.sections.find(row => row.sourceGroup === payload?.targetId)
         const item = sheet.sections.some(row => row.items.some(i => i.id === payload?.targetId))
         if (route.endsWith('/comment')) {
@@ -65,7 +67,7 @@ export function createReviewApi(canvasDir, getRows = () => canvasVariants(canvas
         if (payload?.targetType === 'section' ? !section : !item) throw Error('Unknown verdict target')
         if (section && payload.knownItems === undefined) payload.knownItems = section.items.map(i => i.id)
         await setDesignSystemVerdict(canvasDir, payload)
-        return reply(response, 200, { ok: true, value: await buildDesignSystemSheet(canvasDir, appRoot) })
+        return reply(response, 200, { ok: true, value: await withPreviews(await buildDesignSystemSheet(canvasDir, appRoot)) })
       } catch (error) {
         return reply(response, error.status ?? 400, { ok: false, error: error.message })
       }

@@ -62,7 +62,8 @@ const assets = new Map([
   ['variant-review-feedback.mjs', ['variant-review-feedback.mjs', 'text/javascript']],
   ['inventory-ui.mjs', ['inventory-ui.mjs', 'text/javascript']],
   ['workspace-sidebar.mjs', ['workspace-sidebar.mjs', 'text/javascript']],
-  ...['design-system-sheet', 'design-system-cards', 'design-system-colors', 'design-system-canvas', 'design-system-filter', 'design-system-feedback', 'design-system-sources'].map(name =>
+  ...['design-system-sheet', 'design-system-cards', 'design-system-colors', 'design-system-canvas', 'design-system-filter', 'design-system-feedback', 'design-system-sources',
+    'design-system-typography', 'design-system-families'].map(name =>
     [name + '.mjs', [name + '.mjs', 'text/javascript']]),
   ['design-system-sheet.css', ['design-system-sheet.css', 'text/css']],
   ['design-system-panels.css', ['design-system-panels.css', 'text/css']],

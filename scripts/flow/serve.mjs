@@ -2,6 +2,7 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { lstatSync, watch } from 'node:fs'
 import { createReviewApi, readJsonBody, reply } from './review-api.mjs'
+import { createComponentPreviews } from './design-system-previews.mjs'
 import { sketchAssetStore, sketchStore } from './sketch-store.mjs'
 import { queueVariantCapture } from './variant-capture-queue.mjs'
 import { createServer } from 'node:http'
@@ -21,13 +22,17 @@ import { variantCatalogs } from './variant-catalogs.mjs'
 import { canvasProject, canvasVariants, invalidateCanvasCatalog, linkedCanvas } from './canvas.mjs'
 import { readBuiltAsset, savedPreviewFrames, types } from './canvas-preview.mjs'
 
-const sourceMode = process.argv[2] === '--source'
-const journeyMode = process.argv[2] === '--journey'
-const suiteMode = process.argv[2] === '--suite'
+const args = process.argv.slice(2)
+// An optional loopback Storybook supplies story previews for Design System Sheet components.
+const storybookFlag = args.indexOf('--storybook')
+const storybookUrl = storybookFlag >= 0 ? args.splice(storybookFlag, 2)[1] : process.env.INSPECTOR_STORYBOOK_URL || null
+const sourceMode = args[0] === '--source'
+const journeyMode = args[0] === '--journey'
+const suiteMode = args[0] === '--suite'
 const recordedMode = journeyMode || suiteMode
-const [builtApp, port, mapDirectory, compareFlag, otherPort, ...extra] = process.argv.slice(sourceMode || recordedMode ? 3 : 2)
-if (!builtApp || !/^\d+$/.test(port ?? '') || (recordedMode && mapDirectory)) {
-  throw Error('Usage: node scripts/flow/serve.mjs [--source] APP_DIRECTORY PORT [MAP_DIRECTORY] or --journey|--suite DIRECTORY PORT')
+const [builtApp, port, mapDirectory, compareFlag, otherPort, ...extra] = args.slice(sourceMode || recordedMode ? 1 : 0)
+if (!builtApp || !/^\d+$/.test(port ?? '') || (recordedMode && mapDirectory) || (storybookFlag >= 0 && !storybookUrl)) {
+  throw Error('Usage: node scripts/flow/serve.mjs [--source] APP_DIRECTORY PORT [MAP_DIRECTORY] [--storybook URL] or --journey|--suite DIRECTORY PORT')
 }
 const comparison = compareFlag && {
   role: compareFlag === '--original-port' ? 'proposal' : 'original',
@@ -86,7 +91,11 @@ function reviewRows() {
   }
   return reviewCatalog
 }
-const reviewApi = durableCanvas && comparison?.role !== 'proposal' && createReviewApi(mapRoot, reviewRows, appRoot)
+// Set once the --source Vite server knows the project's component matrix.
+let matrixSpec = null
+const reviewApi = durableCanvas && comparison?.role !== 'proposal' && createReviewApi(mapRoot, reviewRows, appRoot, {
+  attachPreviews: createComponentPreviews({ storybookUrl, specimenSpec: () => matrixSpec }),
+})
 if (reviewApi) {
   watchVariants()
   // The first map and review requests share the canonical manifests. Prepare
@@ -422,7 +431,7 @@ if (sourceMode) {
   const { tableRenderSites } = await import('./table-render-sites.mjs')
   const { buildComponentMatrixSpec, componentMatrixPlugin } = await import('./component-matrix.mjs')
   const { inspectorSourceTaggerPlugin } = await import('../../vite-source-tagger.mjs')
-  const matrixSpec = await buildComponentMatrixSpec(appRoot).catch(() => null)
+  matrixSpec = await buildComponentMatrixSpec(appRoot).catch(() => null)
   const workspace = {
     name: 'localhost-inspector-workspace',
     enforce: 'pre',

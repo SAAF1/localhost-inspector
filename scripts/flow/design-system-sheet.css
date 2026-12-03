@@ -81,7 +81,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
   width: 100%; transform-origin: 0 0;
 }
 /* At 100% the boards wrap to the visible width; a board with Colors takes a whole row. */
-.ds-boards[data-mode="canvas"] .ds-board:has(.ds-colors) { flex-basis: 100%; }
+.ds-boards[data-mode="canvas"] .ds-board:has(.ds-colors, .ds-type-panel) { flex-basis: 100%; }
 .ds-boards[data-mode="grid"] { display: grid; grid-template-columns: repeat(var(--review-columns, 2), minmax(0, 1fr)); align-items: start; }
 .ds-boards[data-mode="grid"] .ds-board { max-width: none; min-width: 0; }
 .ds-board {
@@ -167,12 +167,11 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
   display: grid; place-items: center; width: 30px; height: 30px; flex: none; overflow: hidden;
   border-radius: 6px; background: var(--li-field); font-size: 14px; font-weight: 600; line-height: 1;
 }
-.ds-bar { flex: none; height: 8px; border-radius: 2px; background: color-mix(in srgb, var(--ds-new) 55%, transparent); }
 .ds-location .ds-source { margin-top: 2px; }
 .ds-empty { margin: 24px 4px; color: var(--li-muted); font-size: 13px; }
 
 /* Colors: full board width, semantic role groups as swatch grids, base ramps as strips */
-.ds-colors {
+.ds-colors, .ds-type-panel {
   flex: 1 0 100%; box-sizing: border-box; display: flex; flex-direction: column; gap: 6px;
   padding: 12px; border-radius: 10px; background: var(--li-surface);
 }
@@ -212,3 +211,47 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
   padding: 0 3px; border-radius: 3px; background: color-mix(in srgb, var(--li-surface) 80%, transparent);
   color: var(--li-text); font-size: 9.5px; line-height: 13px; font-variant-numeric: tabular-nums;
 }
+
+/* Typography and Spacing: full board width like Colors */
+.ds-panel-head { display: flex; align-items: baseline; gap: 6px; }
+.ds-family-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }
+.ds-family, .ds-type-row, .ds-space {
+  position: relative; min-width: 0; padding: 0; border: 1px solid var(--li-border); border-radius: 8px;
+  background: var(--li-surface); text-align: left; cursor: pointer;
+}
+.ds-family:hover, .ds-type-row:hover, .ds-space:hover { border-color: color-mix(in srgb, var(--li-text) 30%, transparent); }
+.ds-family[data-selected], .ds-type-row[data-selected], .ds-space[data-selected] { border-color: var(--li-active); box-shadow: 0 0 0 1px var(--li-active); }
+.ds-family { display: flex; flex-direction: column; gap: 10px; padding: 14px 12px 10px; }
+.ds-family-sample { font-size: 28px; line-height: 36px; overflow-wrap: anywhere; }
+.ds-family-text, .ds-type-label, .ds-space-label { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.ds-family-name, .ds-type-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ds-family-meta, .ds-type-meta, .ds-type-family, .ds-space-name {
+  color: var(--li-muted); font-size: 10.5px; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.ds-type-list { display: flex; flex-direction: column; gap: 6px; }
+.ds-type-row { display: grid; grid-template-columns: minmax(120px, 200px) minmax(0, 1fr); align-items: center; gap: 16px; padding: 12px; }
+.ds-type-sample { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--li-text); }
+.ds-family .ds-chip, .ds-type-row .ds-chip, .ds-space .ds-chip { position: absolute; top: 6px; right: 6px; }
+.ds-space-strip { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.ds-space { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 72px; padding: 10px; }
+.ds-space-bar { display: block; height: 24px; border-radius: 3px; background: color-mix(in srgb, var(--ds-new) 55%, transparent); }
+.ds-space-value { font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* Component families and live previews */
+.ds-card.ds-has-preview, .ds-card.ds-family-card { width: 280px; }
+.ds-parts { display: flex; flex-wrap: wrap; gap: 2px 0; font-size: 11px; }
+.ds-part {
+  padding: 0 2px; border: 0; border-radius: 4px; background: transparent; color: var(--li-muted); cursor: pointer; font-size: 11px;
+}
+.ds-part + .ds-part::before { content: "·"; margin-right: 4px; color: var(--li-muted); }
+.ds-part:first-child { color: var(--li-text); font-weight: 600; }
+.ds-part:hover { color: var(--li-active); text-decoration: underline; }
+.ds-part[data-selected] { color: var(--li-active); }
+.ds-part[data-bucket="use"] { color: var(--ds-use); }
+.ds-part[data-bucket="phase-out"] { color: var(--ds-out); }
+.ds-preview { display: flex; flex-direction: column; gap: 4px; }
+.ds-preview-frame { border-radius: 8px; overflow: hidden; box-shadow: inset 0 0 0 1px var(--li-border); background: var(--li-field); }
+.ds-preview-iframe { display: block; width: 100%; height: 140px; border: 0; background: transparent; }
+/* On the canvas, drags and wheels over a preview pan the sheet; Grid view lets people use the preview. */
+.ds-stage[data-mode="canvas"] .ds-preview-iframe { pointer-events: none; }
+.ds-preview-caption { margin: 0; color: var(--li-muted); font-size: 10.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

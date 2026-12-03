@@ -1,6 +1,7 @@
 // The Design System Sheet: live boards from /api/design-system, filters, verdicts and feedback.
 import { categories, categoryOf, itemLabel, itemVerdict, locationsBoard, renderBoard, sectionLabel, verdictButton, bucketLabels } from './design-system-cards.mjs'
 import { createSheetFeedback } from './design-system-feedback.mjs'
+import { placePreviews } from './design-system-families.mjs'
 import { createSheetCanvas } from './design-system-canvas.mjs'
 import { filterChip, matchesFilters, openFilterPopover, verdictFilters } from './design-system-filter.mjs'
 import { createSourceList } from './design-system-sources.mjs'
@@ -213,10 +214,15 @@ export function createDesignSystemSheet({ viewport, dock }) {
       onUses: item => change({ drill: item.id, selected: { type: 'item', id: item.id } }) }
     const shown = orderedSections().map(section => [section, section.items.filter(item => visible(item))])
       .filter(([, items]) => items.length)
-    boards.replaceChildren(...shown.map(([section, items]) => renderBoard(section, items, ctx)))
+    const next = shown.map(([section, items]) => renderBoard(section, items, ctx))
     const drilled = state.drill && findItem(state.drill)
-    if (drilled?.locations?.length) boards.append(locationsBoard(drilled))
-    if (!boards.childElementCount) boards.append(ui.element('p', 'ds-empty', 'Nothing matches these filters.'))
+    if (drilled?.locations?.length) next.push(locationsBoard(drilled))
+    if (!next.length) next.push(ui.element('p', 'ds-empty', 'Nothing matches these filters.'))
+    // New boards go in before the old ones leave, so live previews move without reloading.
+    const old = [...boards.children]
+    boards.append(...next)
+    placePreviews(boards)
+    for (const node of old) node.remove()
     if (focused) {
       const owner = [...boards.querySelectorAll('[data-item-id], [data-source]')]
         .find(node => (node.dataset.itemId ?? node.dataset.source) === focused[0])
@@ -226,7 +232,12 @@ export function createDesignSystemSheet({ viewport, dock }) {
   }
 
   async function load() {
-    state.loading ??= request('').then(sheet => { state.sheet = sheet; state.error = null })
+    state.loading ??= request('').then(sheet => {
+      state.sheet = sheet
+      state.error = null
+      const storybook = sheet.previewSources?.storybook
+      if (storybook?.error) status.textContent = 'Storybook previews unavailable: ' + storybook.error
+    })
       .catch(error => { state.error = 'Design system unavailable: ' + error.message })
       .finally(() => { state.loading = null; if (!host.hidden) render() })
     return state.loading

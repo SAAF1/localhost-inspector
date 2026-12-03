@@ -1,12 +1,14 @@
 // Boards and cards of the Design System Sheet. App names and values always go in textContent.
 import { colorPanel } from './design-system-colors.mjs'
+import { componentFamilies, familyCard, previewBlock } from './design-system-families.mjs'
+import { spacingPanel, typographyPanels } from './design-system-typography.mjs'
 
 const ui = window.LocalhostInspector
 
 export const bucketLabels = { use: 'Use', 'phase-out': 'Phase out', ignore: 'Ignore', 'decide-later': 'Decide later' }
 export const categories = [['components', 'Components'], ['color', 'Colors'], ['typography', 'Typography'], ['spacing', 'Spacing']]
 export const categoryOf = item => item.type === 'token' ? item.category : 'components'
-const nouns = { components: 'components', color: 'colors', typography: 'text styles', spacing: 'spacing' }
+const nouns = { components: 'components', color: 'colors', typography: 'type tokens', spacing: 'spacing' }
 const sectionOptions = [['use', 'Use whole section'], ['phase-out', 'Phase out whole section'],
   ['ignore', 'Ignore whole section'], ['decide-later', 'Decide later']]
 const itemOptions = Object.entries(bucketLabels)
@@ -24,7 +26,7 @@ export function tokenValue(item) {
   return item.values?.light ?? Object.values(item.values ?? {})[0] ?? ''
 }
 
-function pixels(value) {
+export function pixels(value) {
   const match = /^(-?[\d.]+)(px|rem)$/.exec(String(value).trim())
   return match ? Number(match[1]) * (match[2] === 'rem' ? 16 : 1) : null
 }
@@ -58,13 +60,13 @@ export function chip(text, className = '') {
   return ui.element('span', ('ds-chip ' + className).trim(), text)
 }
 
-function variantChips(item) {
+export function variantChips(item) {
   const rows = Object.entries(item.variants ?? {}).flatMap(([prop, counts]) =>
     Object.entries(counts).map(([value, count]) => [value === 'true' ? prop : value, count]))
   return rows.sort((a, b) => b[1] - a[1]).slice(0, 4).map(([value, count]) => chip(value + ' ×' + count))
 }
 
-function cardShell(item, ctx, className) {
+export function cardShell(item, ctx, className) {
   const card = ui.element('article', 'ds-card ' + className)
   card.dataset.itemId = item.id
   if (ctx.selectedId === item.id) card.dataset.selected = ''
@@ -90,7 +92,7 @@ function usageLine(item, ctx) {
   return line
 }
 
-function replacement(item, ctx) {
+export function replacement(item, ctx) {
   if (item.bucket !== 'phase-out') return null
   const line = ui.element('p', 'ds-replace')
   line.append(document.createTextNode('Replace with '))
@@ -124,7 +126,11 @@ function componentCard(item, ctx) {
     code.title = source
     card.append(code)
   }
-  const chips = variantChips(item)
+  // A live preview replaces the variant chips; without one the chips summarize variants in use.
+  const preview = previewBlock(item)
+  const chips = preview ? [] : variantChips(item)
+  if (preview) card.classList.add('ds-has-preview')
+  if (preview) card.append(preview)
   if (chips.length) {
     const row = ui.element('div', 'ds-chips')
     row.append(...chips)
@@ -136,6 +142,7 @@ function componentCard(item, ctx) {
   return card
 }
 
+// Type tokens that are neither families nor text styles, such as weights and line heights.
 function tokenRow(item, ctx) {
   const row = ui.element('button', 'ds-token')
   row.type = 'button'
@@ -146,27 +153,18 @@ function tokenRow(item, ctx) {
   row.onclick = () => ctx.onSelect({ type: 'item', id: item.id })
   const text = ui.element('span', 'ds-token-text')
   text.append(ui.element('span', 'ds-token-name', item.name), ui.element('span', 'ds-token-value', value))
-  if (item.category === 'typography') {
-    const sample = ui.element('span', 'ds-specimen', 'Ag')
-    const size = pixels(item.kind === 'recipe' ? item.fields?.['font-size']?.values?.light : value)
-    if (size) sample.style.fontSize = Math.min(26, Math.max(10, size)) + 'px'
-    if (item.kind === 'family') sample.style.fontFamily = value
-    row.append(sample, text)
-  } else {
-    const bar = ui.element('span', 'ds-bar')
-    const size = pixels(value)
-    bar.style.width = size === null ? '0' : Math.min(120, Math.max(2, size)) + 'px'
-    row.append(text, bar)
-  }
+  const sample = ui.element('span', 'ds-specimen', 'Ag')
+  if (item.kind === 'weight') sample.style.fontWeight = value
+  row.append(sample, text)
   if (item.verdictSource === 'item') row.append(chip(bucketLabels[item.bucket], 'ds-bucket-' + item.bucket))
   if (item.isNew) row.append(chip('New', 'ds-new'))
   return row
 }
 
-function categoryCard(category, label, items, ctx) {
+function categoryCard(label, items, ctx) {
   const card = ui.element('article', 'ds-card ds-category')
-  card.dataset.category = category
-  card.append(ui.element('h3', 'ds-category-title', label), ui.element('p', 'ds-card-meta', items.length + ' ' + nouns[category]))
+  card.dataset.category = 'typography'
+  card.append(ui.element('h3', 'ds-category-title', label), ui.element('p', 'ds-card-meta', items.length + ' ' + nouns.typography))
   const list = ui.element('div', 'ds-token-list')
   list.append(...items.map(item => tokenRow(item, ctx)))
   card.append(list)
@@ -209,11 +207,14 @@ export function renderBoard(section, shown, ctx) {
     onChoose: value => ctx.onVerdict({ type: 'section', id: section.sourceGroup }, value),
   }))
   const cards = ui.element('div', 'ds-cards')
-  cards.append(...shown.filter(item => item.type !== 'token').map(item => componentCard(item, ctx)))
-  for (const [key, label] of categories.slice(1)) {
-    const tokens = shown.filter(item => item.type === 'token' && item.category === key)
-    if (tokens.length) cards.append(key === 'color' ? colorPanel(tokens, ctx) : categoryCard(key, label, tokens, ctx))
-  }
+  cards.append(...componentFamilies(shown.filter(item => item.type !== 'token'))
+    .map(entry => entry.type === 'family' ? familyCard(entry, ctx) : componentCard(entry, ctx)))
+  const tokensOf = key => shown.filter(item => item.type === 'token' && item.category === key)
+  if (tokensOf('color').length) cards.append(colorPanel(tokensOf('color'), ctx))
+  const typography = typographyPanels(tokensOf('typography'), ctx)
+  cards.append(...typography.panels)
+  if (typography.rest.length) cards.append(categoryCard('Type tokens', typography.rest, ctx))
+  if (tokensOf('spacing').length) cards.append(spacingPanel(tokensOf('spacing'), ctx))
   board.append(header, cards)
   return board
 }

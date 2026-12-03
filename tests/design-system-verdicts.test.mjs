@@ -207,3 +207,51 @@ test('sheet rolls noisy sources up into designer-level groups and keeps each exa
   assert.equal(sections.find(section => section.sourceGroup === 'Feature-specific').items
     .find(item => item.name === 'UsersTable').source, 'src/features/users/components/users-table.tsx')
 })
+
+test('component previews attach matching Storybook stories, Vite specimen pages, and survive an offline Storybook', async t => {
+  const { dir, save } = await fixture(t)
+  const parts = { card: ['Card', 'CardHeader', 'CardTitle'], select: ['Select', 'SelectTrigger'], button: ['Button'] }
+  for (const [file, names] of Object.entries(parts)) {
+    await save('app/src/components/ui/' + file + '.tsx', names.map(name => `export const ${name} = p => <div {...p} />`).join('\n'))
+  }
+  await save('app/package.json', '{}')
+  await save('app/Page.tsx', [
+    ...Object.entries(parts).map(([file, names]) => `import { ${names.join(', ')} } from './src/components/ui/${file}'`),
+    `export const Page = () => <>${Object.values(parts).flat().map(name => '<' + name + ' />').join('')}</>`,
+  ].join('\n'))
+  await save('canvas/canvas-project.json', '{"version":1}')
+  const { createServer } = await import('node:http')
+  const entries = {
+    'ui-button--primary': { type: 'story', id: 'ui-button--primary', title: 'UI/Button', name: 'Primary', importPath: './src/components/ui/button.stories.tsx' },
+    'ui-card--default': { type: 'story', id: 'ui-card--default', title: 'UI/Card', name: 'Default', importPath: './src/components/ui/card.stories.tsx' },
+  }
+  const storybook = createServer((request, response) => {
+    if (request.url !== '/index.json') return response.writeHead(404).end()
+    response.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ v: 5, entries }))
+  }).listen(0, '127.0.0.1')
+  await once(storybook, 'listening')
+  t.after(() => new Promise(resolve => storybook.close(resolve)))
+  const origin = 'http://127.0.0.1:' + storybook.address().port
+  const { createComponentPreviews } = await import('../scripts/flow/design-system-previews.mjs')
+  const specimenSpec = () => ({ groups: [{ components: [{ source: 'src/components/ui/select.tsx', name: 'Select' }] }] })
+  const read = async options => {
+    const sheet = await createComponentPreviews({ specimenSpec, ...options })(await buildDesignSystemSheet(join(dir, 'canvas'), join(dir, 'app')))
+    return { sheet, item: name => sheet.sections.flatMap(section => section.items).find(item => item.name === name) }
+  }
+
+  const live = await read({ storybookUrl: origin })
+  assert.deepEqual(live.item('Button').preview, { source: 'storybook',
+    frames: [{ label: 'Primary', url: origin + '/iframe.html?id=ui-button--primary&viewMode=story' }] })
+  assert.equal(live.item('CardHeader').preview.frames[0].url, origin + '/iframe.html?id=ui-card--default&viewMode=story',
+    'Sub-parts match their file stem')
+  assert.deepEqual(live.item('Select').preview, { source: 'vite',
+    frames: [{ label: 'Select variants', url: '/__inspector-components/specimen?source=src%2Fcomponents%2Fui%2Fselect.tsx&name=Select' }],
+    family: { label: 'parts', url: '/__inspector-components/specimen?source=src%2Fcomponents%2Fui%2Fselect.tsx&name=Select&parts=1' } })
+  assert.equal(live.item('SelectTrigger').preview, undefined, 'Only components in the matrix get a specimen page')
+  assert.deepEqual(live.sheet.previewSources, { storybook: { origin, stories: 2, error: null }, vite: true })
+
+  const offline = await read({ storybookUrl: 'http://127.0.0.1:9' })
+  assert.match(offline.sheet.previewSources.storybook.error, /index\.json/)
+  assert.equal(offline.item('Button').preview, undefined)
+  assert.equal(offline.item('Select').preview.source, 'vite', 'Vite specimens remain when Storybook is offline')
+})
