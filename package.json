@@ -19,7 +19,8 @@
     "check": "npm run lint && node scripts/check-modules.mjs && npm test",
     "build": "node scripts/build.mjs",
     "build:preview": "node scripts/flow/build-table-preview.mjs",
-    "review:flow": "node scripts/flow/review-flow.mjs"
+    "review:flow": "node scripts/flow/review-flow.mjs",
+    "bench:canvas": "node scripts/bench/canvas-bench.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.6",
