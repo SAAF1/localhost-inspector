@@ -1,3 +1,5 @@
+// biome-ignore-all lint/style/noExcessiveLinesPerFile: The review surface owns the card window, selection and section lifecycle together.
+import { rowWindow } from './virtual-list.mjs'
 import { isSketchShortcutExcluded } from './sketch-toolbar.mjs'
 import { createAttentionQueue } from './variant-queue.mjs'
 import { createFeedbackRail } from './variant-review-feedback.mjs'
@@ -31,6 +33,9 @@ export function createVariantReview(viewport, frames, {
   viewport.append(element, lensPill.pill)
 
   const collapsed = new Set(), overlays = new Map()
+  const gridWindows = [], locations = new Map(), mountedCards = new Map()
+  let windowed = false
+  let keyboardOrder
   let sections = new Map(), activity = new Map(), workingJobs = [], canvasSketches = []
   let activeMarkId = null, focusedVariantId = null, lastLoggedFocusId = null
   let sectionKey = '', activeFilterKey = null, dirty = true, scroll = 0, canvasFocusEntries = null
@@ -46,7 +51,7 @@ export function createVariantReview(viewport, frames, {
   function visibleVariants() {
     if (canvasFocusEntries) return canvasFocusEntries
     const list = []
-    for (const [key, { entries }] of sections) if (!sectionKey || sectionKey === key) list.push(...entries)
+    for (const [key, { entries }] of sections) if (!sectionKey || sectionKey === key) for (const entry of entries) list.push(entry)
     return list
   }
   const badgeHandlers = {
@@ -91,9 +96,11 @@ export function createVariantReview(viewport, frames, {
   function focusVariant(variantId, { scrollCard = false, scrollRail = true, log = true } = {}) {
     if (!variantId) return
     focusedVariantId = variantId
+    if (scrollCard && !element.hidden && locations.has(variantId)) revealGridCard(variantId)
     for (const tile of groups.querySelectorAll('.variant-review-card')) {
       const focused = tile.dataset.variantId === variantId
       tile.toggleAttribute('data-focused', focused)
+      tile.tabIndex = focused ? 0 : -1
       const titleWrap = tile.querySelector('.variant-review-card-title')
       const dot = titleWrap?.querySelector('.variant-review-focus-dot')
       if (focused && titleWrap && !dot) titleWrap.prepend(ui.element('span', 'variant-review-focus-dot'))
@@ -145,6 +152,7 @@ export function createVariantReview(viewport, frames, {
     const tile = ui.element('div', inFlowShell ? 'variant-review-card is-flow-step' : 'variant-review-card')
     tile.dataset.variantId = item.id
     if (focused) tile.setAttribute('data-focused', '')
+    tile.tabIndex = focused ? 0 : -1
     tile.title = [item.label, item.note].filter(Boolean).join(' · ')
     const preview = buildPreviewSurface(ui, item.snapshot)
     const overlay = createMarkOverlay(preview, item.id, {
@@ -162,7 +170,6 @@ export function createVariantReview(viewport, frames, {
       onDeleteMark: (variantId, markId) => runMutation({ action: 'delete', variantId, markId }),
       onError: message => feedbackRail.setError(message),
     })
-    overlay.render()
     overlays.set(item.id, overlay)
     tile.addEventListener('click', event => {
       if (activeTool || event.target.closest(MARK_HIT_SEL)) return
@@ -176,33 +183,162 @@ export function createVariantReview(viewport, frames, {
     return tile
   }
 
+  function buildGrid(items, inShell = false) {
+    const grid = ui.element('div', inShell ? 'variant-review-grid variant-review-flow-shell' : 'variant-review-grid')
+    if (!windowed) {
+      for (const item of items) grid.append(card(item, inShell))
+    } else {
+      const group = { grid, items, inShell }
+      grid.style.position = 'relative'
+      gridWindows.push(group)
+      items.forEach((item, index) => locations.set(item.id, { group, index }))
+    }
+    return grid
+  }
+
+  function layoutGridWindows(restoreScroll) {
+    if (!windowed || element.hidden) return
+    const columns = Number(element.dataset.columns) || 1
+    for (const group of gridWindows) {
+      const { grid, inShell } = group
+      group.open = !grid.closest('.variant-review-body').hidden
+      if (!group.open) continue
+      const style = getComputedStyle(grid)
+      const gap = parseFloat(style.columnGap) || 0
+      const inset = parseFloat(style.paddingLeft) || 0
+      const width = (grid.clientWidth - 2 * inset - (columns - 1) * gap) / columns
+      // Reserve room for the fixed-aspect preview, title, optional note and padding.
+      const pitch = Math.ceil(width * 10 / 16 + (inShell ? 44 : 58) + gap)
+      Object.assign(group, { columns, gap, inset, width, pitch })
+    }
+    for (const { open, grid, items, pitch, gap } of gridWindows) {
+      if (!open) continue
+      grid.style.height = (Math.ceil(items.length / columns) * pitch - gap) + 'px'
+      grid.style.boxSizing = 'content-box'
+    }
+    if (Number.isFinite(restoreScroll)) element.scrollTop = restoreScroll
+    const origin = element.getBoundingClientRect().top - element.scrollTop
+    for (const group of gridWindows) {
+      if (group.open) group.top = group.grid.getBoundingClientRect().top - origin + group.inset
+    }
+    updateGridWindow()
+  }
+
+  function updateGridWindow() {
+    if (!windowed || element.hidden) return
+    const wanted = new Map()
+    const scrollTop = element.scrollTop, height = element.clientHeight
+    for (const group of gridWindows) {
+      if (!group.open) continue
+      const { items, columns, pitch, top } = group
+      const [start, end] = rowWindow(Math.ceil(items.length / columns), pitch, 1,
+        scrollTop - top, height)
+      for (let i = start * columns; i < Math.min(end * columns, items.length) && wanted.size < 60; i++) {
+        wanted.set(items[i].id, locations.get(items[i].id))
+      }
+    }
+    for (const [id, tile] of mountedCards) {
+      if (wanted.has(id)) continue
+      overlays.get(id)?.destroy()
+      overlays.delete(id)
+      tile.remove()
+      mountedCards.delete(id)
+    }
+    let hasTabStop = false
+    for (const [id, { group, index }] of wanted) {
+      let tile = mountedCards.get(id)
+      if (!tile) {
+        tile = card(group.items[index], group.inShell)
+        group.grid.append(tile)
+        mountedCards.set(id, tile)
+        overlays.get(id).render()
+      }
+      hasTabStop ||= id === focusedVariantId
+      tile.tabIndex = id === focusedVariantId ? 0 : -1
+      Object.assign(tile.style, { position: 'absolute', boxSizing: 'border-box', width: group.width + 'px',
+        top: (group.inset + Math.floor(index / group.columns) * group.pitch) + 'px',
+        left: (group.inset + (index % group.columns) * (group.width + group.gap)) + 'px' })
+    }
+    if (!hasTabStop && wanted.size) mountedCards.get(wanted.keys().next().value).tabIndex = 0
+  }
+
+  function revealGridCard(id) {
+    const { group, index } = locations.get(id)
+    if (!group.open) group.grid.closest('.variant-review-group').querySelector('.variant-review-disclosure').click()
+    const top = group.top + Math.floor(index / group.columns) * group.pitch
+    if (top < element.scrollTop || top + group.pitch > element.scrollTop + element.clientHeight) element.scrollTop = top
+    updateGridWindow()
+  }
+
+  element.addEventListener('scroll', updateGridWindow, { passive: true })
+  new ResizeObserver(layoutGridWindows).observe(element)
+  new MutationObserver(layoutGridWindows).observe(element, { attributes: true, attributeFilter: ['data-columns'] })
+
+  groups.addEventListener('keydown', event => {
+    const tile = event.target.closest('.variant-review-card')
+    if (event.target !== tile || !tile || event.metaKey || event.ctrlKey || event.altKey) return
+    keyboardOrder ??= windowed ? gridWindows.filter(group => group.open).flatMap(group => group.items.map(item => item.id)) :
+      [...groups.querySelectorAll('.variant-review-body:not([hidden]) .variant-review-card')].map(card => card.dataset.variantId)
+    const ids = keyboardOrder
+    const index = ids.indexOf(tile.dataset.variantId)
+    const columns = Number(element.dataset.columns) || 1
+    let target
+    switch (event.key) {
+      case 'ArrowDown': target = index + columns; break
+      case 'ArrowUp': target = index - columns; break
+      case 'ArrowRight': target = index + 1; break
+      case 'ArrowLeft': target = index - 1; break
+      case 'Home': target = 0; break
+      case 'End': target = ids.length - 1; break
+      case 'Enter':
+      case ' ': event.preventDefault(); tile.click(); return
+      default: return
+    }
+    event.preventDefault()
+    const id = ids[target]
+    if (!id) return
+    focusVariant(id, { scrollCard: true })
+    groups.querySelector('.variant-review-card[data-focused]')?.focus({ preventScroll: true })
+  })
+
   function renderSubgroup(children) {
     const flowBuckets = Map.groupBy(children, item => (item.id.includes('~') ? item.id.split('~')[0] : null))
     if (![...flowBuckets.entries()].some(([flowId, list]) => flowId && list.length > 1)) {
-      const grid = ui.element('div', 'variant-review-grid')
-      grid.append(...children.map(item => card(item, false)))
-      return grid
+      return buildGrid(children)
     }
     const wrap = ui.element('div', 'variant-review-flow-stack')
     for (const [flowId, list] of flowBuckets) {
       const inShell = Boolean(flowId && list.length > 1)
-      const grid = ui.element('div', inShell ? 'variant-review-grid variant-review-flow-shell' : 'variant-review-grid')
-      grid.append(...list.map(item => card(item, inShell)))
-      wrap.append(grid)
+      wrap.append(buildGrid(list, inShell))
     }
     return wrap
+  }
+
+  function hydrateSection(key) {
+    if (!key || !store.ensureSectionLoaded) return
+    void Promise.resolve(store.ensureSectionLoaded(key)).then(() => {
+      if (!element.hidden && (!sectionKey || sectionKey === key)) render()
+    }).catch(error => feedbackRail.setError(error.message))
   }
 
   function select(key) {
     if (sectionKey === key) return
     sectionKey = key; scroll = element.scrollTop = 0; dirty = true
-    if (!element.hidden) { render(); syncFeedbackRail() }
+    if (!element.hidden) { render(); hydrateSection(key) }
   }
 
   function render() {
+    keyboardOrder = null
+    const keyboardCard = groups.contains(document.activeElement) && document.activeElement.closest('.variant-review-card')?.dataset.variantId
     const offset = element.scrollTop
     for (const overlay of overlays.values()) overlay.destroy()
     overlays.clear()
+    gridWindows.length = 0
+    locations.clear()
+    mountedCards.clear()
+    const visible = visibleVariants()
+    windowed = visible.length > 60
+    if (!visible.some(item => item.id === focusedVariantId)) focusedVariantId = visible[0]?.id ?? null
     const content = document.createDocumentFragment()
     for (const [key, { name, entries }] of sections) {
       if ((sectionKey && sectionKey !== key) || !entries.length) continue
@@ -214,9 +350,9 @@ export function createVariantReview(viewport, frames, {
       const section = ui.element('div', 'variant-review-body')
       const orient = buildOrientationNode(ui, store.section(name))
       if (orient) section.append(orient)
-      const setOpen = open => { section.hidden = !open; toggle.setAttribute('aria-expanded', String(open)) }
+      const setOpen = open => { keyboardOrder = null; section.hidden = !open; toggle.setAttribute('aria-expanded', String(open)) }
       setOpen(sectionKey === key || !collapsed.has(key))
-      toggle.onclick = () => { const open = section.hidden; open ? collapsed.delete(key) : collapsed.add(key); setOpen(open) }
+      toggle.onclick = () => { const open = section.hidden; open ? collapsed.delete(key) : collapsed.add(key); setOpen(open); layoutGridWindows(); if (open) hydrateSection(key) }
       for (const [path, children] of Map.groupBy(entries, item => (item.sectionPath ?? []).join(' · '))) {
         const block = renderSubgroup(children)
         if (path) { const sub = ui.element('div'); sub.append(ui.element('h3', 'variant-review-subgroup', path), block); section.append(sub) }
@@ -226,7 +362,9 @@ export function createVariantReview(viewport, frames, {
     }
     if (!content.childElementCount) content.append(ui.element('p', 'variant-review-empty', 'No variants yet.'))
     groups.replaceChildren(content); element.scrollTop = offset; dirty = false
-    if (!focusedVariantId || !visibleVariants().some(v => v.id === focusedVariantId)) focusedVariantId = visibleVariants()[0]?.id ?? null
+    layoutGridWindows(offset)
+    if (!windowed) for (const overlay of overlays.values()) overlay.render()
+    if (keyboardCard) groups.querySelector('.variant-review-card[data-variant-id="' + CSS.escape(keyboardCard) + '"]')?.focus({ preventScroll: true })
     syncFeedbackRail()
   }
 
@@ -276,7 +414,13 @@ export function createVariantReview(viewport, frames, {
       if (open) canvasFocusEntries = null
       feedbackRail.show(open || Boolean(canvasFocusEntries))
       renderQueue()
-      if (open) { if (dirty) render(); element.scrollTop = scroll; void refreshReviewContext() }
+      if (open) {
+        if (dirty) render()
+        element.scrollTop = scroll
+        layoutGridWindows()
+        hydrateSection(sectionKey)
+        void refreshReviewContext()
+      }
     },
     setCanvasFocus(section, selectedId = null) {
       canvasFocusEntries = section?.entries ?? null

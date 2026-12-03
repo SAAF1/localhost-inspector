@@ -1,3 +1,4 @@
+// biome-ignore-all lint/style/noExcessiveLinesPerFile: Drawing, draft ownership and observer cleanup share one overlay lifecycle.
 import { formatSpokenRef } from './mark-callsigns.mjs'
 
 export const REACTION_GLYPHS = { up: '👍', down: '👎', heart: '❤️' }
@@ -14,8 +15,8 @@ function svgEl(tag, attrs = {}) {
   return node
 }
 
-function computeImageRect(container, img) {
-  const cw = container.clientWidth, ch = container.clientHeight, nw = img?.naturalWidth || 0, nh = img?.naturalHeight || 0
+function computeImageRect(cw, ch, img) {
+  const nw = img?.naturalWidth || 0, nh = img?.naturalHeight || 0
   if (!cw || !ch || !nw || !nh) return { left: 0, top: 0, width: cw, height: ch }
   const scale = Math.min(cw / nw, ch / nh), width = nw * scale, height = nh * scale
   return { left: (cw - width) / 2, top: (ch - height) / 2, width, height }
@@ -37,19 +38,22 @@ export function createMarkOverlay(preview, variantId, {
   let layerSize = { width: 0, height: 0 }
   let drag = null, draftEl = null, draftSvg = null, textDraft = null
 
-  function syncBounds() {
-    const box = computeImageRect(preview, preview.querySelector('img'))
+  const img = preview.getElementsByTagName('img')[0]
+  let observer
+
+  function measureBounds() {
+    const box = computeImageRect(preview.clientWidth, preview.clientHeight, img?.parentNode === preview ? img : null)
     Object.assign(layer.style, { left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px` })
     const changed = Math.abs(box.width - layerSize.width) > 0.5 || Math.abs(box.height - layerSize.height) > 0.5
     layerSize = { width: box.width, height: box.height }
-    if (changed) render()
+    return changed
   }
 
-  const img = preview.querySelector('img')
+  function syncBounds() {
+    if (preview.isConnected && getMarks().length && measureBounds()) render()
+  }
+
   img?.addEventListener('load', syncBounds)
-  const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(syncBounds) : null
-  observer?.observe(preview)
-  syncBounds()
 
   function clearDraft() {
     drag = null; draftEl?.remove(); draftEl = null; draftSvg?.remove(); draftSvg = null; textDraft?.remove(); textDraft = null
@@ -134,6 +138,16 @@ export function createMarkOverlay(preview, variantId, {
   function render() {
     const activeId = getActiveMarkId()
     const marks = getMarks().filter(mark => mark.rect && !mark.snapshotStale)
+    if (marks.length && preview.isConnected) {
+      if (!observer && typeof ResizeObserver === 'function') {
+        observer = new ResizeObserver(syncBounds)
+        observer.observe(preview)
+        measureBounds()
+      } else if (!observer) measureBounds()
+    } else if (observer) {
+      observer.disconnect()
+      observer = null
+    }
     const nodes = [], vectorMarks = []
     let activeMark = null
 
@@ -187,8 +201,12 @@ export function createMarkOverlay(preview, variantId, {
     if (activeMark && editable) nodes.push(buildReactionStrip(activeMark))
     if (draftEl) nodes.push(draftEl)
     if (draftSvg) nodes.push(draftSvg)
-    if (textDraft) nodes.push(textDraft)
-    layer.replaceChildren(...nodes)
+    // Removing a focused note fires its blur-to-save handler, even if the same
+    // input is immediately reinserted by a resize or a mark update.
+    if (textDraft) {
+      for (const child of [...layer.children]) if (child !== textDraft) child.remove()
+      textDraft.before(...nodes)
+    } else layer.replaceChildren(...nodes)
   }
 
   function normalizePoint(event) {
@@ -242,7 +260,18 @@ export function createMarkOverlay(preview, variantId, {
     const tool = editable ? (toolOverride ?? getActiveTool()) : null
     if (!tool || event.button !== 0) return false
     if (event.target?.closest?.('.vr-reaction-strip, .variant-review-box, .vr-vector-mark, .vr-vector-tag, .vr-text-mark, .vr-text-input')) return false
-    syncBounds()
+    if (getMarks().length) {
+      measureBounds()
+    } else {
+      // The first gesture needs image geometry before any mark is observed.
+      // Percentages stay correct under the canvas transform.
+      const bounds = preview.getBoundingClientRect()
+      if (!bounds.width || !bounds.height) return false
+      const box = computeImageRect(bounds.width, bounds.height, img?.parentNode === preview ? img : null)
+      Object.assign(layer.style, { left: box.left / bounds.width * 100 + '%', top: box.top / bounds.height * 100 + '%',
+        width: box.width / bounds.width * 100 + '%', height: box.height / bounds.height * 100 + '%' })
+      layerSize = { width: box.width, height: box.height }
+    }
     const point = normalizePoint(event)
     if (!point) return false
     event.preventDefault?.(); event.stopPropagation?.(); clearDraft()
@@ -293,7 +322,8 @@ export function createMarkOverlay(preview, variantId, {
     void Promise.resolve(onSaveMark(variantId, payload)).catch(err => onError?.(err.message))
   }
 
-  preview.addEventListener('pointerdown', event => { beginDrag(event) })
+  const pointerDown = event => { beginDrag(event) }
+  preview.addEventListener('pointerdown', pointerDown)
   preview.addEventListener('pointermove', moveDrag)
   preview.addEventListener('pointerup', finishDrag)
   preview.addEventListener('pointercancel', cancelDrag)
@@ -308,6 +338,14 @@ export function createMarkOverlay(preview, variantId, {
       }
     },
     clearDraft, hasDraft: () => Boolean(drag || textDraft),
-    destroy() { observer?.disconnect(); img?.removeEventListener('load', syncBounds); layer.remove() },
+    destroy() {
+      observer?.disconnect()
+      img?.removeEventListener('load', syncBounds)
+      preview.removeEventListener('pointerdown', pointerDown)
+      preview.removeEventListener('pointermove', moveDrag)
+      preview.removeEventListener('pointerup', finishDrag)
+      preview.removeEventListener('pointercancel', cancelDrag)
+      layer.remove()
+    },
   }
 }

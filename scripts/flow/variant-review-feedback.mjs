@@ -1,3 +1,4 @@
+// biome-ignore-all lint/style/noExcessiveLinesPerFile: Keep the tab and floating feed lifecycle together with its message controls.
 import { CORE_REACTIONS, REACTION_GLYPHS, REACTION_LABELS } from './variant-review-marks.mjs'
 
 const SMILEY_SVG = '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M5.5 9.5a3 3 0 0 0 5 0M6 6.5h.01M10 6.5h.01"/></svg>'
@@ -36,24 +37,29 @@ export function createFeedbackRail(dock, {
 
   function selectFeedbackTab() {
     const host = dock.firstElementChild
-    if (!host) return
+    if (!host || host.dataset.inspectorTab === 'feedback') return
     host.dispatchEvent(new CustomEvent('select-workspace-tab', { detail: { tab: 'feedback' } }))
+  }
+
+  function syncVisibility() {
+    if (isVisible() !== Boolean(feed.firstChild)) render()
   }
 
   function attachToHost() {
     const host = dock.firstElementChild
-    if (!host) return
+    if (!host) { syncVisibility(); return }
     if (rail.parentNode !== host) host.append(rail)
     if (boundHost !== host) {
       boundHost = host
       host.addEventListener('inspector-tab-change', event => {
         const tab = event.detail?.tab
         wantTab = tab === 'feedback'
-        if (tab === 'feedback') { render(); onTabActivated?.() }
+        syncVisibility()
+        if (wantTab) onTabActivated?.()
       })
     }
     if (wantTab && host.dataset.inspectorTab !== 'feedback') selectFeedbackTab()
-    render()
+    syncVisibility()
   }
 
   new MutationObserver(attachToHost).observe(dock, { childList: true, attributes: true, attributeFilter: ['data-inspector-open', 'data-inspector-floating'] })
@@ -262,6 +268,7 @@ export function createFeedbackRail(dock, {
   }
 
   function render() {
+    if (!isVisible()) { feed.replaceChildren(); return }
     const nodes = []
     if (errorText) nodes.push(ui.element('p', 'vr-fb-error', errorText))
     for (const entry of entries) {
@@ -286,24 +293,27 @@ export function createFeedbackRail(dock, {
       wantTab = true
       attachToHost()
       const host = dock.firstElementChild
-      if (!host) return
-      if (isUiVisible()) { selectFeedbackTab(); return }
+      if (!host || isVisible()) return
+      if (isUiVisible()) { selectFeedbackTab(); syncVisibility(); return }
       host.dispatchEvent(new CustomEvent('open-workspace-inspector', { detail: { feedback: true, floating: true } }))
+      syncVisibility()
     },
     dismissFloating() {
       if (!isFloating()) return
       openPickerKey = null
       dock.firstElementChild?.dispatchEvent(new Event('hide-workspace-inspector'))
       dock.removeAttribute('data-inspector-floating')
+      syncVisibility()
     },
     showTab() {
       wantTab = true
       attachToHost()
       selectFeedbackTab()
+      syncVisibility()
     },
     show(active) {
       wantTab = Boolean(active)
-      if (active) { attachToHost(); selectFeedbackTab() }
+      if (active) { attachToHost(); selectFeedbackTab(); syncVisibility() }
       else { openPickerKey = null }
     },
     setEntries(nextEntries, nextFocusedId = focusedVariantId, nextActiveMarkId = activeMarkId, nextSketches = canvasSketches) {

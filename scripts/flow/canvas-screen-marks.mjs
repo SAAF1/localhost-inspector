@@ -10,30 +10,45 @@ export function createCanvasScreenMarks({
 }) {
   const ui = window.LocalhostInspector
   const overlays = new Map()
+  // The browser maintains this collection as WindowedVariant mounts and releases wrappers.
+  const wrappers = map.getElementsByClassName('linked-frame')
+  let mounted = new Map()
+  const badges = new WeakMap()
+  // Releases can happen during a pan with no subsequent mount or syncFrames call.
+  new MutationObserver(records => {
+    for (const record of records) {
+      for (const node of record.removedNodes) {
+        if (node.dataset?.variant && !node.isConnected) forget(node.dataset.variant, node)
+        else if (node.classList?.contains('variant-section') && !node.isConnected) {
+          for (const [id, wrapper] of mounted) if (!wrapper.isConnected) forget(id, wrapper)
+        }
+      }
+    }
+  }).observe(map, { childList: true, subtree: true })
+
+  function forget(id, wrapper) {
+    if (mounted.get(id) !== wrapper) return
+    mounted.delete(id)
+    const entry = overlays.get(id)
+    if (entry) removeOverlay(id, entry)
+  }
+
   let currentTool = null
   let activeDragCleanup = null
 
-  function contentHost(wrapper) {
-    let host = wrapper.querySelector(':scope > .canvas-mark-host')
-    if (!host) {
-      host = ui.element('div', 'canvas-mark-host')
-      wrapper.append(host)
-    }
-    return host
-  }
-
   function syncBadge(wrapper, variantId) {
-    const title = wrapper.querySelector(':scope > .frame-caption > h2')
-    if (!title) return
-    const existing = title.querySelector('.vr-page-comment-badge')
     const count = countPageComments(store.variant(variantId))
-    if (!count) { existing?.remove(); return }
-    const next = createPageCommentBadge(ui, variantId, count, {
-      onClick: onClickPageComments,
-      onHover: onHoverPageComments,
+    const existing = badges.get(wrapper)
+    if (count === (existing?.count ?? 0)) return
+    existing?.badge.remove()
+    badges.delete(wrapper)
+    const title = wrapper.getElementsByClassName('frame-caption')[0]?.firstElementChild
+    if (!count || !title) return
+    const badge = createPageCommentBadge(ui, variantId, count, {
+      onClick: onClickPageComments, onHover: onHoverPageComments,
     })
-    if (existing) existing.replaceWith(next)
-    else title.append(next)
+    title.append(badge)
+    badges.set(wrapper, { badge, count })
   }
 
   function ensureOverlay(variantId, wrapper, label) {
@@ -44,10 +59,11 @@ export function createCanvasScreenMarks({
       existing.host.remove()
       overlays.delete(variantId)
     }
-    const host = contentHost(wrapper)
+    const host = ui.element('div', 'canvas-mark-host')
+    wrapper.append(host)
     const overlay = createMarkOverlay(host, variantId, {
       editable,
-      variantLabel: label || wrapper.querySelector(':scope > .frame-caption h2')?.textContent?.trim() || variantId,
+      variantLabel: label || wrapper.getElementsByClassName('frame-caption')[0]?.firstElementChild?.firstChild?.textContent?.trim() || variantId,
       getMarks: () => store.marksOf(variantId),
       getNextCallsign: () => store.nextCallsign(),
       getActiveTool: () => currentTool ?? getActiveTool?.() ?? null,
@@ -64,27 +80,37 @@ export function createCanvasScreenMarks({
     return entry
   }
 
-  function syncFrames(variantFrames) {
-    const liveIds = new Set()
-    for (const [variantId, frame] of variantFrames) {
-      const wrapper = frame.element ?? map.querySelector(`[data-variant="${CSS.escape(variantId)}"]`)
-      if (!wrapper?.isConnected || frame.hidden) continue
-      liveIds.add(variantId)
-      syncBadge(wrapper, variantId)
-      const entry = ensureOverlay(variantId, wrapper, frame.label)
-      entry.overlay.syncBounds()
-      entry.overlay.render()
+  function removeOverlay(id, entry) {
+    entry.overlay.destroy()
+    entry.host.remove()
+    overlays.delete(id)
+  }
+
+  function renderVariant(id) {
+    const wrapper = mounted.get(id)
+    const entry = overlays.get(id)
+    if (entry && (entry.wrapper !== wrapper || !wrapper?.isConnected)) removeOverlay(id, entry)
+    if (!wrapper?.isConnected) return
+    syncBadge(wrapper, id)
+    if (store.marksOf(id).length) ensureOverlay(id, wrapper).overlay.render()
+    else if (overlays.has(id) && !overlays.get(id).overlay.hasDraft()) removeOverlay(id, overlays.get(id))
+  }
+
+  function syncFrames(variantFrames, elements) {
+    mounted = new Map()
+    for (const wrapper of elements?.values() ?? wrappers) {
+      const id = wrapper.dataset.variant
+      const frame = variantFrames.get(id)
+      if (frame && !frame.hidden && wrapper.isConnected) mounted.set(id, wrapper)
     }
     for (const [id, entry] of overlays) {
-      if (liveIds.has(id)) continue
-      entry.overlay.destroy()
-      entry.host.remove()
-      overlays.delete(id)
+      if (entry.wrapper !== mounted.get(id)) removeOverlay(id, entry)
     }
+    for (const id of mounted.keys()) renderVariant(id)
   }
 
   function findHitAt(clientX, clientY) {
-    for (const wrapper of map.querySelectorAll('[data-variant]')) {
+    for (const wrapper of mounted.values()) {
       if (!wrapper.isConnected) continue
       const style = getComputedStyle(wrapper)
       if (style.display === 'none' || style.visibility === 'hidden') continue
@@ -106,7 +132,6 @@ export function createCanvasScreenMarks({
     activeDragCleanup?.()
     onEnsureVisible?.()
     currentTool = tool
-    hit.entry.overlay.syncBounds()
     if (!hit.entry.overlay.beginDrag(event, { tool, capture: false })) {
       currentTool = null
       return false
@@ -146,20 +171,8 @@ export function createCanvasScreenMarks({
   return {
     syncFrames,
     handleToolPointerDown,
-    renderAll() {
-      for (const [id, entry] of overlays) {
-        syncBadge(entry.wrapper, id)
-        entry.overlay.syncBounds()
-        entry.overlay.render()
-      }
-    },
-    renderVariant(variantId) {
-      const entry = overlays.get(variantId)
-      if (!entry) return
-      syncBadge(entry.wrapper, variantId)
-      entry.overlay.syncBounds()
-      entry.overlay.render()
-    },
+    renderAll() { for (const id of mounted.keys()) renderVariant(id) },
+    renderVariant,
     syncActive() { for (const { overlay } of overlays.values()) overlay.syncActive() },
     syncHover(markId) { for (const { overlay } of overlays.values()) overlay.syncHover(markId) },
     clearDrafts() { activeDragCleanup?.(); for (const { overlay } of overlays.values()) overlay.clearDraft() },
