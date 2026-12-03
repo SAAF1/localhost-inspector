@@ -31,6 +31,17 @@ Give new sandbox states distinct paths such as `/__sandbox/compact/error` so jum
 
 For 10 directions × 4 states, or 3–5 parallel authors, work in one workspace copy. The coordinator owns the staging mount, nav and shared typed fixtures. Assign each direction a folder. Build the assembled workspace once and publish one manifest with a top-level `section` and ordered `steps`. Give each step a unique key, a label, a directly reopenable URL and a `sectionPath` such as `["Compact"]`. Open each URL to verify its starting state.
 
+```json
+{
+  "section": "Feature Exploration",
+  "steps": [
+    { "key": "compact-default", "label": "Compact · Default", "route": "/__sandbox/compact/default", "sectionPath": ["Compact"], "note": "Short note on what this direction explores." }
+  ]
+}
+```
+
+If the app auto-generates route files during build, let the build (or `add-flow --from-source`) run before running a standalone typecheck so new routes are already registered.
+
 For Vite, let add-flow build from the editable workspace.
 
 ```sh
