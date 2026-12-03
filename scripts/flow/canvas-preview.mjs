@@ -178,11 +178,11 @@ export function savedPreviewFrames(directory, onEdit) {
     }
     return listing
   }
-  function originFor(id, path, journalPath) {
+  function originFor(id, path, journalPath, client) {
     let entry = origins.get(id)
     if (!entry) {
       const journal = variantJournal(journalPath, id, { catalogs: variantCatalogs(path), onEdit: () => onEdit?.(id) })
-      entry = { server: null, lastUsed: Date.now(), originPromise: startPreview(join(path, 'preview'), journal) }
+      entry = { server: null, lastUsed: Date.now(), leases: new Set(), originPromise: startPreview(join(path, 'preview'), journal) }
       origins.set(id, entry)
       entry.originPromise = entry.originPromise.then(preview => {
         entry.server = preview.server
@@ -192,25 +192,43 @@ export function savedPreviewFrames(directory, onEdit) {
         throw error
       })
     }
+    if (typeof client === 'string' && client) entry.leases.add(client)
     entry.lastUsed = Date.now()
     return entry.originPromise.then(preview => preview.origin)
   }
 
-  async function releaseOrigin(id) {
+  async function releaseOrigin(id, client) {
     const entry = origins.get(id)
     if (!entry) return false
+    if (typeof client === 'string' && client) {
+      entry.leases.delete(client)
+      if (entry.leases.size > 0) return false
+    } else if (entry.leases.size > 0) {
+      return false
+    }
     origins.delete(id)
     const preview = await entry.originPromise
     await preview.close()
     return true
   }
 
-  async function resolveOrigin(id) {
+  async function releaseClient(client) {
+    if (typeof client !== 'string' || !client) return 0
+    let closed = 0
+    for (const [id, entry] of [...origins]) {
+      if (!entry.leases.has(client)) continue
+      entry.leases.delete(client)
+      if (entry.leases.size === 0 && await releaseOrigin(id)) closed++
+    }
+    return closed
+  }
+
+  async function resolveOrigin(id, client) {
     if (typeof id !== 'string' || id.length > 257) return
     const [owner, step] = id.split('~')
     if (!owner || !(await canvasVariants(directory, owner)).some(frame => frame.id === id)) return
     const path = join(directory, 'variants', owner)
-    return originFor(id, path, step ? join(path, 'steps', step) : path)
+    return originFor(id, path, step ? join(path, 'steps', step) : path, client)
   }
 
   async function merge(map, deferOrigins = false) {
@@ -246,5 +264,5 @@ export function savedPreviewFrames(directory, onEdit) {
   function activeOriginCount() {
     return Array.from(origins.values()).filter(entry => entry.server?.listening).length
   }
-  return Object.assign(merge, { resolveOrigin, releaseOrigin, activeOriginCount })
+  return Object.assign(merge, { resolveOrigin, releaseOrigin, releaseClient, activeOriginCount })
 }

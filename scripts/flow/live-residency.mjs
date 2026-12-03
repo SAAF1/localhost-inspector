@@ -27,15 +27,26 @@ export function createLiveResidency({ softCap = 6, hardPinnedCap = 16, onRelease
     touch(id, handle)
     return { admitted: true }
   }
-  return { admit, touch, unregister: id => entries.delete(id),
+  function discardOldestPinned(excludeId) {
+    for (const [oldestId, entry] of entries) {
+      if (oldestId === excludeId) continue
+      const discarded = entry.handle.discardToSnapshot ? entry.handle.discardToSnapshot() : entry.handle.demoteToSnapshot?.()
+      if (discarded === false) continue
+      entries.delete(oldestId)
+      onReleaseOrigin?.(oldestId)
+      return oldestId
+    }
+    return null
+  }
+  return { admit, touch, discardOldestPinned, unregister: id => entries.delete(id),
     markPinned: (id, reason) => entries.get(id)?.pins.add(reason),
     clearPin: (id, reason) => entries.get(id)?.pins.delete(reason) }
 }
 
-// A helper origin is shared by canvases open on this host. Hold a shared Web
-// Lock while resident; only the last tab may release it. Order local requests
-// so an immediate reopen cannot race its earlier release (or canceled warmup).
-const leases = new Map()
+// Helper owns cross-profile and multi-tab preview leases by per-tab client ID.
+// Order local requests so an immediate reopen cannot race an earlier release.
+const clientId = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2)
+const leases = new Set()
 const requests = new Map()
 function originOperation(id, action) {
   const operation = (requests.get(id) ?? Promise.resolve()).then(action)
@@ -45,38 +56,29 @@ function originOperation(id, action) {
   requests.set(id, settled)
   return operation
 }
-const lockName = id => 'inspector-preview:' + id
 
 export function holdOrigin(id) {
-  if (leases.has(id)) return
-  const held = Promise.withResolvers()
-  const ready = Promise.withResolvers()
-  const closed = navigator.locks.request(lockName(id), { mode: 'shared' }, () => {
-    ready.resolve()
-    return held.promise
-  })
-  leases.set(id, { held, ready: ready.promise, closed })
+  leases.add(id)
 }
 
 export function fetchPreviewOrigin(id) {
-  const ready = leases.get(id)?.ready
-  return originOperation(id, async () => {
-    await ready
-    return fetch('./preview-origin?id=' + encodeURIComponent(id))
-  })
+  leases.add(id)
+  return originOperation(id, () =>
+    fetch('./preview-origin?id=' + encodeURIComponent(id) + '&client=' + encodeURIComponent(clientId)))
 }
 
 export function releaseOrigin(id) {
-  const lease = leases.get(id)
-  leases.delete(id)
-  if (!lease) return
-  void originOperation(id, async () => {
-    lease.held.resolve()
-    await lease.closed
-    await navigator.locks.request(lockName(id), { ifAvailable: true }, lock => {
-      if (lock) return fetch('./release-preview-origin', { method: 'POST',
-        headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id }) })
-    })
+  if (!leases.delete(id)) return
+  void originOperation(id, () => fetch('./release-preview-origin', { method: 'POST',
+    headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id, client: clientId }) }))
+}
+
+if (typeof window !== 'undefined' && typeof fetch === 'function') {
+  window.addEventListener('pagehide', () => {
+    if (!leases.size) return
+    leases.clear()
+    void fetch('./release-preview-origin', { method: 'POST', keepalive: true,
+      headers: { 'content-type': 'application/json' }, body: JSON.stringify({ client: clientId, releaseAll: true }) }).catch(() => {})
   })
 }
 

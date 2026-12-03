@@ -69,7 +69,11 @@ export function connectSketch({
   const retry = document.createElement('button')
   retry.type = 'button'
   retry.textContent = 'Retry save'
-  saveNotice.append(status, retry)
+  const discardUpload = document.createElement('button')
+  discardUpload.type = 'button'
+  discardUpload.textContent = 'Discard'
+  discardUpload.hidden = true
+  saveNotice.append(status, retry, discardUpload)
   viewport.append(saveNotice)
 
   const objects = new Map()
@@ -173,7 +177,7 @@ export function connectSketch({
   document.fonts.addEventListener('loadingdone', () => { if (objects.size) refreshStructure() })
   let selected, gesture, tool, editing, naming, suppressClick, hovered, cursor
   let revision, saving, dirty, conflict
-  const failedUploads = new Set()
+  const failedUploads = new Map()
   let saveMessage = '', retrySave = false
   function updateNotice() {
     let message = saveMessage, canRetry = retrySave
@@ -183,6 +187,7 @@ export function connectSketch({
     }
     status.textContent = message
     retry.hidden = !canRetry
+    discardUpload.hidden = failedUploads.size === 0
     saveNotice.hidden = !message
   }
 
@@ -226,11 +231,18 @@ export function connectSketch({
     void save()
   }
   retry.addEventListener('click', () => {
-    for (const upload of failedUploads) {
+    for (const [upload] of [...failedUploads]) {
       failedUploads.delete(upload)
       void upload()
     }
     if (dirty && !conflict) void save()
+    updateNotice()
+  })
+  discardUpload.addEventListener('click', () => {
+    for (const [upload, discard] of [...failedUploads]) {
+      failedUploads.delete(upload)
+      discard()
+    }
     updateNotice()
   })
 
@@ -894,15 +906,32 @@ export function connectSketch({
       item.node.inert = true
       syncPhotos([item])
       const thumbnail = makeThumbnail(decoded).catch(() => null)
+      const discardDraft = () => {
+        objects.delete(record.id)
+        item.node.remove()
+        delete item.localSrc
+        URL.revokeObjectURL(localSrc)
+        refreshStructure()
+      }
       async function upload() {
         try {
           const response = await fetch('./sketch-assets', { method: 'POST', headers: { 'content-type': decoded.type }, body: decoded.blob })
-          if (!response.ok) throw Error('Could not upload pasted image.')
+          if (!response.ok) {
+            const detail = await response.json().catch(() => null)
+            const err = Error(detail?.error || 'Could not upload pasted image.')
+            err.permanent = response.status >= 400 && response.status < 500 && response.status !== 408 && response.status !== 429
+            throw err
+          }
           const { asset } = await response.json()
           if (typeof asset !== 'string' || !asset) throw Error('Missing uploaded image.')
           record.asset = asset
-        } catch {
-          failedUploads.add(upload)
+        } catch (error) {
+          if (error?.permanent) {
+            discardDraft()
+            announce(error.message || 'Could not upload pasted image.')
+            return
+          }
+          failedUploads.set(upload, discardDraft)
           updateNotice()
           return
         }

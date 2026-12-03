@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { access, mkdir, open, readFile, rename, rm, writeFile } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { access, lstat, mkdir, open, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises'
+import { dirname, join, sep } from 'node:path'
 import { isStoredSketchColor } from './view-controls.mjs'
 
 const maxBytes = 2 * 1024 * 1024
@@ -173,6 +173,27 @@ export function sketchAssetStore(directory) {
   const dir = join(directory, 'sketch-assets')
   const mips = join(dir, '.mips')
   const mipFile = name => join(mips, name.slice(0, name.lastIndexOf('.')) + '.webp')
+  async function assertNoSymlink(filePath) {
+    const info = await lstat(filePath).catch(error => (error.code === 'ENOENT' ? null : Promise.reject(error)))
+    if (info?.isSymbolicLink()) throw Object.assign(Error('Symlink path is not allowed.'), { code: 'ESYMLINK' })
+    return info
+  }
+  async function verifiedPath(baseDir, filePath, { requireFile = false } = {}) {
+    await assertNoSymlink(dir)
+    if (baseDir !== dir) await assertNoSymlink(baseDir)
+    const leaf = await assertNoSymlink(filePath)
+    if (requireFile && !leaf) return null
+    const rootReal = await realpath(directory)
+    const dirReal = await realpath(dir)
+    if (dirReal !== join(rootReal, 'sketch-assets')) throw Object.assign(Error('Invalid asset root.'), { code: 'ESYMLINK' })
+    const baseReal = baseDir === dir ? dirReal : await realpath(baseDir)
+    if (baseDir !== dir && baseReal !== join(dirReal, '.mips')) throw Object.assign(Error('Invalid mip root.'), { code: 'ESYMLINK' })
+    if (leaf) {
+      const fileReal = await realpath(filePath)
+      if (!fileReal.startsWith(baseReal + sep)) throw Object.assign(Error('Escaped asset path.'), { code: 'ESYMLINK' })
+    }
+    return filePath
+  }
   return async (request, response, origin, name = '') => {
     const query = new URL(request.url, origin).searchParams
     const reply = (status, body) => {
@@ -183,15 +204,27 @@ export function sketchAssetStore(directory) {
     if (request.method === 'GET') {
       if (!assetName.test(name)) { response.writeHead(404).end(); return }
       const small = query.get('mip') === '512'
-      const mip = small && await readFile(mipFile(name)).catch(error => {
-        if (error.code !== 'ENOENT') throw error
-      })
-      const data = mip || await readFile(join(dir, name)).catch(() => null)
-      if (!data) { response.writeHead(404).end(); return }
+      let mip = null
+      let data = null
+      try {
+        if (small) {
+          const safeMip = await verifiedPath(mips, mipFile(name), { requireFile: true })
+          if (safeMip) mip = await readFile(safeMip).catch(error => (error.code === 'ENOENT' ? null : Promise.reject(error)))
+        }
+        if (!mip) {
+          const safeOriginal = await verifiedPath(dir, join(dir, name), { requireFile: true })
+          if (safeOriginal) data = await readFile(safeOriginal).catch(() => null)
+        }
+      } catch (error) {
+        if (error.code === 'ESYMLINK') { response.writeHead(403).end(); return }
+        if (error.code !== 'ENOENT') { response.writeHead(500).end(); return }
+      }
+      const body = mip || data
+      if (!body) { response.writeHead(404).end(); return }
       response.writeHead(200, { 'content-type': mip ? 'image/webp' : extToMime[name.split('.').pop()],
         'cache-control': small ? 'private, no-cache' : 'private, max-age=31536000, immutable',
         'x-content-type-options': 'nosniff' })
-      response.end(data)
+      response.end(body)
       return
     }
     if (request.method !== 'POST' || request.headers.origin !== origin) {
@@ -215,14 +248,22 @@ export function sketchAssetStore(directory) {
     if (!bytes) { reply(400, { error: 'Empty image.' }); return }
     const filename = target ?? `${randomUUID()}.${mimeToExt[mime]}`
     try {
-      if (target) await access(join(dir, target))
+      if (target) {
+        const orig = await verifiedPath(dir, join(dir, target), { requireFile: true })
+        if (!orig) throw Object.assign(Error('Original image is missing.'), { code: 'ENOENT' })
+        await access(orig)
+      }
+      await assertNoSymlink(dir)
       const folder = target ? mips : dir
+      if (target) await assertNoSymlink(mips)
       await mkdir(folder, { recursive: true })
+      const destination = await verifiedPath(folder, target ? mipFile(target) : join(dir, filename))
       await syncDirectory(dirname(folder))
-      await publish(target ? mipFile(target) : join(dir, filename), Buffer.concat(chunks))
+      await publish(destination, Buffer.concat(chunks))
       reply(200, { asset: filename })
     } catch (error) {
-      if (target && error.code === 'ENOENT') reply(404, { error: 'Original image is missing.' })
+      if (error.code === 'ESYMLINK') reply(403, { error: 'Symlink path is not allowed.' })
+      else if (target && error.code === 'ENOENT') reply(404, { error: 'Original image is missing.' })
       else reply(500, { error: 'Could not save image.' })
     }
   }

@@ -237,7 +237,18 @@ function previewFrame(map, anchor, label, name, url, gap, variant, inspect, defi
       const message = 'Live preview limit reached. Close a pinned preview to open this one.'
       cover.title = message
       if (interactive) {
-        limitNote.textContent = message
+        const closeBtn = document.createElement('button')
+        closeBtn.type = 'button'
+        closeBtn.textContent = 'Close oldest preview'
+        closeBtn.style.marginLeft = '8px'
+        closeBtn.addEventListener('click', event => {
+          event.stopPropagation()
+          if (residency.discardOldestPinned?.(variant)) {
+            limitNote.remove()
+            mountLive(true)
+          }
+        })
+        limitNote.replaceChildren(document.createTextNode(message), closeBtn)
         caption.append(limitNote)
       }
       return false
@@ -499,8 +510,12 @@ function previewFrame(map, anchor, label, name, url, gap, variant, inspect, defi
   function canEvict() {
     return managed && !isPinned() && !frameFill && !customWidth && !customHeight
   }
-  function demoteToSnapshot() {
-    if (!canEvict()) return false
+  function demoteToSnapshot(force = false) {
+    if (force) {
+      if (!managed || !app.inert || awaitingPark) return false
+      interacted = false
+      wrapper.removeAttribute('data-paint-selected')
+    } else if (!canEvict()) return false
     originRequest?.abort()
     originRequest = undefined
     if (url && app.isConnected) inspect?.(inspection, 'dispose')
@@ -528,6 +543,7 @@ function previewFrame(map, anchor, label, name, url, gap, variant, inspect, defi
 
   const handle = {
     isPinned, canEvict, demoteToSnapshot,
+    discardToSnapshot: () => demoteToSnapshot(true),
     id: anchor,
     variant, label, open, paintSurface,
     get canRelease() {

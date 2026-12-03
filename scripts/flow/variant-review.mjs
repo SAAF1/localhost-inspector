@@ -238,7 +238,7 @@ export function createVariantReview(viewport, frames, {
       }
     }
     for (const [id, tile] of mountedCards) {
-      if (wanted.has(id)) continue
+      if (wanted.has(id) || overlays.get(id)?.hasDraft()) continue
       overlays.get(id)?.destroy()
       overlays.delete(id)
       tile.remove()

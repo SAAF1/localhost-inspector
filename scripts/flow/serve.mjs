@@ -253,9 +253,15 @@ async function serve(request, response) {
     if (path === flowPath + 'release-preview-origin' && request.method === 'POST') {
       if (request.headers.origin !== origin) return response.writeHead(403).end()
       try {
-        const { id } = await readJsonBody(request)
+        const body = await readJsonBody(request)
+        const client = typeof body?.client === 'string' && body.client.length <= 128 ? body.client : undefined
+        if (body?.releaseAll && client) {
+          const closed = await mergeSavedFrames?.releaseClient?.(client)
+          return reply(response, 200, { ok: true, released: Number(closed ?? 0) > 0, activeCount: mergeSavedFrames?.activeOriginCount?.() ?? 0 })
+        }
+        const id = body?.id
         if (typeof id !== 'string' || !id) return reply(response, 400, { ok: false, error: 'Expected preview ID' })
-        const released = await mergeSavedFrames?.releaseOrigin?.(id)
+        const released = await mergeSavedFrames?.releaseOrigin?.(id, client)
         return reply(response, 200, { ok: true, released: Boolean(released), activeCount: mergeSavedFrames?.activeOriginCount?.() ?? 0 })
       } catch (error) { return reply(response, error.status ?? 400, { ok: false, error: error.message }) }
     }
@@ -300,7 +306,8 @@ async function serve(request, response) {
         return
       }
       const id = url.searchParams.get('id')
-      const preview = await mergeSavedFrames.resolveOrigin(id)
+      const client = url.searchParams.get('client')
+      const preview = await mergeSavedFrames.resolveOrigin(id, client && client.length <= 128 ? client : undefined)
       if (!preview) { response.writeHead(404).end(); return }
       response.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' })
         .end(JSON.stringify({ id, origin: preview }))

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { link, mkdtemp, readFile, rm } from 'node:fs/promises'
+import { link, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
@@ -69,4 +69,20 @@ test('revision replacement preserves the old file and rejects a stale writer', a
   assert.deepEqual((await Promise.all([put(1), put(1)])).map(result => result.status).sort(), [200, 409])
   assert.equal(JSON.parse(await readFile(join(root, 'previous'))).revision, 1)
   assert.equal(JSON.parse(await readFile(join(root, 'sketches.json'))).revision, 2)
+})
+
+test('symlinked thumbnail directories and files outside sketch-assets are rejected with 403', async t => {
+  const root = await directory(t)
+  const outside = await directory(t)
+  const store = sketchAssetStore(root)
+  const upload = await request(store, 'POST', '/sketch-assets', '', 'image/png', 'original')
+  const { asset } = JSON.parse(upload.body)
+  await writeFile(join(outside, 'secret.txt'), 'secret')
+  await symlink(outside, join(root, 'sketch-assets/.mips'))
+  assert.equal((await request(store, 'POST', '/sketch-assets?mipFor=' + asset, '', 'image/webp', 'evil')).status, 403)
+  assert.equal((await request(store, 'GET', '/sketch-assets/' + asset + '?mip=512', asset)).status, 403)
+  await rm(join(root, 'sketch-assets/.mips'))
+  await mkdir(join(root, 'sketch-assets/.mips'), { recursive: true })
+  await symlink(join(outside, 'secret.txt'), join(root, 'sketch-assets/.mips', asset.replace(/\.png$/, '.webp')))
+  assert.equal((await request(store, 'GET', '/sketch-assets/' + asset + '?mip=512', asset)).status, 403)
 })

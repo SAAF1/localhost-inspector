@@ -1790,6 +1790,8 @@ function toggleView() {
     }
   } else {
     viewport.removeAttribute('data-pinching')
+    preview.name = ''
+    try { if (preview.contentWindow) preview.contentWindow.name = '' } catch { /* Ignore cross-origin window. */ }
     if (preview.contentDocument) applyFrameTheme(preview.contentDocument, null)
     setReview(false)
     clearFocusedSection()

@@ -96,6 +96,25 @@ export function createCanvasScreenMarks({
     else if (overlays.has(id) && !overlays.get(id).overlay.hasDraft()) removeOverlay(id, overlays.get(id))
   }
 
+  const hydratedSections = new Set()
+  function hydrateMountedSections() {
+    if (!store.ensureSectionLoaded) return
+    const keys = new Set()
+    for (const [id, wrapper] of mounted) {
+      if (store.variant(id)) continue
+      const rawKey = wrapper.closest('.variant-section')?.dataset.sectionKey
+      const key = rawKey ? rawKey.replace(/^section:/, '') : null
+      if (key && !hydratedSections.has(key)) keys.add(key)
+    }
+    for (const key of keys) {
+      hydratedSections.add(key)
+      void Promise.resolve(store.ensureSectionLoaded(key)).then(ok => {
+        if (ok) for (const id of mounted.keys()) renderVariant(id)
+        else hydratedSections.delete(key)
+      }).catch(() => { hydratedSections.delete(key) })
+    }
+  }
+
   function syncFrames(variantFrames, elements) {
     mounted = new Map()
     for (const wrapper of elements?.values() ?? wrappers) {
@@ -107,6 +126,7 @@ export function createCanvasScreenMarks({
       if (entry.wrapper !== mounted.get(id)) removeOverlay(id, entry)
     }
     for (const id of mounted.keys()) renderVariant(id)
+    hydrateMountedSections()
   }
 
   function findHitAt(clientX, clientY) {
