@@ -1243,8 +1243,8 @@ test('large mapped flow boards window offscreen frames, consolidate wires into o
     await h.page.getByRole('combobox', { name: 'Canvas zoom' }).selectOption('1')
     await h.page.locator('#map button.flow-frame img[src="./full.png"]').first().waitFor({ timeout: 4000 })
     await h.page.keyboard.press('Tab')
-    const expandedCount = await h.page.locator('#map button.flow-frame').count()
-    assert.equal(expandedCount, 1200, 'Tab expands offscreen frames for keyboard traversal')
+    const afterTab = await h.page.locator('#map button.flow-frame').count()
+    assert.ok(afterTab > 0 && afterTab < 160, 'Tab keeps mapped frames windowed')
   } finally { await h.close() }
 })
 

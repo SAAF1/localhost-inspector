@@ -291,6 +291,8 @@ test('a large canvas can open a distant section from Layers with bounded rendere
   const first = page.locator('.variant-section[aria-label="Group 0"] .variant-section-surface')
   await first.waitFor({ state: 'hidden' })
   await page.keyboard.press('Tab')
+  assert.equal(await first.isVisible(), false)
+  await page.locator('#zoom-preset').selectOption('fit', { force: true })
   await first.waitFor({ state: 'visible' })
   const rect = name => page.locator('.variant-section[aria-label="Group ' + name + '"] .variant-section-surface').boundingBox()
   const [origin, right, below] = await Promise.all([rect(0), rect(1), rect(10)])
@@ -298,7 +300,7 @@ test('a large canvas can open a distant section from Layers with bounded rendere
   assert.ok(below.y >= origin.y + origin.height && Math.abs(below.x - origin.x) < 1)
 })
 
-test('dense Fit paints saved thumbnail pixels, keeps new pictures current and restores keyboard targets', async t => {
+test('dense Fit paints saved thumbnail pixels, keeps new pictures current and stays windowed on Tab', async t => {
   const hash = '1'.repeat(64), sheet = '2'.repeat(64), changed = '3'.repeat(64)
   const snapshot = { width: 1100, height: 1356, small: hash, sharp: hash }
   const flowVariants = Array.from({ length: 1500 }, (_, i) => ({
@@ -347,8 +349,8 @@ test('dense Fit paints saved thumbnail pixels, keeps new pictures current and re
   await page.locator('.linked-frame iframe:not([inert])').waitFor()
   await page.locator('#flow-toggle').focus()
   await page.keyboard.press('Tab')
-  await atlas.waitFor({ state: 'detached' })
-  assert.ok(await page.locator('.linked-frame > button').count() > 100)
+  assert.ok(await atlas.isVisible())
+  assert.ok(await page.locator('.linked-frame > button').count() < 5)
 })
 
 test('a large uncaptured board opens live previews only as they become readable', async t => {

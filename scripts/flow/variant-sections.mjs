@@ -150,31 +150,25 @@ export function mountVariantSections(map, definitions, framesById, mount, select
     // surfaces together so a section never forces layout to measure its neighbor.
     for (const group of sections) {
       let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity
-      let frameTop = Infinity, captionHeight = 52
       for (const frame of group.frames) {
         if (frame.hidden) continue
         const bounds = frame.bounds
         const y = bounds.y + bounds.labelHeight
         left = Math.min(left, bounds.x)
         right = Math.max(right, bounds.x + bounds.width)
-        frameTop = Math.min(frameTop, y)
-        captionHeight = Math.max(captionHeight, frame.captionHeight)
+        top = Math.min(top, y - Math.max(52, frame.captionHeight))
         bottom = Math.max(bottom, y + bounds.height + frame.reviewHeight)
       }
       for (const child of group.children) {
         if (!child.bounds) continue
-        frameTop = Math.min(frameTop, child.frameTop)
-        captionHeight = Math.max(captionHeight, child.captionHeight)
         left = Math.min(left, child.bounds.left)
         top = Math.min(top, child.bounds.top - 60)
         right = Math.max(right, child.bounds.right)
         bottom = Math.max(bottom, child.bounds.bottom)
       }
-      group.frameTop = frameTop
-      group.captionHeight = captionHeight
       const padding = 40
       group.bounds = left === Infinity ? null : {
-        left: left - padding, top: Math.min(top, frameTop - captionHeight) - padding,
+        left: left - padding, top: top - padding,
         right: right + padding, bottom: bottom + padding,
       }
     }

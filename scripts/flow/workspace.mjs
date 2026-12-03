@@ -1,10 +1,12 @@
+// biome-ignore-all lint/style/noExcessiveLinesPerFile: The existing workspace entry point coordinates shared camera, selection and preview state.
 import { connectSketch } from './sketch.mjs'
 import { createCanvasScreenMarks } from './canvas-screen-marks.mjs'
+import { createCanvasFind } from './canvas-find.mjs'
 import { VariantOverview } from './variant-overview.mjs'
 import { createVariantReview } from './variant-review.mjs'
 import './dom.js'
 import './tooltip.js'
-import { VariantWindow, WindowedVariant } from './variant-window.mjs'
+import { overviewMinimum, VariantWindow, WindowedVariant } from './variant-window.mjs'
 import { prepareWorkspaceInspector } from './inspector-request.mjs'
 import { mountVariantSections, sectionBounds, sectionColumns, variantSectionName } from './variant-sections.mjs'
 import { addLinkedFrame, addVariantFrame, localPreviewUrl, proposalEntry, resolveProposalFrame, trackContext, variantPreviewUrl } from './proposal-view.mjs'
@@ -131,6 +133,14 @@ function layout() {
           const localRow = Math.floor(index / size)
           const hidden = !focusedSection?.ids.has(frame.variant) &&
             ancestors.some(group => group.hasAttribute('data-collapsed') && row + localRow > firstRows.get(group))
+          if (!hidden && index % size === 0) {
+            let tallest = 0
+            for (let i = index; i < Math.min(members.length, index + size); i++) {
+              const member = members[i]
+              tallest = Math.max(tallest, member.captionAtWidth?.(member.customWidth ?? card.width) ?? 0)
+            }
+            noteOffset += Math.max(0, tallest - frameGap)
+          }
           const offset = rowTop + (row + localRow) * (card.height + frameGap) + noteOffset
           frame.place(card, columns + 1 + index % size, offset, hidden, slotWidth)
           if (!hidden) {
@@ -151,7 +161,6 @@ function layout() {
   const scoped = focusedFrames()
   variantWindow.rebuild(focusedSection ? scoped : variantFrames.values())
   syncFocusedRoots(scoped)
-  if (variantFrames.size >= 512) variantWindow.overview.prepare()
   schedulePreviewUpdate()
 }
 const updateSharpPreviews = createSharpPreviews(cards)
@@ -436,6 +445,7 @@ function updateVariantPictures(width, height) {
   let started = false
   let deferred = false
   const pictures = variantWindow.pictures(view, width, height, expanded, prior, lookahead)
+  if (pendingMeasurements.size && !variantWindow.overview.promoting) measureMountedText()
   if (focusedSection && [...focusedRoots].some(root => !root.isConnected)) syncFocusedRoots(focusedFrames())
   for (const frame of pictures) {
     if ((!frame.hasPicture && !frame.needsLivePreview) || !frame.bounds) continue
@@ -725,7 +735,7 @@ async function onOpenOutline(key, options) {
   } else if (key === 'frame:' + id && cards.has(id)) {
     const card = cards.get(id)
     if (card.recorded) {
-      if (selectRecordedFrame(id)) focusSidebarFrame(card)
+      if (selectFrameSurface(id)) focusSidebarFrame(card)
       return
     }
     if (!clearCanvasSelection(id)) return
@@ -756,7 +766,7 @@ function setFrameSelected(selected) {
   syncFrameSelected()
 }
 
-function selectRecordedFrame(id) {
+function selectFrameSurface(id) {
   if (!clearCanvasSelection()) return false
   ensureFlowMounted(id)
   selectedOriginal = flowFrameId = id
@@ -788,11 +798,12 @@ function inspectVariant(frame, action, details) {
     if (!clearCanvasSelection()) return
     selectedFrameSurface = variantFrames.get(frame.variant)
     flowFrameId = selectedFrameSurface.id
+    selectedFrameSurface.mount?.()
     selectedFrameSurface.markSurface(true)
     background.select(selectedFrameSurface.paintSurface)
     if (focusedSection?.ids.has(frame.variant)) review.focusCanvasVariant(frame.variant)
     sidebar?.refreshOutline()
-    return
+    return true
   }
   if (action === 'focus-layer') {
     const bounds = variantFrames.get(frame.variant)?.bounds
@@ -921,7 +932,7 @@ function center(id, width = viewport.clientWidth) {
 }
 
 // Sidebar navigation centers on the exposed canvas after the new panels mount.
-function focusSidebarPoint(x, y) {
+function focusSidebarPoint(x, y, scale = .5) {
   const view = viewport.getBoundingClientRect()
   const visible = window.visualViewport
   const sidebar = document.querySelector('#workspace-sidebar').getBoundingClientRect()
@@ -930,14 +941,14 @@ function focusSidebarPoint(x, y) {
   const right = Math.min(view.right, visible.offsetLeft + visible.width, inspector.left)
   const top = Math.max(view.top, visible.offsetTop)
   const bottom = Math.min(view.bottom, visible.offsetTop + visible.height)
-  camera.scale = .5
+  camera.scale = scale
   camera.x = (left + right) / 2 - view.left - x * camera.scale
   camera.y = (top + bottom) / 2 - view.top - y * camera.scale
   position()
 }
 
-function focusSidebarFrame(card) {
-  focusSidebarPoint(card.x + card.width / 2, card.y + card.labelHeight + card.height / 2)
+function focusSidebarFrame(card, scale) {
+  focusSidebarPoint(card.x + card.width / 2, card.y + card.labelHeight + card.height / 2, scale)
 }
 
 function navigateToFrame(id) {
@@ -1405,7 +1416,7 @@ async function trySpaReuse(frame, expectedState, hoverOnly, viewBeforeActivation
 
 async function activate(frame, expectedState, hoverOnly = false, clickEvent = null) {
   if (resizing) return
-  if (frame.recorded) return !hoverOnly && selectRecordedFrame(frame.id)
+  if (frame.recorded) return !hoverOnly && selectFrameSurface(frame.id)
   if (isScreenshotOnly(frame)) {
     if (!hoverOnly) message(frame.reopenReason || `${frame.label} is a screenshot-only preview.`)
     return false
@@ -1538,6 +1549,26 @@ async function activate(frame, expectedState, hoverOnly = false, clickEvent = nu
   }
 }
 
+// Measure newly mounted text together, after placement. Retain those exact
+// dimensions when a card leaves the DOM and coalesce corrections into one layout.
+const pendingMeasurements = new Set()
+let measurementFrame
+function measureMountedText() {
+  if (measurementFrame) return
+  measurementFrame = requestAnimationFrame(() => {
+    measurementFrame = null
+    if (variantWindow.overview.promoting) return
+    let changed = false
+    for (const handle of pendingMeasurements) if (handle.measureText()) changed = true
+    pendingMeasurements.clear()
+    if (changed) layout()
+  })
+}
+function scheduleTextMeasurement(frame) {
+  pendingMeasurements.add(frame)
+  measureMountedText()
+}
+
 function refreshVariants() {
   if (!expanded || data.comparison?.role === 'proposal') return
   const definitions = data.variants ?? []
@@ -1545,7 +1576,7 @@ function refreshVariants() {
     const section = review.section(focusedSection.key)
     setFocusedSection(section)
   }
-  const windowPictures = definitions.length >= 100
+  const windowPictures = definitions.length >= overviewMinimum
   const savedSurfaces = background.savedSurfaceKeys()
   let marksSyncQueued = false
   const scheduleCanvasMarksSync = () => {
@@ -1572,20 +1603,23 @@ function refreshVariants() {
   }
   layoutVariantSections = mountVariantSections(map, definitions, framesById, (parent, item) => {
     const existing = variantFrames.get(item.id)
+    // Live-only apps and persisted custom geometry retain their DOM surfaces.
+    const lazy = windowPictures && item.id && item.snapshot && item.label &&
+      (variantPreviewUrl(item.route, item.origin) || item.deferredOrigin && localPreviewUrl(item.route, location.origin)) &&
+      !savedSurfaces.has('frame:' + item.id)
     if (existing) {
       existing.updateSnapshot(item)
       existing.placeIn(parent)
-      return existing
+      if (existing instanceof WindowedVariant || !lazy || !existing.canRelease) return existing
     }
-    // Authored notes and wrapped titles contribute measured height to the layout.
-    // Keep those, live-only apps and persisted custom geometry on their existing path.
-    const lazy = windowPictures && item.id && item.snapshot && item.label &&
-      (variantPreviewUrl(item.route, item.origin) || item.deferredOrigin && localPreviewUrl(item.route, location.origin)) &&
-      !item.note && !item.reviewNote && item.label.length * 32 < item.snapshot.width &&
-      !savedSurfaces.has('frame:' + item.id)
-    const frame = lazy ? new WindowedVariant(parent, item, frameGap, createFrame, variantWindow.mounted, variantWindow.overview)
+    const frame = lazy ? new WindowedVariant(parent, item, frameGap, createFrame, variantWindow.mounted, variantWindow.overview, scheduleTextMeasurement)
       : createFrame(parent, item)
     if (frame) {
+      // The board may grow past the windowing threshold after its first render.
+      if (existing) {
+        frame.frame = existing
+        variantWindow.mounted.add(frame)
+      }
       variantFrames.set(item.id, frame)
       if (!lazy) background.restore(frame.paintSurface)
     }
@@ -2071,21 +2105,42 @@ dock.addEventListener('open-inspector-edit-route', event => {
   })
 }, true)
 
+createCanvasFind({
+  getItems: () => [
+    ...canvasData.frames.map(frame => ({ ...frame, kind: 'flow' })),
+    ...(data.variants ?? []).map(item => ({ ...item, text: [item.reviewNote, ...(item.sectionPath ?? [])].filter(Boolean).join(' ') })),
+  ],
+  isEditorFocused() {
+    let target = document.activeElement
+    while (target?.shadowRoot?.activeElement) target = target.shadowRoot.activeElement
+    return !expanded || target?.isContentEditable || target?.matches('input, textarea, select, iframe, [role="textbox"]')
+  },
+  focusItem(item) {
+    const previous = selectedFrameSurface
+    if (focusedSection && (item.kind === 'flow' || !focusedSection.ids.has(item.id))) clearFilter()
+    else setReview(false)
+    if (item.kind === 'flow') {
+      if (selectFrameSurface(item.id)) focusSidebarFrame(cards.get(item.id), camera.scale)
+    } else {
+      const frame = variantFrames.get(item.id)
+      if (!frame) return
+      revealSectionRow(frame)
+      if (inspectVariant(frame, 'surface')) focusSidebarFrame(frame.bounds, camera.scale)
+    }
+    if (previous && previous !== selectedFrameSurface && variantWindow.overview.region) {
+      previous.release?.()
+      variantWindow.overview.invalidate()
+      schedulePreviewUpdate()
+    }
+  },
+})
+
 // Keep preview decoding, hit testing and speculative frame loads off the
 // gesture path. Apply the camera transform immediately, then refine at rest.
-// Native Tab traversal and browser Find include offscreen section controls.
-window.addEventListener('keydown', event => {
-  if (event.key === 'Tab' || ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'f')) {
-    map.toggleAttribute('data-read-all-sections', true)
-    updateFlowWindow(expanded, displayedCamera, pictureViewportWidth, pictureViewportHeight)
-    if (variantWindow.overview.region) updateVariantPictures(pictureViewportWidth, pictureViewportHeight)
-  }
-}, true)
 let cachedViewportRect
 let sharpCommitTimer
 function deferGestureWork(isPinch = false) {
   if (!gestureIdleTimer) {
-    map.removeAttribute('data-read-all-sections')
     map.toggleAttribute('data-gesturing', true)
     lastRafTime = 0
     clearHoverTimers()
@@ -2285,7 +2340,7 @@ function overviewFrameAt(event) {
   for (const frame of variantWindow.intersect(x, y, x, y)) {
     if (!overview.drawn.has(frame)) continue
     const b = frame.bounds
-    if (y < b.y + b.labelHeight - 52 || y > b.y + b.labelHeight + b.height) continue
+    if (y < b.y + b.labelHeight || y > b.y + b.labelHeight + b.height) continue
     return frame
   }
 }

@@ -1,3 +1,4 @@
+// biome-ignore-all lint/style/noExcessiveLinesPerFile: Frame and wire windowing share the same layout, spatial index and mount lifecycle.
 import { restoreStandardPreview } from './sharp-previews.mjs'
 
 const frameLabelHeight = 45
@@ -225,7 +226,7 @@ export function renderFrames(map, data, groups, activate, viewOf, previews, swit
   function updateVisible(expanded, view, width, height) {
     lastView = expanded && view && width && height ? { view: { ...view }, width, height } : null
     if (!expanded && useWindowing) return
-    const activeWindowing = useWindowing && expanded && lastView && !map.hasAttribute('data-read-all-sections')
+    const activeWindowing = useWindowing && expanded && lastView
     if (!activeWindowing) {
       if (allMounted) return
       for (const heading of headings.values()) if (!mountedHeadings.has(heading)) { mountedHeadings.add(heading); map.append(heading) }

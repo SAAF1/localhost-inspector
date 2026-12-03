@@ -1,3 +1,4 @@
+/* biome-ignore-all lint/style/noExcessiveLinesPerFile: The workspace ships its canvas and toolbar styles as one ordered stylesheet. */
 :root { --action-size: 24px; --workspace-action-size: 32px; --workspace-icon-size: 20px;
   --workspace-toolbar-height: calc(var(--workspace-action-size) + 8px); --action-inset: 12px; --action-gap: 6px; color-scheme: light dark; color: #1c1e21; background: #eaecf0; font: 14px system-ui; }
 body { margin: 0; }
@@ -443,7 +444,7 @@ iframe#variant-properties { display:block; height:100%; padding:0; border:0; }
 [data-magnified] #workspace-sidebar { transform-origin: top left; }
 [data-magnified] :is(#zoom, #notice) { transform-origin: bottom left; }
 
-#map[data-window-sections]:not([data-read-all-sections]) .variant-section-surface:not([data-in-view], :focus-within) { display: none; }
+#map[data-window-sections] .variant-section-surface:not([data-in-view], :focus-within) { display: none; }
 .variant-section-surface {
   position: absolute; box-sizing: border-box;
   border: 1.5px solid #d2d6de; border-radius: 16px; background: #e2e5ea;
