@@ -260,7 +260,7 @@ function previewFrame(map, anchor, label, name, url, gap, variant, inspect, defi
     needsLivePreview = false
     if (interactive) app.loading = 'eager'
     // A saved catalog can contain a port that another tab has since released.
-    if (picture && managed && Number.isSafeInteger(definition.revision) && url) {
+    if (managed && Number.isSafeInteger(definition.revision) && url) {
       url = inspection.origin = undefined
       app.removeAttribute('src')
     }
@@ -592,8 +592,9 @@ function previewFrame(map, anchor, label, name, url, gap, variant, inspect, defi
       const previous = snapshot
       snapshot = item.snapshot
       if (!picture) {
-        if (demoted && snapshot && failedSmall !== snapshot.small && (!this.bounds ||
+        if ((needsLivePreview || demoted) && !app.isConnected && snapshot && failedSmall !== snapshot.small && (!this.bounds ||
             (this.bounds.width === snapshot.width && this.bounds.height === snapshot.height))) {
+          needsLivePreview = false
           createPicture()
           cover.textContent = ''
           cover.before(picture)

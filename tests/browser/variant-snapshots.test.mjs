@@ -9,6 +9,8 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { promisify } from 'node:util'
 import { chromium } from 'playwright'
+import { addVariantMark } from '../../scripts/flow/variant-marks.mjs'
+import { addVariantComment } from '../../scripts/flow/variant-feedback.mjs'
 import { createHarness } from './harness.mjs'
 
 const exec = promisify(execFile)
@@ -378,4 +380,129 @@ test('a large uncaptured board opens live previews only as they become readable'
   await jump('uncaptured-113')
   await live('uncaptured-113').waitFor()
   assert.ok(opened.length < 20)
+})
+
+test('a cold ten-direction, four-state canvas hydrates feedback and pictures, evicts clean apps and isolates Undo', async t => {
+  const temp = await mkdtemp(join(tmpdir(), 'inspector-40-steps-'))
+  t.after(() => rm(temp, { recursive: true, force: true }))
+  const app = join(temp, 'app'), capture = join(temp, 'capture'), saved = join(temp, 'saved')
+  await Promise.all([mkdir(app), mkdir(capture)])
+  const map = { origin: 'http://127.0.0.1:5090', viewport: { width: 900, height: 600 },
+    frames: [{ id: 'home', route: '/', label: 'Orders', steps: [], checkpoint: [] }], connections: [] }
+  await writeFile(join(capture, 'map.json'), JSON.stringify(map))
+  await writeFile(join(app, 'index.html'), `<!doctype html><h1>Orders</h1><output id="state-url"></output>
+    <button id="cta" style="border-radius:4px">Continue</button><input aria-label="Draft">
+    <script>document.querySelector('output').textContent = location.pathname + location.search</script>`)
+  const steps = Array.from({ length: 40 }, (_, i) => {
+    const direction = Math.floor(i / 4), state = i % 4
+    return { key: 'd' + direction + '-s' + state, sectionPath: ['Direction ' + direction],
+      label: 'Direction ' + direction + ' state ' + state, route: '/orders/' + direction + '/states/' + state }
+  })
+  const id = i => 'burst~' + steps[i].key
+  const manifest = join(temp, 'flow.json')
+  await writeFile(manifest, JSON.stringify({ section: 'Orders review', steps }))
+  await canvas('init', saved, capture)
+  await canvas('add-flow', saved, 'burst', 'home', app, manifest)
+  const { mark } = await addVariantMark(saved, id(0), { source: 'agent', kind: 'changed', rect: [.5, .5, .1, .1], label: 'Total' })
+  await addVariantComment(saved, id(39), { body: 'Confirm this state.' })
+
+  const socket = createServer().listen(0, '127.0.0.1')
+  await once(socket, 'listening')
+  const port = socket.address().port
+  await new Promise(done => socket.close(done))
+  const host = spawn(process.execPath, ['scripts/flow/serve.mjs', app, String(port), saved])
+  t.after(() => host.kill())
+  await Promise.race([once(host.stdout, 'data'), once(host, 'exit').then(() => { throw Error('Canvas host exited') })])
+  const browser = await chromium.launch({ executablePath: process.env.INSPECTOR_BROWSER })
+  t.after(() => browser.close())
+  const page = await browser.newPage({ viewport: { width: 1500, height: 950 } })
+  page.setDefaultTimeout(8000)
+  await page.addInitScript(cold => {
+    const attach = Element.prototype.attachShadow
+    Element.prototype.attachShadow = function (options) {
+      return attach.call(this, this.id === 'localhost-inspector' ? { ...options, mode: 'open' } : options)
+    }
+    window.coldMounts = 0
+    window.coldPictures = 0
+    new MutationObserver(records => {
+      for (const record of records) {
+        if (record.target.closest?.('.linked-frame')?.dataset.variant === cold) {
+          window.coldPictures += [...record.addedNodes].filter(node => node.classList?.contains('variant-picture')).length
+          window.coldMounts += [...record.addedNodes].filter(node => node.tagName === 'IFRAME').length
+        }
+      }
+    }).observe(document, { childList: true, subtree: true })
+  }, id(0))
+  const requests = []
+  page.on('request', req => {
+    const url = new URL(req.url())
+    if (url.pathname.endsWith('/review-context')) requests.push(url.search)
+  })
+  const base = 'http://127.0.0.1:' + port + '/__inspector-flow/'
+  const context = base + '?warm=0#context=1&frame=home&page=%2F&view=canvas&variant='
+  const jump = i => page.evaluate(hash => { location.hash = hash }, new URL(context + id(i)).hash)
+  const card = i => page.locator('.linked-frame[data-variant="' + id(i) + '"]')
+  const frame = i => card(i).frameLocator('iframe')
+  const cover = i => card(i).locator(':scope > button')
+  const properties = page.frameLocator('iframe[title="Variant properties"]')
+  const sectionReads = () => requests.filter(query => new URLSearchParams(query).has('section'))
+  await page.goto(context + 'burst~*')
+  await card(0).locator('[data-mark-id="' + mark.id + '"]').first().waitFor({ state: 'attached' })
+  await card(39).getByLabel('1 page comment').waitFor({ state: 'attached' })
+  assert.deepEqual(sectionReads().map(query => new URLSearchParams(query).get('section')), ['["home","Orders review"]'])
+  assert.ok(!requests.includes(''))
+  assert.equal(await page.evaluate(async () => (await (await fetch('./preview-origin-stats')).json()).activeCount), 0)
+
+  // An offline capture uses the same snapshot files as a worker. Notify the open stream via the map watcher.
+  await exec(process.execPath, ['scripts/flow/prepare-variant-previews.mjs', saved, '--step', id(0)])
+  await writeFile(join(saved, 'map.json'), JSON.stringify(map))
+  await page.waitForFunction(() => window.coldPictures > 0)
+  assert.equal(await page.evaluate(() => window.coldMounts), 0)
+  await jump(0)
+  await card(0).locator('.variant-picture').evaluate(image => image.decode())
+  assert.equal(await page.evaluate(() => window.coldMounts), 0)
+  assert.equal(await card(0).locator('iframe').count(), 0)
+
+  async function open(i) {
+    await jump(i)
+    await cover(i).press('Enter')
+    assert.equal(await frame(i).locator('#state-url').textContent(), steps[i].route)
+  }
+  async function edit(i, value) {
+    await open(i)
+    await frame(i).locator('#cta').click({ modifiers: ['Meta'] })
+    const radius = properties.getByRole('textbox', { name: 'Corner radius', exact: true })
+    await radius.fill(value)
+    await radius.press('Enter')
+    await properties.getByRole('tab', { name: 'Edits 1', exact: true }).waitFor()
+  }
+  await edit(0, '18')
+  await frame(0).getByLabel('Draft').fill('unfinished order')
+  await edit(39, '12')
+  // The last state already has a port but no picture. A second tab still needs its own lease.
+  const lastOrigin = await card(39).locator('iframe').getAttribute('src')
+  const peer = await browser.newPage()
+  try {
+    const leased = peer.waitForRequest(req => {
+      const url = new URL(req.url())
+      return url.pathname.endsWith('/preview-origin') && url.searchParams.get('id') === id(39) &&
+        Boolean(req.headers()['x-inspector-client'])
+    }, { timeout: 8000 })
+    await Promise.all([leased, peer.goto(context + id(39))])
+    const live = peer.frameLocator('.linked-frame[data-variant="' + id(39) + '"] iframe')
+    assert.equal(await live.locator('#state-url').textContent(), steps[39].route)
+  } finally { await peer.close() }
+  assert.equal((await fetch(lastOrigin)).status, 200)
+  for (const i of [4, 8, 12, 16, 20, 24, 28]) await open(i)
+  await card(4).locator('iframe').waitFor({ state: 'detached' })
+  assert.equal(await frame(0).getByLabel('Draft').inputValue(), 'unfinished order')
+  await open(0)
+  await frame(0).locator('#cta').click({ modifiers: ['Meta'] })
+  await properties.getByRole('tab', { name: 'Edits 1', exact: true }).click()
+  await properties.getByRole('button', { name: 'Undo last preview' }).click()
+  await properties.getByRole('tab', { name: 'Edits', exact: true }).waitFor()
+  const radius = i => frame(i).locator('#cta').evaluate(node => getComputedStyle(node).borderRadius)
+  assert.equal(await radius(0), '4px')
+  assert.equal(await radius(39), '12px')
+  assert.equal(await frame(0).getByLabel('Draft').inputValue(), 'unfinished order')
 })

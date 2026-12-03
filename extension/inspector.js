@@ -1651,7 +1651,7 @@
       const firstEdit = snapshot.edits.find(edit => edit.target.mount === target.mount && edit.target.field === target.field)
       return !firstEdit || firstEdit.beforeState.overridden
     })
-    recovery.load(snapshot.edits.filter(edit => edit.route === snapshot.route || edit.template), snapshot.route)
+    recovery.load(snapshot.edits.filter(edit => edit.route === snapshot.route || edit.template), snapshot.route, requestedRoute)
     return snapshot.revision
   }
   let currentRoute = route()

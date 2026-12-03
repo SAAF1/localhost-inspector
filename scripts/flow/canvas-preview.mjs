@@ -5,6 +5,7 @@ import { readFile, readdir, stat } from 'node:fs/promises'
 import { extname, join, resolve, sep } from 'node:path'
 import { handleVariantInspector, variantJournal } from './variant-journal.mjs'
 import { variantCatalogs } from './variant-catalogs.mjs'
+import { overviewMinimum } from './variant-window.mjs'
 import { canvasVariants } from './canvas.mjs'
 import { servePreviewAsset } from './workspace-assets.mjs'
 import { flowPath } from '../../extension/flow-attachment.js'
@@ -255,7 +256,7 @@ export function savedPreviewFrames(directory, onEdit) {
         (picture.revision ?? 0) === status.revision && (picture.fingerprint ?? null) === status.fingerprint &&
         Number.isSafeInteger(picture.width) && Number.isSafeInteger(picture.height) &&
         [picture.small, picture.sharp].every(digest => typeof digest === 'string' && /^[a-f0-9]{64}$/.test(digest)))
-      if ((largeCatalog || (deferOrigins && frame.snapshot)) && !origins.has(id)) frame.deferredOrigin = true
+      if ((largeCatalog || (deferOrigins && (saved.length >= overviewMinimum || frame.snapshot))) && !origins.has(id)) frame.deferredOrigin = true
       else frame.origin = await originFor(id, path, journalPath)
     }))
     map.variants = [...frames.values()]

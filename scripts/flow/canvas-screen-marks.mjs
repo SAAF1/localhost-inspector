@@ -96,22 +96,22 @@ export function createCanvasScreenMarks({
     else if (overlays.has(id) && !overlays.get(id).overlay.hasDraft()) removeOverlay(id, overlays.get(id))
   }
 
-  const hydratedSections = new Set()
   function hydrateMountedSections() {
     if (!store.ensureSectionLoaded) return
-    const keys = new Set()
+    const missing = new Map()
     for (const [id, wrapper] of mounted) {
       if (store.variant(id)) continue
-      const rawKey = wrapper.closest('.variant-section')?.dataset.sectionKey
-      const key = rawKey ? rawKey.replace(/^section:/, '') : null
-      if (key && !hydratedSections.has(key)) keys.add(key)
+      const section = wrapper.closest('.variant-section')
+      if (!section) continue
+      const [anchor, name] = JSON.parse(section.dataset.sectionKey.slice('section:'.length))
+      const key = JSON.stringify([anchor, name])
+      if (!missing.has(key)) missing.set(key, [])
+      missing.get(key).push(id)
     }
-    for (const key of keys) {
-      hydratedSections.add(key)
-      void Promise.resolve(store.ensureSectionLoaded(key)).then(ok => {
-        if (ok) for (const id of mounted.keys()) renderVariant(id)
-        else hydratedSections.delete(key)
-      }).catch(() => { hydratedSections.delete(key) })
+    for (const [key, ids] of missing) {
+      void store.ensureSectionLoaded(key, ids).then(ok => {
+        if (ok) for (const id of ids) renderVariant(id)
+      })
     }
   }
 

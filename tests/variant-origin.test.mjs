@@ -8,6 +8,40 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { watchProposalLink } from '../scripts/flow/proposal-link.mjs'
 
+async function startHost(t, root, preview) {
+  const reserved = createServer().listen(0, '127.0.0.1')
+  await once(reserved, 'listening')
+  const port = reserved.address().port
+  await new Promise(done => reserved.close(done))
+  const host = spawn(process.execPath, ['scripts/flow/serve.mjs', preview, String(port), root])
+  t.after(async () => {
+    if (host.exitCode !== null || host.signalCode !== null) return
+    const exit = once(host, 'exit')
+    host.kill()
+    await exit
+  })
+  await Promise.race([once(host.stdout, 'data'), once(host, 'exit').then(() => { throw Error('Canvas host exited') })])
+  const origin = 'http://127.0.0.1:' + port
+  return origin + '/__inspector-flow/'
+}
+
+async function publishedOrigins(url, query) {
+  const response = await fetch(url + 'proposal-events' + query, { signal: AbortSignal.timeout(5000) })
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let text = ''
+  try {
+    while (!text.includes('event: activity')) {
+      const chunk = await reader.read()
+      assert.equal(chunk.done, false)
+      text += decoder.decode(chunk.value, { stream: true })
+    }
+    return JSON.parse(text.match(/event: preview-origins\ndata: ([^\n]+)/)[1])
+  } finally {
+    await reader.cancel()
+  }
+}
+
 test('a picture-backed step opens one isolated origin on demand while legacy consumers receive ready origins', async t => {
   const root = await mkdtemp(join(tmpdir(), 'inspector-lazy-origins-'))
   t.after(() => rm(root, { recursive: true, force: true }))
@@ -23,20 +57,8 @@ test('a picture-backed step opens one isolated origin on demand while legacy con
     'flow~' + key, { route, width: 1200, height: 800, small: 'a'.repeat(64), sharp: 'b'.repeat(64) },
   ]))
   await writeFile(join(root, 'variant-previews.json'), JSON.stringify(pictures))
-  const reserved = createServer().listen(0, '127.0.0.1')
-  await once(reserved, 'listening')
-  const port = reserved.address().port
-  await new Promise(done => reserved.close(done))
-  const host = spawn(process.execPath, ['scripts/flow/serve.mjs', join(owner, 'preview'), String(port), root])
-  t.after(async () => {
-    if (host.exitCode !== null || host.signalCode !== null) return
-    const exit = once(host, 'exit')
-    host.kill()
-    await exit
-  })
-  await Promise.race([once(host.stdout, 'data'), once(host, 'exit').then(() => { throw Error('Canvas host exited') })])
-  const origin = 'http://127.0.0.1:' + port
-  const url = origin + '/__inspector-flow/'
+  const url = await startHost(t, root, join(owner, 'preview'))
+  const { origin } = new URL(url)
   const lazy = { headers: { 'X-Inspector-Preview-Origins': 'on-demand' } }
   const load = (resource, options) => fetch(url + resource, options).then(response => response.json())
   const map = await load('map.json', lazy)
@@ -46,22 +68,6 @@ test('a picture-backed step opens one isolated origin on demand while legacy con
   assert.equal(map.variants[0].origin, undefined)
   assert.ok(map.variants[2].origin, 'an uncaptured row is live-only')
 
-  async function publishedOrigins(query) {
-    const response = await fetch(url + 'proposal-events' + query, { signal: AbortSignal.timeout(5000) })
-    const reader = response.body.getReader()
-    const decoder = new TextDecoder()
-    let text = ''
-    try {
-      while (!text.includes('event: activity')) {
-        const chunk = await reader.read()
-        assert.equal(chunk.done, false)
-        text += decoder.decode(chunk.value, { stream: true })
-      }
-      return JSON.parse(text.match(/event: preview-origins\ndata: ([^\n]+)/)[1])
-    } finally {
-      await reader.cancel()
-    }
-  }
   const query = '?previewOrigins=on-demand'
   async function openCatalog(knownVersion, lastEventId) {
     const headers = lastEventId ? { 'Last-Event-ID': lastEventId } : {}
@@ -121,7 +127,7 @@ test('a picture-backed step opens one isolated origin on demand while legacy con
   } finally {
     await reconnected.close()
   }
-  const sse = await publishedOrigins(query)
+  const sse = await publishedOrigins(url, query)
   assert.equal(sse.session, map.previewOriginSession)
   assert.equal(sse.variants[0].deferredOrigin, true)
   const resolver = 'preview-origin?id='
@@ -142,7 +148,7 @@ test('a picture-backed step opens one isolated origin on demand while legacy con
   assert.equal(after.variants[0].origin, first.origin)
   assert.equal(after.variants[1].deferredOrigin, true)
   assert.equal(after.variants[1].origin, undefined)
-  const legacy = await publishedOrigins('')
+  const legacy = await publishedOrigins(url, '')
   assert.ok(Array.isArray(legacy))
   assert.equal(legacy[0].origin, first.origin)
   assert.notEqual(legacy[1].origin, first.origin)
@@ -160,7 +166,7 @@ test('a picture-backed step opens one isolated origin on demand while legacy con
   assert.equal(large.variants.filter(step => step.origin).length, 3)
   assert.equal(large.variants.filter(step => step.deferredOrigin).length, 100)
   assert.match(large.activityVersion, /^[a-f0-9]{64}$/)
-  const largeStream = await publishedOrigins('')
+  const largeStream = await publishedOrigins(url, '')
   assert.equal(largeStream.session, large.previewOriginSession)
   assert.equal(largeStream.variants.filter(step => step.deferredOrigin).length, 100)
   const selected = await load(resolver + 'flow~saved-50', { headers })
@@ -193,4 +199,41 @@ test('a restored page reconnects using its last applied catalog version', t => {
   assert.equal(instances[0].closed, true)
   window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }))
   assert.match(instances[1].url, /knownVersion=second$/)
+})
+
+test('a cold 40-step map and stream allocate no listeners and admitted tabs release independently', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'canvas-cold-burst-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const owner = join(root, 'variants', 'burst')
+  const preview = join(owner, 'preview')
+  await mkdir(preview, { recursive: true })
+  const steps = Array.from({ length: 40 }, (_, i) => ({ key: 's' + i, label: 'State ' + i, route: '/s' + i }))
+  await writeFile(join(preview, 'index.html'), '<p>Preview</p>')
+  await writeFile(join(root, 'canvas-project.json'), '{"version":1}')
+  await writeFile(join(root, 'map.json'), '{"frames":[{"id":"a","route":"/"}]}')
+  await writeFile(join(owner, 'frame.json'), JSON.stringify({ id: 'burst', anchor: 'a', section: 'States', steps }))
+  const url = await startHost(t, root, preview)
+  const { origin } = new URL(url)
+  const get = (path, headers = {}) => fetch(url + path, { headers: { origin, ...headers } }).then(r => r.json())
+  const map = await get('map.json', { 'X-Inspector-Preview-Origins': 'on-demand' })
+  const stream = await publishedOrigins(url, '?previewOrigins=on-demand')
+  for (const catalog of [map, stream]) {
+    assert.equal(catalog.variants.length, 40)
+    assert.ok(catalog.variants.every(row => row.deferredOrigin && !row.origin))
+  }
+  const count = async () => (await get('preview-origin-stats')).activeCount
+  assert.equal(await count(), 0)
+  const admit = (id, client) => get('preview-origin?id=burst~' + id, { 'X-Inspector-Client': client })
+  const first = await admit('s0', 'first-tab')
+  const other = await admit('s39', 'first-tab')
+  const shared = await admit('s0', 'second-tab')
+  assert.ok(first.origin && other.origin)
+  assert.notEqual(first.origin, other.origin)
+  assert.equal(shared.origin, first.origin)
+  const release = client => fetch(url + 'release-preview-origin', { method: 'POST', headers: { origin },
+    body: JSON.stringify({ releaseAll: true, client }) }).then(r => r.json())
+  assert.equal((await release('first-tab')).activeCount, 1)
+  assert.equal((await fetch(shared.origin)).status, 200)
+  assert.equal((await release('second-tab')).activeCount, 0)
+  assert.equal((await get('map.json')).variants.filter(row => row.origin).length, 40)
 })

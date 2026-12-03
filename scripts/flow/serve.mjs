@@ -48,7 +48,7 @@ function refreshOpenCanvases() {
 }
 const queueCapture = durableCanvas && queueVariantCapture(mapRoot, refreshOpenCanvases)
 const mergeSavedFrames = durableCanvas && savedPreviewFrames(mapRoot, id => {
-  queueCapture(id)
+  queueCapture(id, 'edit')
   refreshOpenCanvases()
 })
 let seenVariants
@@ -59,7 +59,7 @@ function queueNewVariantPreviews(variants) {
     return
   }
   for (const item of variants) {
-    if (!seenVariants.has(item.id) && !item.snapshot) queueCapture(item.id)
+    if (!seenVariants.has(item.id) && !item.snapshot) queueCapture(item.id, 'publish')
     seenVariants.add(item.id)
   }
 }

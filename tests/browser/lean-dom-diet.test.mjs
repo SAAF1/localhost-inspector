@@ -232,3 +232,65 @@ test('review grid releases distant cards and mounts the last match on demand', a
   assert.equal(counts.filtered, true)
   assert.deepEqual(counts.loaded, [JSON.stringify(['f', 'Review'])])
 })
+
+test('nested directions share their owning review request and refresh once for a new member', async t => {
+  const { page } = await workspace(t)
+  const requests = []
+  const key = anchor => JSON.stringify([anchor, 'Review'])
+  const mark = { id: 'pin', rect: [0.1, 0.1, 0.2, 0.2] }
+  const rows = new Map([[key('a'), [
+    { id: 'one', marks: [mark] }, { id: 'two', comments: [{ id: 'comment', body: 'Question' }] },
+  ]], [key('b'), [{ id: 'other' }]]])
+  await page.route('**/review-context*', route => {
+    const section = new URL(route.request().url()).searchParams.get('section')
+    requests.push(section)
+    return route.fulfill({ json: { ok: true, value: { variants: rows.get(section) ?? [] } } })
+  })
+  await page.evaluate(async () => {
+    const { createCanvasScreenMarks } = await import('./canvas-screen-marks.mjs')
+    const { createReviewStore } = await import('./variant-review-store.mjs')
+    const { mountVariantSections } = await import('./variant-sections.mjs')
+    const map = document.createElement('div')
+    map.id = 'membership-test'
+    document.body.append(map)
+    const store = createReviewStore()
+    const screen = createCanvasScreenMarks({ map, store, getActiveMarkId: () => null })
+    const items = []
+    const frames = new Map()
+    window.addDirection = (id, anchor, direction) => {
+      items.push({ id, anchor, section: 'Review', sectionPath: [direction] })
+    }
+    window.syncDirections = () => {
+      mountVariantSections(map, items, new Map([['a', {}], ['b', {}]]), (parent, item) => {
+        if (frames.has(item.id)) return frames.get(item.id)
+        const element = document.createElement('section')
+        element.className = 'linked-frame'
+        element.dataset.variant = item.id
+        element.innerHTML = '<header class="frame-caption"><h2>Direction</h2></header>'
+        parent.append(element)
+        frames.set(item.id, { element })
+        return frames.get(item.id)
+      })
+      screen.syncFrames(frames)
+    }
+    window.addDirection('one', 'a', 'Left')
+    window.addDirection('two', 'a', 'Right')
+    window.addDirection('other', 'b', 'Left')
+    window.syncDirections()
+    window.syncDirections()
+  })
+  const card = id => page.locator('#membership-test .linked-frame[data-variant="' + id + '"]')
+  await card('one').locator('[data-mark-id="pin"]').first().waitFor({ state: 'attached' })
+  await card('two').getByLabel('1 page comment').waitFor({ state: 'attached' })
+  assert.equal(await card('one').evaluate(el => el.parentNode.dataset.sectionKey), 'section:["a","Review","Left"]')
+  assert.equal(await card('other').locator('[data-mark-id],.vr-page-comment-badge').count(), 0)
+  assert.deepEqual(requests.toSorted(), [key('a'), key('b')])
+  rows.get(key('a')).push({ id: 'new-step', comments: [{ id: 'followup', body: 'New feedback' }] })
+  await page.evaluate(() => {
+    window.addDirection('new-step', 'a', 'Right')
+    window.syncDirections()
+    window.syncDirections()
+  })
+  await card('new-step').getByLabel('1 page comment').waitFor({ state: 'attached' })
+  assert.deepEqual(requests.toSorted(), [key('a'), key('a'), key('b')])
+})

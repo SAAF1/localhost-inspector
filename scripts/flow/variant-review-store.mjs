@@ -9,7 +9,7 @@ export function createReviewStore({ getExtraCallsigns } = {}) {
   const usedCallsigns = new Set()
   let epoch = 0
 
-  const loadedSections = new Set()
+  const loadedSections = new Map()
   const sectionById = new Map()
   const pending = new Map()
   let started = false
@@ -22,7 +22,7 @@ export function createReviewStore({ getExtraCallsigns } = {}) {
     allLoaded = false
   }
 
-  function load(query, sectionKey) {
+  function load(query, sectionKey, requestedIds) {
     if (pending.has(query)) return pending.get(query)
     const current = epoch
     async function read() {
@@ -44,7 +44,7 @@ export function createReviewStore({ getExtraCallsigns } = {}) {
           variants.delete(id)
           sectionById.delete(id)
         }
-        loadedSections.add(sectionKey)
+        loadedSections.set(sectionKey, new Set(requestedIds))
       }
       for (const item of value.variants ?? []) {
         variants.set(item.id, item)
@@ -74,10 +74,15 @@ export function createReviewStore({ getExtraCallsigns } = {}) {
     return load('')
   }
 
-  function ensureSectionLoaded(key) {
-    if (allLoaded || loadedSections.has(key)) return Promise.resolve(true)
-    if (pending.has('')) return pending.get('')
-    return load('?section=' + encodeURIComponent(key), key)
+  async function ensureSectionLoaded(key, ids = []) {
+    const query = '?section=' + encodeURIComponent(key)
+    const current = epoch
+    // A publish may reach this tab while the preceding membership is being read.
+    const reading = pending.get('') ?? pending.get(query)
+    if (reading && (!await reading || current !== epoch)) return false
+    const attempted = loadedSections.get(key)
+    if ((allLoaded || attempted) && ids.every(id => variants.has(id) || attempted?.has(id))) return true
+    return load(query, key, ids)
   }
 
   // Older views use loadAll for both workspace boot and explicit review refreshes.

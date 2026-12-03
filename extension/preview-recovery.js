@@ -331,7 +331,8 @@
     const suspendedTracks = new Map()
     let templateConflicts = new WeakMap()
     const original = new Map()
-    let savedRoute
+    let savedRouteKey
+    let liveRoute
     const inState = (edit, state) => !edit?.frameState || edit.frameState === state
     const hasScopedEdits = () => Array.from(saved.values()).some(edit => edit.frameState)
     const currentState = () => hasScopedEdits() ? readFrameState() : undefined
@@ -633,8 +634,9 @@
       original.clear()
     }
 
-    function load(edits, route) {
-      savedRoute = route
+    function load(edits, routeKey, path) {
+      savedRouteKey = routeKey
+      liveRoute = path
       saved.clear()
       for (const edit of edits.flatMap(physicalRadiusEdits)) saved.set(edit.id, edit)
       for (const id of original.keys()) if (!saved.has(id)) original.delete(id)
@@ -831,9 +833,9 @@
           if (edit.target.mount) {
             const node = ui.componentEdits.liveNode(edit.target)
             if (!node) { complete = false; break }
-            const actual = await ui.componentEdits.read(edit.target, savedRoute)
+            const actual = await ui.componentEdits.read(edit.target, liveRoute)
             if (ui.componentEdits.equal(actual, edit.afterState)) {
-              applied.push([edit.id, { ...edit, node, liveTarget: edit.target, path: savedRoute }])
+              applied.push([edit.id, { ...edit, node, liveTarget: edit.target, path: liveRoute }])
             } else if (fromOriginal && ui.componentEdits.equal(actual, edit.beforeState)) {
               const entry = await apply(node, edit, groupCurrent).catch(() => null)
               if (entry) applied.push([edit.id, entry])
@@ -996,7 +998,7 @@
           [...gridTakeovers].some(([id, node]) => node.isConnected && !saved.get(id)?.previewHidden)
       },
       get lastSavedId() {
-        const edit = Array.from(saved.values()).findLast(edit => edit.route === savedRoute ||
+        const edit = Array.from(saved.values()).findLast(edit => edit.route === savedRouteKey ||
           (edit.template && templateNodes(edit).some(node => sameTemplateSource(edit, node) !== false)))
         return edit?.legacyRadius ? edit.group : edit?.id
       },
@@ -1030,7 +1032,7 @@
         return ids.size > 0 && Array.from(saved.values()).some(edit => edit.target.classFingerprint && ids.has(edit.target.id))
       },
       remember(edit, entry, peers = []) {
-        saved.set(edit.id, edit)
+        saved.set(edit.id, { ...edit, route: savedRouteKey })
         if (!entry) return
         if (edit.template) for (const member of [entry, ...peers]) attachTemplate(edit, member)
         else attach(edit.id, entry)
@@ -1038,7 +1040,7 @@
       },
       originalGridInline,
       rememberInterruptedGrid(edit, entry, owned) {
-        saved.set(edit.id, edit)
+        saved.set(edit.id, { ...edit, route: savedRouteKey })
         if (owned) suspendTrack(edit.id, entry)
         else {
           if (ui.gridTrackProperties.includes(entry.property)) reconcileConflicts([entry])

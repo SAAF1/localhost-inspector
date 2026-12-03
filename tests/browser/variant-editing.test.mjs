@@ -5,6 +5,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
 import { promisify } from 'node:util'
 import { chromium } from 'playwright'
@@ -12,7 +13,7 @@ import { chromium } from 'playwright'
 const exec = promisify(execFile)
 const canvas = (...args) => exec(process.execPath, ['scripts/flow/canvas.mjs', ...args])
 
-test('the variant Inspector edits, restores, undoes and reverts only the selected saved frame', async t => {
+async function openSavedCanvas(t, routes) {
   const temp = await mkdtemp(join(tmpdir(), 'inspector-edit-variant-'))
   t.after(() => rm(temp, { recursive: true, force: true }))
   const saved = join(temp, 'saved')
@@ -27,7 +28,7 @@ test('the variant Inspector edits, restores, undoes and reverts only the selecte
     connections: [], viewport: { width: 900, height: 600 },
   }))
   await canvas('init', saved, capture)
-  await Promise.all(['summary', 'activity'].map(id => canvas('add', saved, id, 'frame-1', id, app, '/', '--section', 'Review alternatives')))
+  await Promise.all(Object.entries(routes).map(([id, route]) => canvas('add', saved, id, 'frame-1', id, app, route, '--section', 'Review alternatives')))
   const listener = createServer()
   listener.listen(0, '127.0.0.1')
   await once(listener, 'listening')
@@ -95,6 +96,12 @@ test('the variant Inspector edits, restores, undoes and reverts only the selecte
     await input.press('Enter')
     await properties.getByRole('tab', { name: 'Edits ' + count, exact: true }).waitFor()
   }
+  return { saved, page, frame, properties, tree, radius, original, activate, setRadius }
+}
+
+test('the variant Inspector edits, restores, undoes and reverts only the selected saved frame', async t => {
+  const { page, frame, properties, tree, radius, original, activate, setRadius } =
+    await openSavedCanvas(t, { summary: '/', activity: '/' })
   // With UI hidden, Command-click floats Variant properties without unhiding the sidebar and still allows editing.
   await activate('summary', { dock: false })
   assert.equal(await page.locator('#workspace-sidebar').isVisible(), false)
@@ -136,3 +143,60 @@ test('the variant Inspector edits, restores, undoes and reverts only the selecte
   assert.equal(await radius(frame('activity')), '10px')
   assert.equal(await radius(original), '4px')
 })
+
+for (const path of ['/orders', '/#/orders']) {
+  test('immediate Undo isolates query states in a saved variant at ' + path, async t => {
+    const errorRoute = path + '?v=1&state=error'
+    const emptyRoute = path + '?v=1&state=empty'
+    const { saved, frame, properties, radius, activate, setRadius } = await openSavedCanvas(t, { orders: errorRoute })
+    await activate('orders', { dock: false })
+    const app = frame('orders')
+    const button = app.getByRole('button', { name: 'Review', exact: true })
+    const edits = properties.getByRole('tab', { name: /^Edits/ })
+    const undo = properties.getByRole('button', { name: 'Undo last preview' })
+    async function navigate(route) {
+      await button.evaluate((_, route) => history.pushState(null, '', route), route)
+      await button.evaluate(() => window.phaseAInspectorReady)
+      await button.click({ modifiers: ['Meta'] })
+    }
+    await setRadius(18, 1)
+    await edits.click()
+    assert.equal(await radius(app), '18px')
+    await undo.click()
+    await properties.getByRole('tab', { name: 'Edits', exact: true }).waitFor()
+    assert.equal(await radius(app), '4px')
+
+    await button.click({ modifiers: ['Meta'] })
+    await setRadius(18, 1)
+    await navigate(emptyRoute)
+    assert.equal(await radius(app), '4px')
+    await edits.click()
+    assert.equal(await undo.isDisabled(), true)
+    await button.click({ modifiers: ['Meta'] })
+    await setRadius(12, 2)
+
+    const db = new DatabaseSync(join(saved, 'variants', 'orders', 'edits.sqlite'), { readOnly: true })
+    try {
+      const { body } = db.prepare('SELECT body FROM journal').get()
+      assert.doesNotMatch(body, /state=|v=1|error|empty/)
+      const routes = [...new Set(JSON.parse(body).edits.map(edit => edit.route))]
+      assert.equal(routes.length, 2)
+      for (const route of routes) {
+        assert.equal(route.split('?')[0], path)
+        assert.match(route.slice(path.length), /^\?~[a-f0-9]{64}$/)
+      }
+    } finally { db.close() }
+
+    await edits.click()
+    await undo.click()
+    await properties.getByRole('tab', { name: 'Edits 1', exact: true }).waitFor()
+    assert.equal(await radius(app), '4px')
+    assert.equal(await undo.isDisabled(), true)
+    await navigate(errorRoute)
+    assert.equal(await radius(app), '18px')
+    await edits.click()
+    await undo.click()
+    await properties.getByRole('tab', { name: 'Edits', exact: true }).waitFor()
+    assert.equal(await radius(app), '4px')
+  })
+}
