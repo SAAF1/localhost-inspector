@@ -13,17 +13,30 @@ export const types = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/ja
   '.mjs': 'text/javascript', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.ico': 'image/x-icon', '.webp': 'image/webp',
   '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.wasm': 'application/wasm', '.woff': 'font/woff' }
 
-export async function readBuiltAsset(root, path) {
+export async function readBuiltAsset(root, path, resident = false) {
   let file = resolve(root, '.' + path)
   if (!file.startsWith(root + sep) && file !== root) throw Error('Invalid asset')
   if (!extname(path) && !(await stat(file).catch(() => null))?.isFile()) file = join(root, 'index.html')
   let data = await readFile(file)
   const type = types[extname(file)] ?? 'application/octet-stream'
   if (type === 'text/html') {
-    const script = '<script type="module" src="' + flowPath + 'preview-wheel.mjs"></script>'
+    const residency = resident ? '<script type="module" src="' + flowPath + 'live-residency.mjs?preview"></script>' : ''
+    const script = residency + '<script type="module" src="' + flowPath + 'preview-wheel.mjs"></script>'
     data = data.toString().replace(/^(\s*<!doctype[^>]*>)?/i, prefix => prefix + script)
   }
   return { data, type }
+}
+
+const residencyModule = await readFile(new URL('./live-residency.mjs', import.meta.url))
+
+function sendStatic(request, response, type, data) {
+  const etag = '"' + createHash('sha256').update(data).digest('base64url') + '"'
+  const headers = { 'content-type': type, etag, 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff' }
+  const matches = request.headers['if-none-match']?.split(',').some(tag => {
+    const value = tag.trim()
+    return value === '*' || value.replace(/^W\//, '') === etag
+  })
+  response.writeHead(matches ? 304 : 200, headers).end(matches ? undefined : data)
 }
 
 // Each preview gets its own origin so root-relative assets and SPA routes work.
@@ -36,16 +49,23 @@ async function startPreview(root, journal) {
       const path = decodeURIComponent(new URL(request.url, address).pathname)
       if (path === flowPath + 'variant-inspector') return handleVariantInspector(request, response, address, journal)
       if (request.method !== 'GET') throw Error('Invalid preview request')
-      if (await servePreviewAsset(path, response)) return
-      const { data, type } = await readBuiltAsset(root, path)
-      response.writeHead(200, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }).end(data)
+      if (path === flowPath + 'live-residency.mjs') return sendStatic(request, response, 'text/javascript', residencyModule)
+      if (servePreviewAsset(path, {
+        writeHead: (_, headers) => ({ end: data => sendStatic(request, response, headers['content-type'], data) }),
+      })) return
+      const { data, type } = await readBuiltAsset(root, path, true)
+      sendStatic(request, response, type, data)
     }
     void reply().catch(() => response.writeHead(404).end())
   })
   await new Promise((ok, fail) => server.once('error', fail).listen(0, '127.0.0.1', ok))
   address = new URL('http://127.0.0.1:' + server.address().port)
   server.unref()
-  return address.origin
+  const close = () => new Promise((done, fail) => {
+    server.close(error => error ? fail(error) : done())
+    server.closeIdleConnections?.()
+  })
+  return { origin: address.origin, server, close }
 }
 
 export function variantSnapshotFile(id, { revision, fingerprint }) {
@@ -159,15 +179,30 @@ export function savedPreviewFrames(directory, onEdit) {
     return listing
   }
   function originFor(id, path, journalPath) {
-    if (!origins.has(id)) {
+    let entry = origins.get(id)
+    if (!entry) {
       const journal = variantJournal(journalPath, id, { catalogs: variantCatalogs(path), onEdit: () => onEdit?.(id) })
-      const origin = startPreview(join(path, 'preview'), journal).catch(error => {
-        origins.delete(id)
+      entry = { server: null, lastUsed: Date.now(), originPromise: startPreview(join(path, 'preview'), journal) }
+      origins.set(id, entry)
+      entry.originPromise = entry.originPromise.then(preview => {
+        entry.server = preview.server
+        return preview
+      }).catch(error => {
+        if (origins.get(id) === entry) origins.delete(id)
         throw error
       })
-      origins.set(id, origin)
     }
-    return origins.get(id)
+    entry.lastUsed = Date.now()
+    return entry.originPromise.then(preview => preview.origin)
+  }
+
+  async function releaseOrigin(id) {
+    const entry = origins.get(id)
+    if (!entry) return false
+    origins.delete(id)
+    const preview = await entry.originPromise
+    await preview.close()
+    return true
   }
 
   async function resolveOrigin(id) {
@@ -208,5 +243,8 @@ export function savedPreviewFrames(directory, onEdit) {
     map.variants = [...frames.values()]
     return useOnDemand
   }
-  return Object.assign(merge, { resolveOrigin })
+  function activeOriginCount() {
+    return Array.from(origins.values()).filter(entry => entry.server?.listening).length
+  }
+  return Object.assign(merge, { resolveOrigin, releaseOrigin, activeOriginCount })
 }

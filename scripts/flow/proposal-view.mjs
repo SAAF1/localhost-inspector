@@ -1,3 +1,5 @@
+// biome-ignore-all lint/style/noExcessiveLinesPerFile: The existing frame lifecycle shares its DOM and selection state here.
+import { canvasResidency as residency, fetchPreviewOrigin, holdOrigin, releaseOrigin } from './live-residency.mjs'
 import { allowWarmup, finishWarmup } from './variant-warmup.mjs'
 import { positionOnCanvas } from './render-frames.mjs'
 import { variantFocusButton } from './variant-sections.mjs'
@@ -109,6 +111,8 @@ export function variantPreviewUrl(route, origin) {
   if (origin !== location.origin) return localPreviewUrl(route, origin)
 }
 
+let opened
+
 export function addVariantFrame(map, variant, gap, inspect, relayout, focusSection) {
   if (!variant.id || !variant.label) return
   const url = variantPreviewUrl(variant.route, variant.origin)
@@ -137,6 +141,11 @@ function previewFrame(map, anchor, label, name, url, gap, variant, inspect, defi
   let ready = false
   let restored = false
   let point
+  let interacted = false
+  let awaitingPark = false
+  let parkToken = 0
+  const managed = Boolean(definition?.editable || definition?.deferredOrigin)
+  let demoted = false
   const inspection = variant && { variant, app, origin: url?.origin, label, editable: definition?.editable === true, stop: () => stop(false) }
   if (variant) app.loading = 'lazy'
   function connectPreview() {
@@ -150,6 +159,8 @@ function previewFrame(map, anchor, label, name, url, gap, variant, inspect, defi
   cover.type = 'button'
   cover.setAttribute('aria-label', 'Interact with ' + name)
   let snapshot = definition?.snapshot
+  const limitNote = document.createElement('p')
+  limitNote.setAttribute('role', 'status')
   const previewNote = document.createElement('p')
   previewNote.textContent = 'Current app preview · session edits saved in history'
   function updatePreviewNote(capture) {
@@ -159,6 +170,8 @@ function previewFrame(map, anchor, label, name, url, gap, variant, inspect, defi
   updatePreviewNote(snapshot)
   let needsLivePreview = !snapshot && !url
   let picture
+  let standbyPicture
+  let failedSmall
   let detail
   let failedDetail
   function clearDetail() {
@@ -171,6 +184,7 @@ function previewFrame(map, anchor, label, name, url, gap, variant, inspect, defi
   let speculative = false
   let waitingForColdPoint = false
   let openedByCommand = false
+  let pendingStart = false
   function removePicture() {
     speculative = false
     waitingForColdPoint = false
@@ -178,6 +192,7 @@ function previewFrame(map, anchor, label, name, url, gap, variant, inspect, defi
     clearTimeout(revealTimer)
     wrapper.removeAttribute('aria-busy')
     clearDetail()
+    if (picture?.naturalWidth) standbyPicture = picture
     picture?.remove()
     picture = null
   }
@@ -187,19 +202,23 @@ function previewFrame(map, anchor, label, name, url, gap, variant, inspect, defi
     const request = new AbortController()
     originRequest = request
     try {
-      const response = await fetch('./preview-origin?id=' + encodeURIComponent(variant), { signal: request.signal })
+      const response = await fetchPreviewOrigin(variant)
       if (!response.ok) throw Error('Preview unavailable')
       const result = await response.json()
       const next = result.id === variant && variantPreviewUrl(definition.route, result.origin)
       if (!next) throw Error('Invalid preview origin')
       if (request.signal.aborted) return
       url = next
+      demoted = false
+      definition.origin = next.origin
       inspection.origin = next.origin
       app.src = next.href
-      if (app.isConnected && !app.inert) inspect?.(inspection, 'start', { command: openedByCommand })
+      if (!managed && app.isConnected && !app.inert) inspect?.(inspection, 'start', { command: openedByCommand })
     } catch {
       if (request.signal.aborted || !app.isConnected) return
-      app.inert = true
+      waitingForColdPoint = false
+      stop(false)
+      if (managed && residency.unregister(variant)) releaseOrigin(variant)
       app.remove()
       unlisten()
       clearTimeout(revealTimer)
@@ -211,43 +230,71 @@ function previewFrame(map, anchor, label, name, url, gap, variant, inspect, defi
     }
   }
   function mountLive(interactive = false) {
-    if (app.isConnected) return
+    if (managed && !residency.admit(variant, handle).admitted) {
+      const message = 'Live preview limit reached. Close a pinned preview to open this one.'
+      cover.title = message
+      if (interactive) {
+        limitNote.textContent = message
+        caption.append(limitNote)
+      }
+      return false
+    }
+    if (managed) holdOrigin(variant)
+    if (limitNote.isConnected) limitNote.remove()
+    if (app.isConnected) return true
+    cover.textContent = ''
     needsLivePreview = false
     if (interactive) app.loading = 'eager'
+    // A saved catalog can contain a port that another tab has since released.
+    if (picture && managed && Number.isSafeInteger(definition.revision) && url) {
+      url = inspection.origin = undefined
+      app.removeAttribute('src')
+    }
     if (picture) app.style.cssText = picture.style.cssText
     cover.before(app)
     listen()
     if (!url) void resolveOrigin()
+    return true
   }
-  if (snapshot) {
-    picture = new Image()
+  function createPicture() {
+    const source = './variant-previews/' + snapshot.small + '.webp'
+    picture = standbyPicture?.getAttribute('src') === source ? standbyPicture : new Image()
+    standbyPicture = undefined
     picture.className = 'variant-picture'
     picture.alt = ''
     picture.loading = 'lazy'
     picture.decoding = 'async'
-    picture.src = './variant-previews/' + snapshot.small + '.webp'
+    if (picture.getAttribute('src') !== source) picture.src = source
     allowWarmup(cover, () => {
       if (!picture || app.isConnected) return
       speculative = true
-      mountLive(true)
+      if (!mountLive(true)) { speculative = false; return }
       return () => {
         if (!speculative) return
-        inspect?.(inspection, 'dispose')
-        app.remove()
-        speculative = restored = ready = false
-        unlisten()
+        if (managed) {
+          if (demoteToSnapshot()) {
+            residency.unregister(variant)
+            releaseOrigin(variant)
+          }
+        } else {
+          inspect?.(inspection, 'dispose')
+          app.remove()
+          speculative = restored = ready = false
+          unlisten()
+        }
       }
     })
-    picture.onerror = () => {
-      if (!wrapper.isConnected) return
-      mountLive()
-      removePicture()
+    picture.onerror = event => {
+      if (!wrapper.isConnected || event.target !== picture) return
+      failedSmall = snapshot.small
+      if (mountLive()) removePicture()
     }
   }
+  if (snapshot) createPicture()
   // An uncaptured step on a large canvas has no live origin until the card
   // is readable in the viewport or the user opens it directly.
   wrapper.append(caption)
-  if (!needsLivePreview) wrapper.append(picture ?? app)
+  if (picture) wrapper.append(picture)
   wrapper.append(cover)
   let review
   if (typeof definition?.reviewNote === 'string' && definition.reviewNote.trim()) {
@@ -260,10 +307,18 @@ function previewFrame(map, anchor, label, name, url, gap, variant, inspect, defi
   map.append(wrapper)
 
   function stop(focus) {
-    openedByCommand = false
+    pendingStart = openedByCommand = false
+    if (opened === inspection) opened = undefined
+    wrapper.removeAttribute('data-selected')
+    wrapper.style.removeProperty('outline')
     if (!app.inert && variant) {
       if (url) {
         app.contentWindow.postMessage('stop-inspecting-variant', url.origin)
+        if (managed) {
+          awaitingPark = true
+          inspection.parkToken = ++parkToken
+          app.contentWindow.postMessage({ type: 'park-resident-editor', token: parkToken }, url.origin)
+        }
         inspect?.(inspection, 'stop')
       }
     }
@@ -283,12 +338,18 @@ function previewFrame(map, anchor, label, name, url, gap, variant, inspect, defi
     point = undefined
   }
   function open(event) {
+    if (!mountLive(true)) return
+    if (variant && opened !== inspection) opened?.stop()
+    if (variant) opened = inspection
+    if (event?.metaKey && variant) {
+      wrapper.setAttribute('data-selected', '')
+      wrapper.style.outline = '2px solid var(--li-active, #007be5)'
+    }
     openedByCommand = Boolean(event?.metaKey)
     waitingForColdPoint = Boolean(picture && event?.metaKey && event.detail)
     speculative = false
     cover.removeAttribute('title')
     finishWarmup(cover, true)
-    mountLive(true)
     if (picture) {
       if (showLiveState() && !waitingForColdPoint) removePicture()
       else {
@@ -305,7 +366,8 @@ function previewFrame(map, anchor, label, name, url, gap, variant, inspect, defi
         x: (event.clientX - rect.left) * app.offsetWidth / rect.width - app.clientLeft,
         y: (event.clientY - rect.top) * app.offsetHeight / rect.height - app.clientTop,
       } : undefined
-      if (url) inspect?.(inspection, 'start', { command: openedByCommand })
+      pendingStart = managed && !ready
+      if (url && !pendingStart) inspect?.(inspection, 'start', { command: openedByCommand })
     }
     app.inert = false
     if (variant) sendPoint()
@@ -326,7 +388,7 @@ function previewFrame(map, anchor, label, name, url, gap, variant, inspect, defi
     },
     key: 'frame:' + variant, kind: 'Frame', color: () => defaultFill,
     render(color) {
-      if (color && picture) { mountLive(); removePicture() }
+      if (color && picture && mountLive()) removePicture()
       frameFill = color
       app.style.backgroundColor = color ?? ''
       if (ready) app.contentWindow.postMessage({ type: 'canvas-frame-backdrop', active: color !== null }, url.origin)
@@ -344,6 +406,17 @@ function previewFrame(map, anchor, label, name, url, gap, variant, inspect, defi
   }
   function exit(event) {
     if (!url || !app.isConnected || event.origin !== url.origin || event.source !== app.contentWindow) return
+    if (managed && event.data === 'variant-residency-ready') {
+      inspection.residentBridge = true
+      if (awaitingPark && app.inert) app.contentWindow.postMessage({ type: 'park-resident-editor', token: parkToken }, url.origin)
+      return
+    }
+    if (managed && event.data === 'variant-resident-interaction') { interacted = true; return }
+    if (managed && event.data?.type === 'variant-resident-parked') {
+      interacted ||= event.data.dirty
+      if (event.data.token === parkToken) awaitingPark = false
+      return
+    }
     if (variant && event.data === 'variant-bridge-listening') {
       restored = ready = false
       connectPreview()
@@ -356,6 +429,10 @@ function previewFrame(map, anchor, label, name, url, gap, variant, inspect, defi
     }
     if (variant && event.data === 'variant-inspection-ready') {
       ready = true
+      if (!app.inert && pendingStart) {
+        pendingStart = false
+        inspect?.(inspection, 'start', { command: openedByCommand })
+      }
       if (!speculative && !waitingForColdPoint && showLiveState()) removePicture()
       if (frameFill !== null) paintSurface.render(frameFill)
       if (inspection.editable) inspect?.(inspection, definition.hasEdits ? 'restore' : 'ready')
@@ -413,9 +490,41 @@ function previewFrame(map, anchor, label, name, url, gap, variant, inspect, defi
     window.removeEventListener('message', exit)
     document.removeEventListener('pointerdown', outside, true)
   }
-  if (!picture && !needsLivePreview) listen()
+  function isPinned() {
+    return !app.inert || interacted || awaitingPark || wrapper.hasAttribute('data-paint-selected')
+  }
+  function canEvict() {
+    return managed && !isPinned() && !frameFill && !customWidth && !customHeight
+  }
+  function demoteToSnapshot() {
+    if (!canEvict()) return false
+    originRequest?.abort()
+    originRequest = undefined
+    if (url && app.isConnected) inspect?.(inspection, 'dispose')
+    clearTimeout(revealTimer)
+    const bounds = handle.bounds
+    const fits = !bounds || (snapshot?.width === bounds.width && snapshot.height === bounds.height)
+    if (!picture && snapshot && fits && failedSmall !== snapshot.small) {
+      createPicture()
+      picture.style.cssText = app.style.cssText
+      cover.before(picture)
+    }
+    app.remove()
+    app.removeAttribute('src')
+    if (!picture) cover.textContent = 'Open live preview'
+    demoted = true
+    unlisten()
+    ready = restored = speculative = waitingForColdPoint = false
+    url = inspection.origin = definition.origin = undefined
+    inspection.residentBridge = false
+    definition.deferredOrigin = true
+    wrapper.removeAttribute('aria-busy')
+    cover.hidden = false
+    return true
+  }
 
-  return {
+  const handle = {
+    isPinned, canEvict, demoteToSnapshot,
     id: anchor,
     variant, label, open, paintSurface,
     get canRelease() {
@@ -441,7 +550,7 @@ function previewFrame(map, anchor, label, name, url, gap, variant, inspect, defi
     get hasDetail() { return Boolean(detail) },
     useSharpPicture(wanted, fade = true) {
       if (!wanted) { clearDetail(); return }
-      if (!picture || detail || failedDetail === snapshot.sharp || app.isConnected) return
+      if (!picture || !snapshot || detail || failedDetail === snapshot.sharp || app.isConnected) return
       const image = new Image()
       detail = image
       image.alt = ''
@@ -459,17 +568,24 @@ function previewFrame(map, anchor, label, name, url, gap, variant, inspect, defi
     },
     updateSnapshot(item) {
       definition = item
+      if (demoted) { item.origin = undefined; item.deferredOrigin = true }
       updatePreviewNote(item.snapshot)
-      if (!picture) return
-      if (!item.snapshot || item.snapshot.width !== snapshot.width || item.snapshot.height !== snapshot.height) {
-        mountLive()
-        removePicture()
-      } else {
-        if (snapshot.small !== item.snapshot.small || snapshot.sharp !== item.snapshot.sharp) {
-          clearDetail()
-          picture.src = './variant-previews/' + item.snapshot.small + '.webp'
+      const previous = snapshot
+      snapshot = item.snapshot
+      if (!picture) {
+        if (demoted && snapshot && failedSmall !== snapshot.small && (!this.bounds ||
+            (this.bounds.width === snapshot.width && this.bounds.height === snapshot.height))) {
+          createPicture()
+          cover.textContent = ''
+          cover.before(picture)
         }
-        snapshot = item.snapshot
+        return
+      }
+      if (!snapshot || snapshot.width !== previous?.width || snapshot.height !== previous?.height) {
+        if (mountLive()) removePicture()
+      } else if (previous.small !== snapshot.small || previous.sharp !== snapshot.sharp) {
+        clearDetail()
+        picture.src = './variant-previews/' + snapshot.small + '.webp'
       }
     },
     get customWidth() { return customWidth },
@@ -483,6 +599,11 @@ function previewFrame(map, anchor, label, name, url, gap, variant, inspect, defi
     get captionHeight() { return caption.offsetHeight },
     setPreviewOrigin(origin) {
       if (!variant) return
+      if (demoted && !app.isConnected) {
+        definition.origin = undefined
+        definition.deferredOrigin = true
+        return
+      }
       const next = variantPreviewUrl(definition.route, origin)
       if (origin != null && (!next || next.origin === url?.origin)) return
       originRequest?.abort()
@@ -492,6 +613,7 @@ function previewFrame(map, anchor, label, name, url, gap, variant, inspect, defi
         inspect?.(inspection, 'dispose')
       }
       ready = restored = false
+      awaitingPark = interacted = inspection.residentBridge = false
       url = next
       inspection.origin = next?.origin
       if (next) {
@@ -505,14 +627,15 @@ function previewFrame(map, anchor, label, name, url, gap, variant, inspect, defi
       const x = card.x + card.width + gap + (slotWidth + gap) * (column - 1)
       const y = card.y + rowOffset
       this.bounds = { ...card, x, y, width: customWidth ?? card.width, height: customHeight ?? card.height }
-      if (picture && (this.bounds.width !== snapshot.width || this.bounds.height !== snapshot.height)) {
-        mountLive()
-        removePicture()
+      if (picture && (this.bounds.width !== snapshot?.width || this.bounds.height !== snapshot?.height)) {
+        if (mountLive()) removePicture()
       }
       positionOnCanvas(wrapper, x, y + card.labelHeight)
       Object.assign(wrapper.style, { width: this.bounds.width + 'px', height: this.bounds.height + 'px' })
     },
     remove() {
+      if (opened === inspection) opened = undefined
+      if (managed && residency.unregister(variant)) releaseOrigin(variant)
       originRequest?.abort()
       if (url && inspection && app.isConnected) inspect?.(inspection, 'dispose')
       clearDetail()
@@ -522,4 +645,6 @@ function previewFrame(map, anchor, label, name, url, gap, variant, inspect, defi
       wrapper.remove()
     },
   }
+  if (!picture && !needsLivePreview) mountLive()
+  return handle
 }

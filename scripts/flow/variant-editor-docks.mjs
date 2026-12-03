@@ -1,5 +1,5 @@
-// Retain a mounted dock with its live app. Switching frames must preserve edits,
-// active operations and the Inspector's DOM references.
+// Helper previews keep their Inspector DOM in the app between visits. Legacy
+// preview hosts keep their original dock because they cannot rebind that DOM.
 export function createVariantEditorDocks(originalDock, { onOpenFeedback } = {}) {
   const docks = new Map()
   function syncMode(frame, dock = docks.get(frame)) {
@@ -7,6 +7,16 @@ export function createVariantEditorDocks(originalDock, { onOpenFeedback } = {}) 
     dock?.contentWindow?.postMessage({ type: 'variant-dock-mode', floating }, frame.origin)
   }
   window.addEventListener('message', event => {
+    if (event.data?.type === 'variant-resident-parked') {
+      for (const [frame, dock] of docks) {
+        if (dock.hidden && frame.parkToken === event.data.token && frame.app.contentWindow === event.source && frame.origin === event.origin) {
+          dock.remove()
+          docks.delete(frame)
+          return
+        }
+      }
+      return
+    }
     if (event.data?.type !== 'variant-open-feedback') return
     for (const [frame, dock] of docks) {
       if (dock.contentWindow === event.source && event.origin === frame.origin) {
@@ -43,7 +53,11 @@ export function createVariantEditorDocks(originalDock, { onOpenFeedback } = {}) 
     return dock
   }
   return {
-    connect, prepare,
+    connect,
+    prepare(frame) {
+      if (!frame.residentBridge || docks.has(frame)) return prepare(frame)
+      frame.app.contentWindow?.postMessage('restore-resident-editor', frame.origin)
+    },
     show(frame) {
       const dock = prepare(frame)
       dock.id = 'variant-properties'
