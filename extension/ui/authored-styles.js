@@ -1,7 +1,7 @@
 (() => {
   const ui = window.LocalhostInspector
   const plainSelector = /^(?:[.#](?:[\w-]|\\.)+|[a-z][\w-]*|\*)$/i
-  const simpleCompound = /^(?:[a-z][\w-]*|\*)?(?:[.#][\w-]+)*$/i
+  const simpleCompound = /^(?:[a-z][\w-]*|\*)?(?:[.#](?:[\w-]|\\[^a-zA-Z0-9\s])+)*$/i
   const documentPath = location.pathname
   const inherited = /^(?:font-family|font-size|font-weight|line-height|letter-spacing|color)$/
   let documents = new WeakMap()
@@ -54,7 +54,42 @@
               [source, rulePath, rule.styleSheet.href, rule.layerName, rule.media.mediaText, rule.supportsText], importPath)
           }
         } else if (kind === 'CSSStyleRule') {
-          rules.push({ rule, layer, source, rulePath, ownerPath: childPath(kind, rule.selectorText), uncertain: uncertain || Boolean(rule.cssRules?.length) })
+          const styleOwnerPath = childPath(kind, rule.selectorText)
+          const nested = []
+          let unknownNested = false
+          function walkNested(children, nestedLayer, nestedUncertain, nestedPath, nestedOwner) {
+            const nestedSeen = new Map()
+            function nextNestedOwner(childKind, label) {
+              const key = JSON.stringify([childKind, label])
+              const ordinal = nestedSeen.get(key) ?? 0
+              nestedSeen.set(key, ordinal + 1)
+              return [...nestedOwner, [childKind, label, ordinal]]
+            }
+            for (const [childIndex, child] of Array.from(children).entries()) {
+              const childRulePath = [...nestedPath, childIndex]
+              const childKind = child.constructor.name
+              if (childKind === 'CSSNestedDeclarations') {
+                nested.push({
+                  rule: { selectorText: rule.selectorText, style: child.style },
+                  layer: nestedLayer, source, rulePath: childRulePath,
+                  ownerPath: nextNestedOwner(childKind, null), uncertain: nestedUncertain,
+                })
+              } else if (childKind === 'CSSMediaRule') {
+                if (doc.defaultView.matchMedia(child.conditionText).matches) {
+                  walkNested(child.cssRules, nestedLayer, nestedUncertain, [...childRulePath, ['media', child.conditionText]], nextNestedOwner(childKind, child.conditionText))
+                }
+              } else if (childKind === 'CSSSupportsRule') {
+                if (CSS.supports(child.conditionText)) {
+                  walkNested(child.cssRules, nestedLayer, nestedUncertain, [...childRulePath, ['supports', child.conditionText]], nextNestedOwner(childKind, child.conditionText))
+                }
+              } else {
+                unknownNested = true
+              }
+            }
+          }
+          if (rule.cssRules?.length) walkNested(rule.cssRules, layer, uncertain, rulePath, styleOwnerPath)
+          rules.push({ rule, layer, source, rulePath, ownerPath: styleOwnerPath, uncertain: uncertain || unknownNested, unknownNested })
+          rules.push(...nested)
         } else if (rule.cssRules && !['CSSKeyframesRule', 'CSSStartingStyleRule'].includes(kind)) {
           walk(rule.cssRules, layer, true, source, rulePath, childPath(kind, null))
         }
@@ -155,7 +190,8 @@
 
   function specificity(selector) {
     if (!simpleCompound.test(selector)) return null
-    return [(selector.match(/#/g) ?? []).length, (selector.match(/\./g) ?? []).length, Number(/^[a-z]/i.test(selector))]
+    const clean = selector.replace(/\\[^a-zA-Z0-9\s]/g, '_')
+    return [(clean.match(/#/g) ?? []).length, (clean.match(/\./g) ?? []).length, Number(/^[a-z]/i.test(clean))]
   }
 
   function strongestRule(winners) {
@@ -185,7 +221,7 @@
     const inlineValue = () => forTemplate || inline?.uncertain ? null : audit?.winner ? inline : inline?.value
     if (inline?.important) return inlineValue()
     const entries = candidates(node)
-    if (!entries || entries.some(({ rule }) => rule.cssRules?.length)) return audit?.winner ? null : inlineValue()
+    if (!entries || entries.some(entry => entry.unknownNested)) return audit?.winner ? null : inlineValue()
     const values = entries.flatMap(({ rule, layer, uncertain, source, rulePath, ownerPath }) => {
       const entry = read(rule.style)
       if (!entry && (!shorthand || !rule.style.getPropertyValue(shorthand))) return []

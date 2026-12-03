@@ -282,3 +282,53 @@ test('a failed second quick-pick save preserves the first and a breakpoint inval
     assert.deepEqual(await inline(reopened, columns), ['', ''])
   } finally { await reopened.close() }
 })
+
+test('Tailwind v4 layered rules with nested @media queries keep Grid tracks and gaps editable', async () => {
+  const appStyles = `
+    :root { --spacing: 0.25rem; }
+    @layer utilities {
+      .grid { display: grid; }
+      .gap-4 { gap: calc(var(--spacing) * 4); }
+      .sm\\:grid-cols-2 {
+        @media (width >= 40rem) {
+          grid-template-columns: repeat(2, minmax(0px, 1fr));
+        }
+      }
+      .lg\\:grid-cols-4 {
+        @media (width >= 64rem) {
+          grid-template-columns: repeat(4, minmax(0px, 1fr));
+        }
+      }
+    }
+  `
+  const h = await createHarness({ appStyles })
+  try {
+    await h.page.setViewportSize({ width: 800, height: 900 })
+    await h.app.evaluate(() => {
+      const node = document.createElement('div')
+      node.id = 'tw-grid'
+      node.className = 'grid gap-4 sm:grid-cols-2 lg:grid-cols-4'
+      node.style.width = '624px'
+      node.style.padding = '16px'
+      node.innerHTML = '<div>A</div><div>B</div>'
+      document.body.append(node)
+    })
+    await h.open()
+    await h.select('#tw-grid')
+    assert.equal(await tile(h).innerText(), '2 × Custom')
+    const colGap = h.field('Horizontal gap')
+    assert.equal(await colGap.isDisabled(), false)
+    assert.equal(await colGap.inputValue(), '16')
+    await button(h, 'Horizontal gap options').click()
+    await h.host.getByRole('menuitem', { name: 'Detach variable', exact: true }).click(); await h.settled()
+    await colGap.fill('24'); await colGap.press('Enter'); await h.settled()
+    assert.equal(await h.css('column-gap', '#tw-grid'), '24px')
+    assert.equal(await h.css('row-gap', '#tw-grid'), '16px')
+    await tile(h).click()
+    const colsField = picker(h).getByRole('spinbutton', { name: 'Columns', exact: true })
+    assert.equal(await colsField.isDisabled(), false)
+    assert.equal(await colsField.inputValue(), '2')
+    await colsField.fill('3'); await colsField.press('Enter'); await h.settled()
+    assert.equal(await h.app.locator('#tw-grid').evaluate((node, name) => node.computedStyleMap().get(name).toString(), columns), 'repeat(3, minmax(0px, 1fr))')
+  } finally { await h.close() }
+})
