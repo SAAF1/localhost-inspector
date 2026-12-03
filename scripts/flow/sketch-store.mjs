@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { access, mkdir, open, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import { isStoredSketchColor } from './view-controls.mjs'
 
 const maxBytes = 2 * 1024 * 1024
@@ -88,6 +88,23 @@ function validate(document) {
   return true
 }
 
+async function syncDirectory(path) {
+  // Node cannot open directory handles for fsync on Windows. The file itself is flushed before rename.
+  if (process.platform === 'win32') return
+  const handle = await open(path, 'r')
+  try { await handle.sync() }
+  finally { await handle.close() }
+}
+
+async function publish(file, data) {
+  const temporary = file + '.' + randomUUID()
+  try {
+    await writeFile(temporary, data, { flag: 'wx', mode: 0o600, flush: true })
+    await rename(temporary, file)
+    await syncDirectory(dirname(file))
+  } finally { await rm(temporary, { force: true }) }
+}
+
 export function sketchStore(directory) {
   const file = join(directory, 'sketches.json')
   let queue = Promise.resolve()
@@ -106,12 +123,8 @@ export function sketchStore(directory) {
   async function save(document) {
     if (document.revision !== (await read()).revision) return null
     const next = { version: 1, revision: document.revision + 1, objects: document.objects }
-    const temporary = file + '.' + randomUUID()
-    try {
-      await writeFile(temporary, JSON.stringify(next, null, 2) + '\n', { flag: 'wx', mode: 0o600 })
-      await rename(temporary, file)
-      return { revision: next.revision }
-    } finally { await rm(temporary, { force: true }) }
+    await publish(file, JSON.stringify(next, null, 2) + '\n')
+    return { revision: next.revision }
   }
 
   return async (request, response, origin) => {
@@ -158,7 +171,10 @@ export function sketchStore(directory) {
 
 export function sketchAssetStore(directory) {
   const dir = join(directory, 'sketch-assets')
+  const mips = join(dir, '.mips')
+  const mipFile = name => join(mips, name.slice(0, name.lastIndexOf('.')) + '.webp')
   return async (request, response, origin, name = '') => {
+    const query = new URL(request.url, origin).searchParams
     const reply = (status, body) => {
       response.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store',
         'x-content-type-options': 'nosniff' })
@@ -166,10 +182,14 @@ export function sketchAssetStore(directory) {
     }
     if (request.method === 'GET') {
       if (!assetName.test(name)) { response.writeHead(404).end(); return }
-      const ext = name.split('.').pop()
-      const data = await readFile(join(dir, name)).catch(() => null)
+      const small = query.get('mip') === '512'
+      const mip = small && await readFile(mipFile(name)).catch(error => {
+        if (error.code !== 'ENOENT') throw error
+      })
+      const data = mip || await readFile(join(dir, name)).catch(() => null)
       if (!data) { response.writeHead(404).end(); return }
-      response.writeHead(200, { 'content-type': extToMime[ext], 'cache-control': 'private, max-age=31536000, immutable',
+      response.writeHead(200, { 'content-type': mip ? 'image/webp' : extToMime[name.split('.').pop()],
+        'cache-control': small ? 'private, no-cache' : 'private, max-age=31536000, immutable',
         'x-content-type-options': 'nosniff' })
       response.end(data)
       return
@@ -179,8 +199,12 @@ export function sketchAssetStore(directory) {
       return
     }
     const mime = request.headers['content-type']?.split(';')[0].trim().toLowerCase()
-    const ext = mimeToExt[mime]
-    if (!ext) { reply(415, { error: 'Unsupported image type.' }); return }
+    const target = query.get('mipFor')
+    if (name || (target !== null && !assetName.test(target))) {
+      reply(400, { error: 'Invalid image asset name.' })
+      return
+    }
+    if (!Object.hasOwn(mimeToExt, mime) || (target !== null && mime !== 'image/webp')) { reply(415, { error: 'Unsupported image type.' }); return }
     const chunks = []
     let bytes = 0
     for await (const chunk of request) {
@@ -189,11 +213,17 @@ export function sketchAssetStore(directory) {
       chunks.push(chunk)
     }
     if (!bytes) { reply(400, { error: 'Empty image.' }); return }
-    const filename = `${randomUUID()}.${ext}`
+    const filename = target ?? `${randomUUID()}.${mimeToExt[mime]}`
     try {
-      await mkdir(dir, { recursive: true })
-      await writeFile(join(dir, filename), Buffer.concat(chunks), { flag: 'wx', mode: 0o600 })
+      if (target) await access(join(dir, target))
+      const folder = target ? mips : dir
+      await mkdir(folder, { recursive: true })
+      await syncDirectory(dirname(folder))
+      await publish(target ? mipFile(target) : join(dir, filename), Buffer.concat(chunks))
       reply(200, { asset: filename })
-    } catch { reply(500, { error: 'Could not save image.' }) }
+    } catch (error) {
+      if (target && error.code === 'ENOENT') reply(404, { error: 'Original image is missing.' })
+      else reply(500, { error: 'Could not save image.' })
+    }
   }
 }

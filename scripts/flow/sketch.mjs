@@ -1,3 +1,4 @@
+// biome-ignore-all lint/style/noExcessiveLinesPerFile: This existing controller shares gesture, selection and save state.
 import { canvasCamera } from './render-frames.mjs'
 import { connectSketchToolbar, isSketchShortcutExcluded } from './sketch-toolbar.mjs'
 import { createSelection, drawGeometry, positionSelection, resizeGeometry } from './sketch-resize.mjs'
@@ -6,7 +7,7 @@ import { childUnder, frameSelection, regionContents, sketchRegions } from './ske
 import { createMarquee, showSelectionBounds } from './sketch-marquee.mjs'
 import { createSketchMove } from './sketch-move.mjs'
 import { applyStackLayout, canStack, connectSketchLayout, stackRecord } from './sketch-layout.mjs'
-import { createRecord, createSketchNode, draw, isRegion, kindLabel, maxSize, namedSketch, objectBounds, renderPaint, sketchLabel } from './sketch-objects.mjs'
+import { createRecord, createSketchNode, draw, isRegion, kindLabel, maxSize, namedSketch, objectBounds, renderPaint, sketchLabel, syncSketchImageMedia } from './sketch-objects.mjs'
 import { isStoredSketchColor } from './view-controls.mjs'
 
 const endpoint = './sketches.json'
@@ -15,6 +16,21 @@ function sketchColor(value) {
   if (typeof value !== 'string' || value.length > 100 || !CSS.supports('color', value)) return
   const color = isStoredSketchColor(value) ? value : window.LocalhostInspector.normalizeSolidColor(value.trim())
   if (isStoredSketchColor(color)) return color
+}
+
+async function makeThumbnail({ blob, width, height }) {
+  const ratio = Math.min(1, 512 / Math.max(width, height))
+  const w = Math.max(1, Math.round(width * ratio))
+  const h = Math.max(1, Math.round(height * ratio))
+  const bitmap = await createImageBitmap(blob, { resizeWidth: w, resizeHeight: h, resizeQuality: 'high' })
+  try {
+    const canvas = typeof OffscreenCanvas === 'function' ? new OffscreenCanvas(w, h) :
+      Object.assign(document.createElement('canvas'), { width: w, height: h })
+    canvas.getContext('2d').drawImage(bitmap, 0, 0, w, h)
+    const mip = canvas.convertToBlob ? await canvas.convertToBlob({ type: 'image/webp' }) :
+      await new Promise(resolve => canvas.toBlob(resolve, 'image/webp'))
+    return mip?.type === 'image/webp' ? mip : null
+  } finally { bitmap.close() }
 }
 
 export function connectSketch({
@@ -58,6 +74,45 @@ export function connectSketch({
 
   const objects = new Map()
   const layout = connectSketchLayout(layer, objects, getCamera)
+  function syncPhotos(items = objects.values()) {
+    const expanded = document.body.matches('[data-expanded]:not([data-variant-review])')
+    const viewportBox = viewport.getBoundingClientRect()
+    const density = window.devicePixelRatio || 1
+    const photos = []
+    for (const item of items) {
+      const { node, record } = item
+      if (record.kind !== 'image') continue
+      // Read geometry before changing any sources, including flex-positioned stack children.
+      const box = expanded && !node.hidden && node.getBoundingClientRect()
+      const visible = box && box.width > 0 && box.height > 0 && box.right > viewportBox.left &&
+        box.left < viewportBox.right && box.bottom > viewportBox.top && box.top < viewportBox.bottom
+      photos.push({ item, visible, onScreenMaxPx: visible ? density * Math.max(box.width, box.height) : 0 })
+    }
+    for (const { item, visible, onScreenMaxPx } of photos) {
+      syncSketchImageMedia(item.node, item.record, { visible, onScreenMaxPx, localSrc: item.localSrc })
+    }
+  }
+  const map = viewport.querySelector('#map')
+  let settleTimer
+  function scheduleSettle(scale = getCamera().scale) {
+    clearTimeout(settleTimer)
+    settleTimer = setTimeout(() => {
+      if (map?.hasAttribute('data-gesturing')) return
+      syncScale(scale)
+      syncPhotos()
+    }, 120)
+  }
+  if (map) new MutationObserver(() => {
+    if (map.hasAttribute('data-gesturing')) clearTimeout(settleTimer)
+    else {
+      syncScale(getCamera().scale)
+      syncPhotos()
+    }
+  }).observe(map, { attributes: true, attributeFilter: ['data-gesturing'] })
+  new ResizeObserver(() => scheduleSettle()).observe(viewport)
+  new MutationObserver(() => scheduleSettle()).observe(document.body, {
+    attributes: true, attributeFilter: ['data-expanded', 'data-variant-review'],
+  })
   let activeFilter = null
   const visibleInFilter = item => !activeFilter || item.record.sectionKey === activeFilter
   const selectableObjects = () => [...objects.values()].filter(item => !item.pending && !layout.parent(item) && visibleInFilter(item))
@@ -90,6 +145,7 @@ export function connectSketch({
     }
     layer.style.setProperty('--sketch-draft-order', order + 1)
     syncFilterVisibility()
+    syncPhotos()
     if (selected && picked.size === 1) paintSelection(selected)
     onOutline()
     onChange?.()
@@ -117,10 +173,23 @@ export function connectSketch({
   document.fonts.addEventListener('loadingdone', () => { if (objects.size) refreshStructure() })
   let selected, gesture, tool, editing, naming, suppressClick, hovered, cursor
   let revision, saving, dirty, conflict
-  function announce(message, canRetry = false) {
+  const failedUploads = new Set()
+  let saveMessage = '', retrySave = false
+  function updateNotice() {
+    let message = saveMessage, canRetry = retrySave
+    if (failedUploads.size) {
+      message = 'Could not upload pasted image. Your preview is still on the canvas.'
+      canRetry = true
+    }
     status.textContent = message
     retry.hidden = !canRetry
     saveNotice.hidden = !message
+  }
+
+  function announce(message, canRetry = false) {
+    saveMessage = message
+    retrySave = canRetry
+    updateNotice()
   }
 
   async function save() {
@@ -156,7 +225,14 @@ export function connectSketch({
     dirty = true
     void save()
   }
-  retry.addEventListener('click', save)
+  retry.addEventListener('click', () => {
+    for (const upload of failedUploads) {
+      failedUploads.delete(upload)
+      void upload()
+    }
+    if (dirty && !conflict) void save()
+    updateNotice()
+  })
 
   function captureSection(item) {
     hierarchy = undefined
@@ -219,7 +295,7 @@ export function connectSketch({
     }
     if (!objects.size) {
       const view = getCamera()
-      projectLayer(view)
+      projectLayer(view, false)
       syncScale(view.scale)
     }
     objects.set(record.id, item)
@@ -232,6 +308,8 @@ export function connectSketch({
     }
     if (activeFilter && record.sectionKey !== activeFilter) node.hidden = true
     layer.append(node)
+    // Option-drag creates the copy before positioning it in this frame.
+    if (pending && record.asset) requestAnimationFrame(() => syncPhotos([item]))
     return item
   }
 
@@ -788,29 +866,21 @@ export function connectSketch({
 
   async function pasteImageFile(file) {
     if (!file) return
+    const view = getCamera()
+    const box = viewport.getBoundingClientRect()
+    const pt = lastPointer ?? cursor
+    const x = ((pt?.clientX ?? box.left + box.width / 2) - box.left - view.x) / view.scale
+    const y = ((pt?.clientY ?? box.top + box.height / 2) - box.top - view.y) / view.scale
+    const filterKey = getActiveFilter?.() ?? activeFilter
+    const priorSelection = selected
     try {
       const decoded = await decodePastedImage(file)
-      const upload = await fetch('./sketch-assets', { method: 'POST', headers: { 'content-type': decoded.type }, body: decoded.blob })
-      if (!upload.ok) throw Error('Could not save pasted image.')
-      const { asset } = await upload.json()
-      const maxEdge = 640
-      const scale = Math.max(decoded.width, decoded.height) > maxEdge ? maxEdge / Math.max(decoded.width, decoded.height) : 1
-      const width = Math.max(24, Math.min(maxSize, Math.round(decoded.width * scale)))
-      const height = Math.max(24, Math.min(maxSize, Math.round(decoded.height * scale)))
-      const view = getCamera()
-      const box = viewport.getBoundingClientRect()
-      const pt = lastPointer ?? cursor
-      const clientX = pt?.clientX ?? (box.left + box.width / 2)
-      const clientY = pt?.clientY ?? (box.top + box.height / 2)
-      const worldX = (clientX - box.left - view.x) / view.scale
-      const worldY = (clientY - box.top - view.y) / view.scale
-      const filterKey = getActiveFilter?.() ?? activeFilter
-      const parent = regionHierarchy().regionAt(worldX, worldY, filterKey)
+      const scale = Math.min(1, 640 / Math.max(decoded.width, decoded.height))
+      const width = Math.max(24, Math.round(decoded.width * scale))
+      const height = Math.max(24, Math.round(decoded.height * scale))
       const record = {
-        id: crypto.randomUUID(), kind: 'image',
-        x: Math.round(worldX - width / 2), y: Math.round(worldY - height / 2),
-        width, height, radius: 0, stroke: '#23252D', weight: 0, asset,
-        parentId: parent?.record.id ?? null,
+        id: crypto.randomUUID(), kind: 'image', x: Math.round(x - width / 2), y: Math.round(y - height / 2),
+        width, height, radius: 0, stroke: '#23252D', weight: 0, parentId: null,
         paint: { color: '#FFFFFF', opacity: 0, visible: false },
       }
       if (filterKey) {
@@ -818,11 +888,46 @@ export function connectSketch({
         const callsign = getNextCallsign?.()
         if (callsign) record.callsign = callsign
       }
-      const item = add(record)
-      select(item)
-      item.node.focus({ preventScroll: true })
-      refreshStructure()
-      commit()
+      const localSrc = URL.createObjectURL(decoded.blob)
+      const item = add(record, true)
+      item.localSrc = localSrc
+      item.node.inert = true
+      syncPhotos([item])
+      const thumbnail = makeThumbnail(decoded).catch(() => null)
+      async function upload() {
+        try {
+          const response = await fetch('./sketch-assets', { method: 'POST', headers: { 'content-type': decoded.type }, body: decoded.blob })
+          if (!response.ok) throw Error('Could not upload pasted image.')
+          const { asset } = await response.json()
+          if (typeof asset !== 'string' || !asset) throw Error('Missing uploaded image.')
+          record.asset = asset
+        } catch {
+          failedUploads.add(upload)
+          updateNotice()
+          return
+        }
+        record.parentId = regionHierarchy().regionAt(x, y, filterKey)?.record.id ?? null
+        item.pending = false
+        item.node.inert = false
+        item.node.removeAttribute('data-draft')
+        refreshStructure()
+        if (!item.node.hidden && !gesture && !tool && selected === priorSelection &&
+            document.body.matches('[data-expanded]:not([data-variant-review])') && select(item)) {
+          item.node.focus({ preventScroll: true })
+        }
+        commit()
+        // The original is durable. Thumbnail failure only changes what the mip URL serves.
+        try {
+          const mip = await thumbnail
+          if (mip) await fetch('./sketch-assets?mipFor=' + record.asset, { method: 'POST', body: mip })
+        } catch { /* The server falls back to the original. */ }
+        finally {
+          delete item.localSrc
+          if (item.node.isConnected) syncPhotos([item])
+          URL.revokeObjectURL(localSrc)
+        }
+      }
+      await upload()
     } catch (error) {
       announce(error.message || 'Could not paste image onto the canvas.')
     }
@@ -950,8 +1055,11 @@ export function connectSketch({
     get selectedKeys() { return new Set([...picked].map(item => item.surface.key)) },
     project(view) {
       if (!objects.size) return
-      projectLayer(view)
-      syncScale(view.scale)
+      projectLayer(view, false)
+      if (map?.hasAttribute('data-gesturing')) return
+      // Preset changes are discrete and their hit targets must resize immediately.
+      if (map) syncScale(view.scale)
+      scheduleSettle(view.scale)
     },
     get dragging() { return Boolean(gesture) },
     leave() {

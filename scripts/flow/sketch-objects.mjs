@@ -119,13 +119,20 @@ export function draw(record, node) {
       node.style.borderWidth = record.weight + 'px'
       node.style.setProperty('--sketch-stroke', record.weight + 'px')
       if (record.kind === 'rectangle' || record.kind === 'image') node.style.borderRadius = record.radius + 'px'
-      if (record.kind === 'image') {
-        const media = node.querySelector('.sketch-image-media')
-        const src = './sketch-assets/' + record.asset
-        if (media && media.getAttribute('src') !== src) media.setAttribute('src', src)
-      }
     }
   }
+}
+
+export function syncSketchImageMedia(node, record, { visible, onScreenMaxPx, keepLoaded = false, localSrc = record._localSrc }) {
+  if (record.kind !== 'image') return
+  const media = node.firstElementChild
+  if (media.dataset.asset !== record.asset && record.asset) media.dataset.asset = record.asset
+  if (!visible) {
+    if (!keepLoaded && media.hasAttribute('src')) media.removeAttribute('src')
+    return
+  }
+  const src = localSrc || './sketch-assets/' + record.asset + (onScreenMaxPx <= 640 ? '?mip=512' : '')
+  if (media.getAttribute('src') !== src) media.src = src
 }
 
 export function createRecord(kind, x, y) {
@@ -153,7 +160,9 @@ export function createSketchNode(record) {
     media.className = 'sketch-image-media'
     media.alt = ''
     media.draggable = false
-    media.src = './sketch-assets/' + record.asset
+    media.dataset.asset = record.asset ?? ''
+    media.decoding = 'async'
+    media.loading = 'lazy'
     node.append(media)
   }
   if (isSegment(record.kind)) node.append(segmentNode())
