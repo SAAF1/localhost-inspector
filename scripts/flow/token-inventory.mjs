@@ -13,8 +13,8 @@ export function detectStyling(repoRoot) {
   return project.styling
 }
 
-export function scanTokens(repoRoot, { allowedList } = {}) {
-  const project = inspectProject(repoRoot)
+export function scanTokens(repoRoot, { allowedList, readRoot } = {}) {
+  const project = inspectProject(repoRoot, readRoot)
   const reader = themeReader(project), variables = cssVariables(project)
   const mui = project.styling.mui ? muiThemes(project, reader) : { themes: [], ramps: [], tokens: [] }
   const config = project.styling.tailwind?.major === 3 ? configTokens(project, reader, variables) : []

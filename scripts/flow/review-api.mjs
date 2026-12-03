@@ -1,10 +1,9 @@
 import { randomUUID } from 'node:crypto'
-import { lstatSync } from 'node:fs'
-import { readdir, readFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { lazyReviewContext } from './review-context-summary.mjs'
+import { addDesignSystemComment, buildDesignSystemSheet, designSystemGuidance, setDesignSystemVerdict } from './design-system-verdicts.mjs'
 import { canvasVariants } from './canvas.mjs'
 import { getVariantContext, listVariantContexts } from './context-docs.mjs'
-import { listSectionOrientations, parseSectionMarkdown, readQueueState, SECTION_LIMITS, SECTIONS_DIR, setSectionSettled } from './section-docs.mjs'
+import { listSectionOrientations, readQueueState, setSectionSettled } from './section-docs.mjs'
 import {
   addVariantComment, deleteVariantComment, recordVariantFocus, toggleCommentReaction,
 } from './variant-feedback.mjs'
@@ -40,132 +39,52 @@ export async function readJsonBody(request) {
   }
 }
 
-async function orientations(directory) {
-  const dir = join(directory, SECTIONS_DIR)
-  const entries = await readdir(dir, { withFileTypes: true }).catch(error => {
-    if (error.code !== 'ENOENT') throw error
-    return []
-  })
-  const docs = await Promise.all(entries.filter(e => e.isFile() && e.name.endsWith('.md')).map(async e => {
-    try {
-      const file = join(dir, e.name)
-      const info = lstatSync(file)
-      if (info.isFile() && info.size <= SECTION_LIMITS.maxBytes) return parseSectionMarkdown(await readFile(file, 'utf8'))
-    } catch { /* The existing orientations list skips unreadable documents. */ }
-    return null
-  }))
-  return docs.filter(Boolean)
+function sameOriginJson(request, origin) {
+  return request.headers.origin === origin && request.headers['content-type']?.split(';')[0].trim() === 'application/json'
 }
 
-function contextRow({ doc, route: _route, ...row }) {
-  return { ...row, question: doc?.question ?? null, decisionNeeded: doc?.decisionNeeded ?? null,
-    derivedFrom: doc?.derivedFrom ?? null, docRevision: doc?.docRevision ?? null }
-}
-
-function marksStamp(directory, id) {
-  const [owner, step] = id.split('~')
-  const path = join(directory, 'variants', owner, ...(step ? ['steps', step] : []), 'marks.json')
-  const info = lstatSync(path, { throwIfNoEntry: false })
-  return info && [info.ino, info.size, info.ctimeMs, info.mtimeMs].join(':')
-}
-
-function normalizedSectionKey(raw) {
-  if (raw === null) return null
-  try {
-    const pair = JSON.parse(raw.replace(/^section:(?=\[)/, ''))
-    if (Array.isArray(pair) && pair.length === 2 && pair.every(part => typeof part === 'string')) return JSON.stringify(pair)
-  } catch { /* A plain display name can also select a section. */ }
-  return null
-}
-
-function lazyReviewContext(directory, getRows) {
-  // Only retain aggregates for files already read on demand. A legacy marks file
-  // has no separate count. Null reports that explicitly until its section opens.
-  const known = new Map()
-  return async function read(rawKey) {
-    const anchoredKey = normalizedSectionKey(rawKey)
-    const sectionKey = anchoredKey ?? rawKey
-    const membership = sectionKey === null ? getRows() : canvasVariants(directory)
-    const [rows, docs, queue] = await Promise.all([membership, orientations(directory), readQueueState(directory)])
-    const labels = new Map()
-    if (rows.some(row => !row.section)) {
-      const map = JSON.parse(await readFile(join(directory, 'map.json'), 'utf8'))
-      for (const frame of map.frames ?? []) labels.set(frame.id, frame.label)
-    }
-    const byName = new Map(docs.map(doc => [doc.section, { ...doc, variantCount: 0 }]))
-    const counts = new Map()
-    const matching = new Set()
-    const callsigns = new Set()
-    const stamps = new Map()
-    for (const row of rows) {
-      const name = row.section || (labels.get(row.anchor) || 'Screen') + ' variants'
-      const key = JSON.stringify([row.anchor, name])
-      if (!byName.has(name)) byName.set(name, { section: name, variantCount: 0 })
-      byName.get(name).variantCount++
-      if (sectionKey !== null) {
-        if (sectionKey !== (anchoredKey ? key : name)) continue
-        if (row.id.includes('~')) matching.add(row.id.split('~')[0])
-        matching.add(row.id)
-        stamps.set(row.id, marksStamp(directory, row.id))
-        continue
-      }
-      const cached = known.get(row.id)
-      if (cached && marksStamp(directory, row.id) !== cached.stamp) known.delete(row.id)
-      const summary = known.get(row.id)
-      const prior = counts.get(key)
-      counts.set(key, prior === null || !summary ? null : (prior ?? 0) + summary.count)
-      for (const name of summary?.callsigns ?? []) callsigns.add(name)
-    }
-    for (const [name, state] of Object.entries(queue.sections)) {
-      if (name.startsWith('[')) continue
-      const section = byName.get(name) ?? { section: name, variantCount: 0 }
-      section.settledAt = state?.settledAt ?? null
-      byName.set(name, section)
-    }
-    const sections = [...byName.values()].sort((a, b) => a.section.localeCompare(b.section))
-    const base = { sections, queueState: queue.sections }
-    if (sectionKey === null) return { ...base, summaryOnly: true, variants: [], variantCount: rows.length,
-      markCountsBySection: Object.fromEntries(counts), usedCallsigns: [...callsigns] }
-
-    const snapshotMap = await readSnapshotDigests(directory)
-    async function hydrate(id) {
-      const item = contextRow(await getVariantContext(directory, id))
-      if (item.kind === 'flow') return item
-      const { marks, disposition, comments } = await readVariantMarks(directory, id, { snapshotMap })
-      const names = marks.map(mark => mark.callsign).filter(Boolean)
-      for (const name of names) callsigns.add(name)
-      if (stamps.get(id) === marksStamp(directory, id)) {
-        known.set(id, { stamp: stamps.get(id), count: marks.length, callsigns: names })
-      }
-      return { ...item, marks, comments, disposition }
-    }
-    const ids = [...matching]
-    const variants = []
-    for (let i = 0; i < ids.length; i += 32) {
-      variants.push(...await Promise.all(ids.slice(i, i + 32).map(hydrate)))
-    }
-    return { ...base, sectionKey, variants, usedCallsigns: [...callsigns] }
-  }
-}
-
-export function createReviewApi(canvasDir, getRows = () => canvasVariants(canvasDir)) {
+export function createReviewApi(canvasDir, getRows = () => canvasVariants(canvasDir), appRoot) {
   const lazyContext = lazyReviewContext(canvasDir, getRows)
   return async function handleReviewApi(request, response, origin, route, url) {
+    if (['api/design-system', 'api/design-system/verdict', 'api/design-system/comment'].includes(route)) {
+      const read = route === 'api/design-system'
+      if (request.method !== (read ? 'GET' : 'POST')) return reply(response, 405, { ok: false, error: 'Method not allowed' })
+      if (!read && !sameOriginJson(request, origin)) return reply(response, 403, { ok: false, error: 'Expected a same-origin JSON request' })
+      if (!appRoot) return reply(response, 404, { ok: false, error: 'No app directory for this canvas' })
+      try {
+        const payload = read ? null : await readJsonBody(request)
+        const sheet = await buildDesignSystemSheet(canvasDir, appRoot)
+        if (read) return reply(response, 200, { ok: true, value: sheet })
+        const section = sheet.sections.find(row => row.sourceGroup === payload?.targetId)
+        const item = sheet.sections.some(row => row.items.some(i => i.id === payload?.targetId))
+        if (route.endsWith('/comment')) {
+          if (!item && !section) throw Error('Unknown feedback target')
+          const thread = await addDesignSystemComment(canvasDir, payload)
+          return reply(response, 200, { ok: true, value: thread })
+        }
+        if (payload?.targetType === 'section' ? !section : !item) throw Error('Unknown verdict target')
+        if (section && payload.knownItems === undefined) payload.knownItems = section.items.map(i => i.id)
+        await setDesignSystemVerdict(canvasDir, payload)
+        return reply(response, 200, { ok: true, value: await buildDesignSystemSheet(canvasDir, appRoot) })
+      } catch (error) {
+        return reply(response, error.status ?? 400, { ok: false, error: error.message })
+      }
+    }
     if (route === 'review-context') {
       if (request.method !== 'GET') { reply(response, 405, { ok: false, error: 'Method not allowed' }); return }
       const id = url.searchParams.get('id')
       try {
+        if (!id && (url.searchParams.has('section') || url.searchParams.get('summary') === '1')) {
+          const value = await lazyContext(url.searchParams.get('section'))
+          return reply(response, 200, { ok: true, value })
+        }
+        const guidance = appRoot ? { designSystem: await designSystemGuidance(canvasDir, appRoot) } : {}
         if (id) {
           const [context, marks] = await Promise.all([
             getVariantContext(canvasDir, id),
             readVariantMarks(canvasDir, id).catch(() => null),
           ])
-          reply(response, 200, { ok: true, value: { ...context, ...(marks ? { marks } : {}) } })
-          return
-        }
-        if (url.searchParams.has('section') || url.searchParams.get('summary') === '1') {
-          const value = await lazyContext(url.searchParams.get('section'))
-          reply(response, 200, { ok: true, value })
+          reply(response, 200, { ok: true, value: { ...context, ...guidance, ...(marks ? { marks } : {}) } })
           return
         }
         const [sections, queueState, list, snapshotMap, usedCallsigns] = await Promise.all([
@@ -180,7 +99,7 @@ export function createReviewApi(canvasDir, getRows = () => canvasVariants(canvas
           const marks = await readVariantMarks(canvasDir, item.id, { snapshotMap })
           return { ...item, disposition: marks.disposition, marks: marks.marks, comments: marks.comments }
         }))
-        reply(response, 200, { ok: true, value: { sections, queueState: queueState.sections, variants, usedCallsigns: [...usedCallsigns] } })
+        reply(response, 200, { ok: true, value: { ...guidance, sections, queueState: queueState.sections, variants, usedCallsigns: [...usedCallsigns] } })
       } catch (error) {
         reply(response, 400, { ok: false, error: error.message })
       }
@@ -203,8 +122,7 @@ export function createReviewApi(canvasDir, getRows = () => canvasVariants(canvas
 
     if (route === 'marks') {
       if (request.method !== 'POST') { reply(response, 405, { ok: false, error: 'Method not allowed' }); return }
-      if (request.headers.origin !== origin ||
-          request.headers['content-type']?.split(';')[0].trim() !== 'application/json') {
+      if (!sameOriginJson(request, origin)) {
         reply(response, 403, { ok: false, error: 'Expected a same-origin JSON request' })
         return
       }

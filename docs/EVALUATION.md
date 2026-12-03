@@ -17,8 +17,8 @@ Record `git rev-parse --short HEAD` before testing. The tested development basel
 ## Check whether your project fits
 
 1. **Workstation.** The demonstrated setup uses macOS, Node.js 22.13 or newer, and desktop Chrome with unpacked Manifest V3 extensions permitted. Check your browser policy and whether the local Node helper can run.
-2. **Development server.** Use an app served over HTTP at `127.0.0.1` and leave port `5188` free for the helper. The helper checks that a single listening process has the connected working copy as its working directory. In a monorepo, check the actual server process before choosing a directory. Containers, reverse proxies, remote servers, and embedded app frames need their own qualification.
-3. **Design-system source.** Trace the running app's stylesheet imports to the maintained source. The current registration commands take an explicit list of CSS names in a stylesheet inside the connected working copy. If the source is a package, confirm where the runtime names are declared and whether that file meets the working-copy boundary. Evaluate a package or generated output on its own evidence.
+2. **Development server.** Use an app served over HTTP at `127.0.0.1` and leave port `5188` free for the helper. The helper requires a single listening process. Its working directory must be the bound app directory or the repository root explicitly supplied at binding. For example, from a monorepo root, run `node local-helper.mjs "$state" bind 5173 apps/web --repo .`. Containers, reverse proxies, remote servers, and embedded app frames need their own qualification.
+3. **Design-system source.** Trace the running app's stylesheet imports to the maintained source. The registration commands take an explicit list of names in a stylesheet. Paths start at the app directory and may reach shared packages inside the bound repository. For example, an app in `apps/web` can register `../../packages/ui/src/theme.css`. Direct source apply stays scoped to the app directory. Evaluate a package or generated output on its own evidence.
 4. **Source ownership.** Pick a real task where you can identify the intended edit and a neighboring instance that should stay the same. Check whether the value belongs to this source use, a parent layout, a repeated template, or a shared component definition.
 
 A useful evaluation report marks each check as passed, blocked, or still unknown, records the evidence, and names any extra steps the evaluator had to take.
@@ -60,6 +60,15 @@ With the helper running, submit a JSON file using `node local-helper.mjs "$state
 ```
 
 Accepted verdicts are `use`, `phase-out`, `ignore`, and `decide-later`. A `phase-out` row may include a `replaceWith` token ID from the same category. The handoff includes the resolved policy and its revision for source guidance.
+
+### Review components and tokens on a canvas
+
+On a running canvas preview, fetch `GET /__inspector-flow/api/design-system`. Each section has a `sourceGroup` and an `items` array. Use those returned identifiers for decisions. The sheet also reports duplicate component names, icon usage, hand-built controls, and detected styling systems.
+
+Send same-origin JSON to `POST /__inspector-flow/api/design-system/verdict` with `targetType` (`section` or `item`), `targetId`, and `bucket`. A phase-out decision can include `replaceWith`. An optional `note` adds a dated thread entry with a verdict badge. A section review records the current item IDs by default. Send `knownItems` to record the exact IDs the reviewer saw. New arrivals inherit the section verdict and carry `isNew: true`. Item verdicts take precedence.
+
+Send `targetId`, `text`, and `author` to `POST /__inspector-flow/api/design-system/comment` to append feedback and receive the updated thread. The author can be `human`, `agent`, or an object with `role` and `name`. The full `review-context` response includes `designSystem.use`, `phaseOut`, and `decideLater`. Phase-out guidance carries the replacement and latest applicable human note. Decisions and threads persist in the canvas's `design-system-verdicts.json`.
+
 
 ## Follow a saved edit into source
 

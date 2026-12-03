@@ -86,7 +86,7 @@ function reviewRows() {
   }
   return reviewCatalog
 }
-const reviewApi = durableCanvas && comparison?.role !== 'proposal' && createReviewApi(mapRoot, reviewRows)
+const reviewApi = durableCanvas && comparison?.role !== 'proposal' && createReviewApi(mapRoot, reviewRows, appRoot)
 if (reviewApi) {
   watchVariants()
   // The first map and review requests share the canonical manifests. Prepare
@@ -242,7 +242,7 @@ async function serve(request, response) {
   if (sketches && path === flowPath + 'sketches.json') return sketches(request, response, origin)
   if (sketchAssets && path === flowPath + 'sketch-assets') return sketchAssets(request, response, origin)
   if (sketchAssets && path.startsWith(flowPath + 'sketch-assets/')) return sketchAssets(request, response, origin, path.slice((flowPath + 'sketch-assets/').length))
-  if (reviewApi && (path === flowPath + 'review-context' || path === flowPath + 'marks-trail')) {
+  if (reviewApi && (path === flowPath + 'review-context' || path === flowPath + 'marks-trail' || path.startsWith(flowPath + 'api/design-system'))) {
     return reviewApi(request, response, origin, path.slice(flowPath.length), url)
   }
   if (editor && reviewApi && path === flowPath + 'marks') {

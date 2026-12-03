@@ -71,7 +71,7 @@ function resolved(inventory, seeds, saved) {
 }
 
 export async function readTokenPolicy(stateDir, binding, registrations, patch) {
-  const inventory = scanTokens(binding.source)
+  const inventory = scanTokens(binding.source, { readRoot: binding.repoRoot ?? binding.source })
   const seeds = registeredCandidates(inventory, registrations)
   const registeredIds = seeds.map(row => row.id)
   const path = join(stateDir, binding.id + '-tokens.json')

@@ -29,7 +29,7 @@ const catalogKinds = new Map([
   ['register-text-styles', 'text-styles'],
 ])
 if (!root || (!['bind', 'status', 'handoff', 'token-policy', 'proposal-readiness', 'complete', 'serve', 'register-button-size', 'copy-registrations', 'visual-evidence'].includes(mode) && !catalogKinds.has(mode))) {
-  throw Error('Usage: local-helper.mjs <state-dir> bind <port> <repo-dir> | register-colors/register-spacing/register-font-families/register-text-styles <port> <relative.css> <name>... | register-button-size <port> <target-key> <relative-source> | copy-registrations <original-port> <proposal-port> | status | token-policy <port> [verdicts.json] | handoff <port> | complete <port> <report.json> | visual-evidence <port> on|off | serve')
+  throw Error('Usage: local-helper.mjs <state-dir> bind <port> <app-dir> [--repo <repo-root>] | register-colors/register-spacing/register-font-families/register-text-styles <port> <relative.css> <name>... | register-button-size <port> <target-key> <relative-source> | copy-registrations <original-port> <proposal-port> | status | token-policy <port> [verdicts.json] | handoff <port> | complete <port> <report.json> | visual-evidence <port> on|off | serve')
 }
 if (!['handoff', 'proposal-readiness', 'complete'].includes(mode)) await mkdir(root, { recursive: true, mode: 0o700 })
 const configPath = join(root, 'bindings.json')
@@ -54,7 +54,22 @@ function originFor(port) {
   }
   return 'http://127.0.0.1:' + port
 }
+function isInside(root, path) {
+  const child = relative(root, path)
+  return child !== '..' && !child.startsWith('..' + sep) && !isAbsolute(child)
+}
+
+async function readableRoot(binding) {
+  const repoRoot = binding.repoRoot ?? binding.source
+  if (await realpath(repoRoot) !== repoRoot || await realpath(binding.source) !== binding.source ||
+      !isInside(repoRoot, binding.source) || !(await stat(binding.source)).isDirectory()) {
+    throw Error('Expected repo root to be an ancestor of the connected app directory')
+  }
+  return repoRoot
+}
+
 async function verify(binding) {
+  const repoRoot = await readableRoot(binding)
   const port = new URL(binding.origin).port
   const listener = await exec('/usr/sbin/lsof', ['-nP', '-iTCP:' + port, '-sTCP:LISTEN', '-t'], { timeout: 1500 })
     .catch(() => { throw Error('No verified development server on this port') })
@@ -62,16 +77,21 @@ async function verify(binding) {
   if (pids.length !== 1 || !/^\d+$/.test(pids[0])) throw Error('Multiple or unknown listeners')
   const proc = await exec('/usr/sbin/lsof', ['-a', '-p', pids[0], '-d', 'cwd', '-Fn'], { timeout: 1500 })
   const path = proc.stdout.split('\n').find(line => line.startsWith('n'))?.slice(1)
-  if (!path || await realpath(path) !== binding.source) throw Error('This port is serving a different working copy')
+  const cwd = path && await realpath(path)
+  if (cwd !== binding.source && cwd !== repoRoot) throw Error('This port is serving a different working copy')
 }
 if (mode === 'bind') {
-  const [port, path] = args
+  const [port, path, flag, repo] = args
+  if (!(args.length === 2 || (args.length === 4 && flag === '--repo'))) {
+    throw Error('Expected bind <port> <app-dir> [--repo <repo-root>]')
+  }
   const origin = originFor(port)
   const source = await realpath(path)
   const bindings = await read(configPath, {})
   const existing = bindings[origin]
   if (existing && existing.source !== source) throw Error('This port is already paired to a different working copy')
   const binding = existing ?? { id: randomUUID(), origin, source }
+  if (repo) binding.repoRoot = await realpath(repo)
   await verify(binding)
   bindings[origin] = binding
   await atomic(configPath, bindings)
@@ -89,7 +109,7 @@ async function verifyCatalog(binding, catalog, kind) {
   }
   const file = await realpath(resolve(binding.source, source))
   const child = relative(binding.source, file)
-  if (!child || child === '..' || child.startsWith('..' + sep) || isAbsolute(child)) {
+  if (!child || !isInside(await readableRoot(binding), file)) {
     throw Error('Variable source must be inside the connected working copy')
   }
   const info = await stat(file)
@@ -358,7 +378,7 @@ const sourceApply = createSourceApplyManager({
   },
 })
 function verifyRead(binding) {
-  const key = JSON.stringify([binding.origin, binding.id, binding.source])
+  const key = JSON.stringify([binding.origin, binding.id, binding.source, binding.repoRoot])
   if (!pendingVerifications.has(key)) {
     pendingVerifications.set(key, verify(binding).finally(() => pendingVerifications.delete(key)))
   }
@@ -387,7 +407,7 @@ async function handle(message) {
     const catalog = await readCatalog(binding)
     if (!catalog) return null
     const { source, names, file } = catalog
-    const canCreate = await access(file, constants.W_OK).then(() => true, () => false)
+    const canCreate = isInside(binding.source, file) && await access(file, constants.W_OK).then(() => true, () => false)
     return { source, names, canCreate }
   }
   if (message.type === 'fontFamilyCatalog') {
@@ -408,7 +428,7 @@ async function handle(message) {
   if (message.type === 'textStyleCatalog') {
     const catalog = await readCatalog(binding, 'text-styles')
     if (!catalog) return null
-    const canCreate = await access(catalog.file, constants.W_OK).then(() => true, () => false)
+    const canCreate = isInside(binding.source, catalog.file) && await access(catalog.file, constants.W_OK).then(() => true, () => false)
     return { source: catalog.source, names: catalog.names, canCreate, canCreateDefinition: canCreate }
   }
   if (message.type === 'check') return { id: binding.id, visualEvidence: binding.visualEvidence === true }
