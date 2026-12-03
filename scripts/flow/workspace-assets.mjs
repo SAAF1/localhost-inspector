@@ -30,6 +30,9 @@ const assets = new Map([
   ['variant-overview.mjs', ['variant-overview.mjs', 'text/javascript']],
   ['variant-window.mjs', ['variant-window.mjs', 'text/javascript']],
   ['variant-warmup.mjs', ['variant-warmup.mjs', 'text/javascript']],
+  ['live-residency.mjs', ['live-residency.mjs', 'text/javascript']],
+  ['virtual-list.mjs', ['virtual-list.mjs', 'text/javascript']],
+  ['canvas-find.mjs', ['canvas-find.mjs', 'text/javascript']],
   ['proposal-view.mjs', ['proposal-view.mjs', 'text/javascript']],
   ['preview-wheel.mjs', ['preview-wheel.mjs', 'text/javascript']],
   ['linked-frame.html', ['linked-frame.html', 'text/html']],
@@ -94,7 +97,7 @@ const previewAssets = new Set(['inventory-ui.mjs', 'panel-styles.js', 'menu.js',
   'variables-panel.js', 'policy.js', 'authored-styles.js', 'text-style-values.js', 'color-bindings.js', 'solid-color-picker.js',
   'spacing-gap.js', 'grid-tracks.js', 'grid.js', 'variables-audit.js', 'sidebar.css', 'color-preview.mjs', 'spacing-preview.mjs', 'inspector-request.mjs', 'variant-editor.html', 'variant-editor.mjs', 'variant-runtime.mjs', 'component-preview.js',
   'inter-latin.woff2', 'preview-wheel.mjs', 'variant-inspection.mjs', 'variant-layers.mjs',
-  'variant-layers.html', 'workspace-layers.mjs', 'workspace-layer-row.mjs', 'workspace-layer-hover.mjs', 'workspace-layer-flows.mjs', 'workspace-layer-details.mjs', 'workspace-layers.css', 'tokens.js', 'styles.js',
+  'variant-layers.html', 'virtual-list.mjs', 'workspace-layers.mjs', 'workspace-layer-row.mjs', 'workspace-layer-hover.mjs', 'workspace-layer-flows.mjs', 'workspace-layer-details.mjs', 'workspace-layers.css', 'tokens.js', 'styles.js',
   'icons.js', 'dom.js', 'tooltip.js'].map(name => flowPath + name))
 
 export function servePreviewAsset(path, response) {
