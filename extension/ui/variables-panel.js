@@ -143,7 +143,7 @@
     return row
   }
 
-  ui.createVariablesPanel = ({ onReveal, currentPageId, onCreateTextStyle, onSpacingPreview, onColorPreview, onTextTargets, onDetailChange, onOpenProject, onInventoryOpen, renderLayers } = {}) => {
+  ui.createVariablesPanel = ({ onReveal, currentPageId, onCreateTextStyle, onSpacingPreview, onColorPreview, onTextTargets, onDetailChange, onOpenProject, onInventoryOpen, renderLayers, onXRay } = {}) => {
     const element = ui.element('section', 'li-variables')
     element.setAttribute('aria-label', 'Variables')
     const styles = ui.element('style', '', ui.variablesStyles)
@@ -200,6 +200,8 @@
     let syncTypeSelection
     let selectedHit = null
     let revealRequest = 0
+    let xray = false
+    let xrayLens = null
 
     let popup = null
     let popupEntry = null
@@ -331,6 +333,7 @@
       const title = ui.element('h2')
       title.append(trigger)
       top.append(title)
+      if (file && onXRay) top.append(xrayToggle())
       if (category === 'color') {
         const sort = menuTrigger(ui.action('Sort colors by ' + colorOrder, 'launcherSliders', () => {
           openMenu(sort, colorOrders, colorOrder, key => {
@@ -342,6 +345,27 @@
       }
       body.append(top)
       return top
+    }
+
+    // X-Ray outlines the live screen for the chosen lens only. Layers has no lens.
+    function xrayToggle() {
+      const button = ui.action('X-Ray', 'eye', () => {
+        xray = !xray
+        render()
+        body.querySelector('.li-xray-toggle')?.focus({ preventScroll: true })
+      }, category === 'layers')
+      button.classList.add('li-xray-toggle')
+      button.setAttribute('aria-pressed', String(xray && category !== 'layers'))
+      ui.setTooltip(button, category === 'layers' ? 'Choose Components, Text styles, Colors, or Spacing to use X-Ray' :
+        'Toggle X-Ray overlay for active lens')
+      return button
+    }
+
+    function syncXRay() {
+      const lens = file && xray && category !== 'layers' ? category : null
+      if (lens === xrayLens) return
+      xrayLens = lens
+      onXRay?.(lens)
     }
 
     function projectJump(entry) {
@@ -694,6 +718,7 @@
       if (category !== 'layers') addCollapseControl(entry)
       else body.classList.remove('li-list-folded')
       body.scrollTop = scroll
+      syncXRay()
     }
 
     function setScope(pageId) {
@@ -759,6 +784,7 @@
         }
       },
       dispose() {
+        if (xrayLens) onXRay?.(xrayLens = null)
         renderLayers?.(null)
         closeMenu()
         clearPreview()

@@ -49,6 +49,7 @@ const assets = new Map([
   ['grid-tracks.js', ['../../extension/grid-tracks.js', 'text/javascript']],
   ['color-preview.mjs', ['color-preview.mjs', 'text/javascript']],
   ['spacing-preview.mjs', ['spacing-preview.mjs', 'text/javascript']],
+  ['screen-xray.mjs', ['screen-xray.mjs', 'text/javascript']],
   ['variant-review.mjs', ['variant-review.mjs', 'text/javascript']],
   ['variant-review.css', ['variant-review.css', 'text/css']],
   ['mark-callsigns.mjs', ['mark-callsigns.mjs', 'text/javascript']],

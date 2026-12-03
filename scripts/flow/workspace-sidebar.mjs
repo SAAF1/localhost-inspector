@@ -6,6 +6,7 @@ import { isolateColor } from './color-preview.mjs'
 import { previewSpacing } from './spacing-preview.mjs'
 import './inventory-ui.mjs'
 import { createDesignSystemSheet } from './design-system-sheet.mjs'
+import { createScreenXRay, xrayHostId } from './screen-xray.mjs'
 
 const ui = window.LocalhostInspector
 
@@ -114,6 +115,9 @@ export function connectSidebar({ data, dock, getFrame, selectedRoute, livePage, 
       restoreColor = isolateColor(doc, liveScan.entries, entry.id, ui.colorChannels(entry.value))
     }
   }
+  // X-Ray draws only the lens chosen in the File dropdown, from the latest live scan.
+  const xray = createScreenXRay({ getDocument: () => getFrame().contentDocument, verdictService: Boolean(data.designSystem),
+    currentEntries: () => open && destination === 'File' && liveScan?.page.id === livePage()?.id ? liveScan.entries : null })
   let sourceComponentNames = new Map()
   const layers = createWorkspaceLayers({
     componentFor: node => ui.registeredComponentName(node) ||
@@ -156,6 +160,7 @@ export function connectSidebar({ data, dock, getFrame, selectedRoute, livePage, 
     onOpenProject: openVariables,
     currentPageId: () => selectedRoute() ?? livePage()?.id,
     onColorPreview: colorPreview,
+    onXRay: lens => { xray.setLens(lens); if (lens) schedule(true) },
     onTextTargets(hits, select = false) {
       const doc = getFrame().contentDocument
       const nodes = [...new Set(hits.map(hit => hit.node))]
@@ -281,7 +286,7 @@ export function connectSidebar({ data, dock, getFrame, selectedRoute, livePage, 
       if (records.some(record => {
         if (record.target.closest?.('#localhost-inspector-outlines')) return false
         return record.type !== 'childList' || [...record.addedNodes, ...record.removedNodes]
-          .some(node => node.id !== 'localhost-inspector-spacing-preview')
+          .some(node => node.id !== 'localhost-inspector-spacing-preview' && node.id !== xrayHostId)
       })) invalidate()
     })
     doc.addEventListener('input', invalidate, true)
@@ -314,6 +319,7 @@ export function connectSidebar({ data, dock, getFrame, selectedRoute, livePage, 
     if (!data.projectName) name.textContent = doc.title || location.host
     publish()
     if (scopeChanged && destination === 'File') panel.setScope(scope)
+    xray.refresh()
   }
 
   function invalidate() {
@@ -404,7 +410,9 @@ export function connectSidebar({ data, dock, getFrame, selectedRoute, livePage, 
       panel.refreshLayers()
       readCatalog(true)
       schedule(!panel.showingLayers)
+      xray.refresh()
     } else {
+      xray.refresh()
       layers.render(null)
       panel.clearPreview()
       panel.closePopup?.()
@@ -516,6 +524,7 @@ export function connectSidebar({ data, dock, getFrame, selectedRoute, livePage, 
     },
     changed() {
       watchLayerSelection()
+      if (xray.drawn) xray.refresh()
       if (!data.projectName) name.textContent = getFrame().contentDocument?.title || location.host
       if (open) queueMicrotask(() => {
         if (!open) return

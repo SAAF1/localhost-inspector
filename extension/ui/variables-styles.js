@@ -28,6 +28,9 @@
     .li-list-folded > :is(.li-var-list,.li-var-color-group),
     .li-list-folded .li-type-uses > .li-type-use { display: none; }
     .li-variables-header > h2 { margin-inline-end: auto; }
+    .li-variables-header > h2:has(+ .li-xray-toggle) { margin-inline-end: 0; }
+    .li-variables-header > .li-xray-toggle { margin-inline-end: auto; }
+    .li-variables .li-xray-toggle[aria-pressed=true] { color: var(--li-control-selected-icon); background: var(--li-control-selected-surface); }
     .li-var-detail-nav .li-var-back { margin-inline-end: auto; }
     .li-var-detail:has(.li-type-row):is(:hover,:focus-within) { background: var(--li-field); }
     .li-variables button.li-all-text {

@@ -1,7 +1,7 @@
 (() => {
   const ui = window.LocalhostInspector ||= {}
   const sides = ['top', 'right', 'bottom', 'left']
-  const ignore = 'script,style,template,noscript,head,#localhost-inspector,#localhost-inspector-outlines,#localhost-inspector-dock,#localhost-inspector-spacing-preview'
+  const ignore = 'script,style,template,noscript,head,#localhost-inspector,#localhost-inspector-outlines,#localhost-inspector-dock,#localhost-inspector-spacing-preview,#localhost-inspector-xray'
   const reference = /^var\(\s*(--[\w-]+)(?:\s*,[^)]*)?\s*\)$/
   const cssKeys = ['font-family', 'font-size', 'font-weight', 'line-height', 'letter-spacing']
   const jsKeys = ['fontFamily', 'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing']

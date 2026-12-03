@@ -6,7 +6,7 @@ import { createLayerFlows } from './workspace-layer-flows.mjs'
 import { layerDetails } from './workspace-layer-details.mjs'
 
 // Inspector surfaces are siblings of the inspected app and never become layers.
-const ignored = 'script,style,template,noscript,#localhost-inspector,#localhost-inspector-outlines,#localhost-inspector-dock,#localhost-inspector-spacing-preview,#localhost-inspector-text-editor'
+const ignored = 'script,style,template,noscript,#localhost-inspector,#localhost-inspector-outlines,#localhost-inspector-dock,#localhost-inspector-spacing-preview,#localhost-inspector-xray,#localhost-inspector-text-editor'
 
 export function createWorkspaceLayers({ getDocument, selectNode, componentFor, getOutline, onOpenOutline, onHoverSketch, onFlowPopover, warmNavigation }) {
   const ui = window.LocalhostInspector
