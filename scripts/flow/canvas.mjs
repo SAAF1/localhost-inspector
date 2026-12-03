@@ -1,4 +1,5 @@
 import { cp, link, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, stat, writeFile, lstat } from 'node:fs/promises'
+import { statSync } from 'node:fs'
 import { createHash, randomUUID } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { homedir, tmpdir } from 'node:os'
@@ -115,6 +116,7 @@ async function add(directory, id, anchor, label, preview, route, source, section
       }
     }
     await rename(stage, join(variants, id))
+    invalidateCanvasCatalog(directory, id)
   } finally { await rm(stage, { recursive: true, force: true }) }
 }
 
@@ -175,21 +177,66 @@ async function attachSource(directory, id, source) {
   await register(join(frame, 'source.json'), { path: relative(await realpath(directory), await realpath(source)) })
 }
 
+const catalogs = new Map()
+
+export function invalidateCanvasCatalog(directory, owner) {
+  const key = resolve(directory)
+  if (!owner) { catalogs.delete(key); return }
+  const catalog = catalogs.get(key)
+  if (catalog) {
+    catalog.names = null
+    catalog.frames.delete(owner)
+  }
+}
+
+function sameFile(left, right) {
+  return left && right && left.ino === right.ino && left.size === right.size &&
+    left.mtimeMs === right.mtimeMs && left.ctimeMs === right.ctimeMs
+}
+
 export async function canvasVariants(directory, owner) {
-  const names = await readdir(join(directory, 'variants'), { withFileTypes: true })
-  const frames = await Promise.all(names.filter(item => item.isDirectory() && validId.test(item.name) && (!owner || item.name === owner)).map(async item => {
-    const frame = await json(join(directory, 'variants', item.name, 'frame.json'))
-    if (frame.id !== item.name) throw Error('Mismatched saved frame ID')
-    return frame
-  }))
-  return frames.sort((a, b) => a.created - b.created || a.id.localeCompare(b.id)).flatMap(frame => {
+  const key = resolve(directory)
+  const root = join(key, 'variants')
+  let catalog = catalogs.get(key)
+  if (!catalog) {
+    catalog = { frames: new Map() }
+    catalogs.set(key, catalog)
+  }
+  const directoryStamp = await stat(root)
+  if (!catalog.names || !sameFile(catalog.stamp, directoryStamp)) {
+    const entries = await readdir(root, { withFileTypes: true })
+    catalog.names = new Set(entries.filter(item => item.isDirectory() && validId.test(item.name)).map(item => item.name))
+    catalog.stamp = directoryStamp
+    for (const name of catalog.frames.keys()) if (!catalog.names.has(name)) catalog.frames.delete(name)
+  }
+  const names = owner ? (catalog.names.has(owner) ? [owner] : []) : [...catalog.names]
+  async function read(name) {
+    const path = join(root, name, 'frame.json')
+    const version = statSync(path)
+    const cached = catalog.frames.get(name)
+    if (sameFile(cached?.version, version)) return cached.read
+    const read = json(path).then(frame => {
+      if (frame.id !== name) throw Error('Mismatched saved frame ID')
+      return frame
+    }).catch(error => {
+      if (catalog.frames.get(name)?.read === read) catalog.frames.delete(name)
+      throw error
+    })
+    catalog.frames.set(name, { version, read })
+    return read
+  }
+  const frames = []
+  for (let i = 0; i < names.length; i += 64) {
+    frames.push(...await Promise.all(names.slice(i, i + 64).map(read)))
+  }
+  return structuredClone(frames.sort((a, b) => a.created - b.created || a.id.localeCompare(b.id)).flatMap(frame => {
     if (!frame.steps) return [frame]
     return frame.steps.map(({ key, label, route, note, reviewNote, sectionPath, respondedAt }) => {
       if (typeof key !== 'string' || !validId.test(key)) throw Error('Invalid saved flow step')
       return { id: frame.id + '~' + key, anchor: frame.anchor, section: frame.section, created: frame.created,
         label, route, note, reviewNote, sectionPath, respondedAt }
     })
-  })
+  }))
 }
 
 if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {

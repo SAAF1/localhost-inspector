@@ -1,32 +1,90 @@
+// biome-ignore-all lint/style/noExcessiveLinesPerFile: The existing browser entry point also exports the review UI controls.
 import { pickNextCallsign } from './mark-callsigns.mjs'
 import { createSplitToolControl } from './sketch-toolbar.mjs'
 
 export function createReviewStore({ getExtraCallsigns } = {}) {
   let sections = new Map()
   let queueState = new Map()
-  let variants = new Map()
-  let usedCallsigns = new Set()
+  const variants = new Map()
+  const usedCallsigns = new Set()
   let epoch = 0
 
-  async function loadAll() {
-    const requestEpoch = ++epoch
-    try {
-      const response = await fetch('./review-context', { cache: 'no-store' })
+  const loadedSections = new Set()
+  const sectionById = new Map()
+  const pending = new Map()
+  let started = false
+  let allLoaded = false
+
+  function invalidate() {
+    epoch++
+    pending.clear()
+    loadedSections.clear()
+    allLoaded = false
+  }
+
+  function load(query, sectionKey) {
+    if (pending.has(query)) return pending.get(query)
+    const current = epoch
+    async function read() {
+      const response = await fetch('./review-context' + query, { cache: 'no-store' })
       if (!response.ok) return false
       const payload = await response.json()
-      if (!payload?.ok || !payload.value || requestEpoch !== epoch) return false
-      sections = new Map((payload.value.sections ?? []).map(item => [item.section, item]))
-      queueState = new Map(Object.entries(payload.value.queueState ?? {}))
-      variants = new Map((payload.value.variants ?? []).map(item => [item.id, item]))
-      usedCallsigns = new Set(payload.value.usedCallsigns ?? [])
-      for (const item of variants.values()) {
+      if (!payload?.ok || !payload.value || current !== epoch) return false
+      const value = payload.value
+      sections = new Map((value.sections ?? []).map(item => [item.section, item]))
+      queueState = new Map(Object.entries(value.queueState ?? {}))
+      if (!query) {
+        variants.clear()
+        allLoaded = true
+        sectionById.clear()
+      }
+      if (sectionKey !== undefined) {
+        for (const [id, key] of sectionById) {
+          if (key !== sectionKey) continue
+          variants.delete(id)
+          sectionById.delete(id)
+        }
+        loadedSections.add(sectionKey)
+      }
+      for (const item of value.variants ?? []) {
+        variants.set(item.id, item)
+        if (sectionKey !== undefined) sectionById.set(item.id, sectionKey)
         for (const mark of item.marks ?? []) if (mark.callsign) usedCallsigns.add(mark.callsign)
       }
+      for (const name of value.usedCallsigns ?? []) usedCallsigns.add(name)
       for (const name of getExtraCallsigns?.() ?? []) if (name) usedCallsigns.add(name)
       return true
-    } catch {
-      return false
     }
+    const request = read().catch(() => false).finally(() => {
+      if (pending.get(query) === request) pending.delete(query)
+    })
+    pending.set(query, request)
+    return request
+  }
+
+  function refresh() {
+    started = true
+    invalidate()
+    return load('?summary=1')
+  }
+
+  function ensureAllLoaded() {
+    if (allLoaded) return Promise.resolve(true)
+    if (!pending.has('')) invalidate()
+    return load('')
+  }
+
+  function ensureSectionLoaded(key) {
+    if (allLoaded || loadedSections.has(key)) return Promise.resolve(true)
+    if (pending.has('')) return pending.get('')
+    return load('?section=' + encodeURIComponent(key), key)
+  }
+
+  // Older views use loadAll for both workspace boot and explicit review refreshes.
+  function loadAll() {
+    if (!started) return refresh()
+    if (!pending.has('')) invalidate()
+    return load('')
   }
 
   async function mutateMark(body) {
@@ -39,7 +97,7 @@ export function createReviewStore({ getExtraCallsigns } = {}) {
     if (!response.ok || !payload?.ok) throw Error(payload?.error || 'Failed to save feedback.')
     const { variantId, action } = body
     if (action === 'focus') return { value: payload.value }
-    epoch++
+    invalidate()
     if (action === 'settleSection') {
       const key = payload.value?.sectionKey ?? body.sectionKey ?? payload.value?.section ?? body.section
       const name = payload.value?.section ?? body.section ?? key
@@ -67,7 +125,7 @@ export function createReviewStore({ getExtraCallsigns } = {}) {
   }
 
   return {
-    loadAll,
+    loadAll, refresh, ensureSectionLoaded, ensureAllLoaded,
     mutateMark,
     nextCallsign() {
       const name = pickNextCallsign(usedCallsigns)
