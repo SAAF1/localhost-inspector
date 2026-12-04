@@ -91,7 +91,7 @@
       note.toggleAttribute('data-error', error)
     }
 
-    let pendingCount = 0, snapshots = [], supported = false, applying = false
+    let pendingCount = 0, snapshots = [], supported = false, applying = false, autoSave = true
     let pollTimer = null, watchedTargets = [], expandedId = null, userInHistory = false
     let expectedTargets = 0
     const compare = get('clear')
@@ -247,13 +247,15 @@
       stepsWrap.hidden = !pendingCount && !applying
       const remaining = Math.max(0, AUTO_SAVE_THRESHOLD - pendingCount)
       autoLabel.textContent = applying ? 'Saving…'
+        : !autoSave ? 'Manual save'
         : remaining > 0 ? `Saves in ${remaining} edit${remaining === 1 ? '' : 's'}` : 'Ready to save'
+      stepsWrap.hidden = !autoSave || (!pendingCount && !applying)
       autoMeta.hidden = !pendingCount && !applying
       applyBtn.hidden = !pendingCount && !applying
       applyBtn.disabled = applying || comparing() || !pendingCount
       applyBtn.textContent = applying ? 'Saving…' : 'Save now'
 
-      if (localIncrease && pendingCount >= AUTO_SAVE_THRESHOLD && !applying && !comparing()) {
+      if (autoSave && localIncrease && pendingCount >= AUTO_SAVE_THRESHOLD && !applying && !comparing()) {
         void startApply()
       }
     }
@@ -347,16 +349,19 @@
     }
 
     applyBtn.onclick = () => void startApply()
-    async function checkStatus() {
+    async function checkStatus({ clearError = false } = {}) {
       try {
         const result = await send({ type: 'applyStatus' })
         supported = result?.supported === true
+        if (typeof result?.autoSave === 'boolean') autoSave = result.autoSave
         snapshots = Array.isArray(result?.snapshots) ? result.snapshots : []
         if (supported && result?.status === 'applying') {
           applying = true
           emitApplying(true)
           report('Saving changes in background…')
           schedulePoll()
+        } else if (clearError && !applying) {
+          report('')
         }
         sync(pendingCount)
       } catch { supported = false; sync(pendingCount) }
@@ -370,6 +375,6 @@
     }).observe(compare, { attributes: true, attributeFilter: ['aria-pressed'] })
     window.addEventListener('pagehide', stopPolling)
     sync(0)
-    return { sync, checkStatus }
+    return { sync, checkStatus, isSupported: () => supported }
   }
 })()

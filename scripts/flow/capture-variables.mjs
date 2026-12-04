@@ -3,7 +3,7 @@ import { readFile, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { setTimeout as pause } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
-import { chromium } from 'playwright'
+import { launchBrowser } from './browser-launch.mjs'
 import { standaloneAuditCatalog } from '../../token-policy.mjs'
 import { captureContext, verifyCaptureState } from './capture-previews.mjs'
 
@@ -59,7 +59,7 @@ export async function writeAudit(output, scans) {
 async function backfill(repo, output) {
   const map = JSON.parse(await readFile(join(output, 'map.json'), 'utf8'))
   if (!/^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(map.origin)) throw Error('Expected a localhost map')
-  const browser = await chromium.launch({ headless: true })
+  const browser = await launchBrowser()
   try {
     const context = await captureContext(browser, map.origin, map.viewport)
     const scan = await createAuditCapture(context, repo)

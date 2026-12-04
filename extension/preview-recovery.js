@@ -129,12 +129,31 @@
     const guarded = !key && (id || anchor)
     const rawSource = node.getAttribute('data-inspector-source')
     // This attribute can also carry React component metadata as JSON.
-    const sourceLocation = rawSource && rawSource.length <= 260 && !rawSource.includes('..') &&
+    let sourceLocation = rawSource && rawSource.length <= 260 && !rawSource.includes('..') &&
       /^[^:{\s][^:]*\.[jt]sx:\d+(?::\d+)?$/.test(rawSource) ? rawSource : undefined
+    let sourceColumnBase = sourceLocation ? 0 : undefined
+    let expectedTag
+    if (!sourceLocation && typeof ui.locateSource === 'function') {
+      const located = ui.locateSource(node)
+      const sharedUi = /(?:^|\/)(?:components\/ui|packages\/ui|lib\/ui-components|components-common)(?:\/|$)/i
+      const pick = located?.provider === 'react18-fiber'
+        ? (located.host && !sharedUi.test(located.host.file) ? located.host : located.component)
+        : located
+      if (pick?.file && Number.isInteger(pick.line) && pick.line >= 1) {
+        const formatted = pick.file + ':' + pick.line + (Number.isInteger(pick.column) ? ':' + pick.column : '')
+        if (formatted.length <= 260 && !formatted.includes('..') && /^[^:{\s][^:]*\.[jt]sx:\d+(?::\d+)?$/.test(formatted)) {
+          sourceLocation = formatted
+          sourceColumnBase = pick.columnBase === 1 ? 1 : 0
+          expectedTag = pick.name || pick.tagName
+        }
+      }
+    }
     return {
       tag: node.localName, id, key, slot: node.getAttribute('data-slot'), text,
       ...(anchor ? { anchor } : {}),
       ...(sourceLocation ? { sourceLocation } : {}),
+      ...(sourceColumnBase === 0 || sourceColumnBase === 1 ? { sourceColumnBase } : {}),
+      ...(expectedTag ? { expectedTag } : {}),
       region: guarded ? regionIdentity(node, anchor) : undefined,
       classes: guarded ? classIdentity(node) : undefined,
       context: guarded ? dataContext(node) : undefined,

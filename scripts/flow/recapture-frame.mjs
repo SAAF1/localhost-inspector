@@ -1,7 +1,7 @@
 import { readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { setTimeout as pause } from 'node:timers/promises'
-import { chromium } from 'playwright'
+import { launchBrowser } from './browser-launch.mjs'
 import { captureContext } from './capture-previews.mjs'
 import { locateTrigger } from './discover.mjs'
 import { flowRoute, observePage } from './page-state.mjs'
@@ -79,10 +79,7 @@ async function captureNow({ origin, mapRoot, route, frameId }) {
   )
   if (!frames.length) return []
   const viewport = map.viewport ?? { width: 1280, height: 800 }
-  const browser = await chromium.launch({
-    headless: true,
-    ...(process.env.INSPECTOR_BROWSER ? { executablePath: process.env.INSPECTOR_BROWSER } : {}),
-  })
+  const browser = await launchBrowser()
   const updated = []
   const updatedPreviews = new Map()
   try {

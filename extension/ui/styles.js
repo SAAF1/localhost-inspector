@@ -131,6 +131,8 @@
     .li-prop-switch::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: var(--li-muted); }
     .li-prop-switch[aria-checked="true"] { justify-content: flex-end; background: var(--li-primary-surface); border-color: transparent; }
     .li-prop-switch[aria-checked="true"]::before { background: var(--li-primary-text); }
+    .li-prop-switch:disabled { opacity: 0.45; cursor: default; }
+    #inspector-panel[aria-busy="true"] :is(.li-prop-switch, .li-component-prop .li-select) { opacity: 0.5; cursor: progress; }
     .li-row { display: flex; gap: var(--li-gap); }
     .li-stack { display: flex; flex-direction: column; gap: 4px; }
     .li-caption {

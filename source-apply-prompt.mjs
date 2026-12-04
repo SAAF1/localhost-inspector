@@ -1,6 +1,6 @@
 import { readdir, readFile, realpath, stat } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
-import { parseSourceLocation } from './source-direct-apply.mjs'
+import { isProtectedPath, parseSourceLocation } from './source-direct-apply.mjs'
 
 const ignoredSearchDirs = new Set(['node_modules', '.git', 'dist', 'build', '.next', '.nuxt', '.svelte-kit', '.turbo', 'coverage', '.cache', 'out'])
 const searchableSourceFile = /\.(tsx|jsx|ts|js|mjs|cjs|html|vue|svelte|mdx)$/i
@@ -28,16 +28,17 @@ async function readCodeSnippet(repoRoot, loc) {
   }
 }
 
-async function findTextEditHints(repoRoot, edit, { maxFiles = 600, maxMatches = 3 } = {}) {
+async function findTextEditHints(repoRoot, edit, { maxFiles = 600, maxMatches = 3, protectedDirs = [] } = {}) {
   const isTextEdit = edit?.property === 'text' || edit?.target?.kind === 'text'
   const needle = typeof edit?.before === 'string' ? edit.before.trim() : ''
-  if (!isTextEdit || needle.length < 2) return []
+  if (!isTextEdit || needle.length < 2) return { matches: [], protectedOnly: false }
   let root
-  try { root = await realpath(repoRoot) } catch { return [] }
+  try { root = await realpath(repoRoot) } catch { return { matches: [], protectedOnly: false } }
   const srcDir = join(root, 'src')
   const startDir = await stat(srcDir).then(info => (info.isDirectory() ? srcDir : root), () => root)
   const queue = [startDir]
   const matches = []
+  let protectedMatches = 0
   let scanned = 0
   while (queue.length && scanned < maxFiles && matches.length < maxMatches) {
     const dir = queue.shift()
@@ -58,20 +59,36 @@ async function findTextEditHints(repoRoot, edit, { maxFiles = 600, maxMatches = 
       if (!content) continue
       const idx = content.indexOf(needle)
       if (idx < 0) continue
+      if (isProtectedPath(root, fullPath, protectedDirs)) { protectedMatches++; continue }
       const line = content.slice(0, idx).split('\n').length
       const rel = relative(root, fullPath).split(sep).join('/')
       if (rel && !rel.startsWith('..')) matches.push({ file: rel, line, column: null })
     }
   }
-  return matches
+  return { matches, protectedOnly: matches.length === 0 && protectedMatches > 0 }
 }
 
-export async function buildFastApplyPrompt(repoRoot, edits) {
+export async function buildFastApplyPrompt(repoRoot, edits, { protectedDirs = [] } = {}) {
   const hintedFiles = new Set()
   const sections = []
+  const protectedEdits = []
   for (const edit of edits) {
     const loc = parseSourceLocation(edit.sourceLocation ?? edit.target?.sourceLocation)
-    const hints = loc ? [loc] : await findTextEditHints(repoRoot, edit)
+    let hints = []
+    if (loc) {
+      if (isProtectedPath(repoRoot, loc.file, protectedDirs)) {
+        protectedEdits.push({ id: edit.id, reason: 'protected-root' })
+        continue
+      }
+      hints = [loc]
+    } else {
+      const found = await findTextEditHints(repoRoot, edit, { protectedDirs })
+      if (found.protectedOnly) {
+        protectedEdits.push({ id: edit.id, reason: 'shared-ui-primitive' })
+        continue
+      }
+      hints = found.matches
+    }
     if (edit.pendingColor?.source) hintedFiles.add(edit.pendingColor.source)
     const snippets = []
     for (const hint of hints) {
@@ -113,5 +130,5 @@ export async function buildFastApplyPrompt(repoRoot, edits) {
     ...sections,
   ].join('\n')
 
-  return { prompt, hintedFiles: [...hintedFiles] }
+  return { prompt, hintedFiles: [...hintedFiles], protectedEdits }
 }

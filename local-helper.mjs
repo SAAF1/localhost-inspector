@@ -14,6 +14,7 @@ import { journalValidators } from './journal-records.mjs'
 import { applyJournalOperation, journalSnapshot, requireRevision } from './journal-operations.mjs'
 import { buildSourceHandoff } from './source-handoff.mjs'
 import { createSourceApplyManager, undoSnapshotWithAiFallback } from './source-apply-worker.mjs'
+import { applyComponentPropEdit, inspectComponentCallSite } from './source-prop-apply.mjs'
 import { listSnapshots } from './source-snapshots.mjs'
 import { addVisualEvidence, maxEvidenceLength, removeVisualEvidence, saveVisualEvidence } from './visual-evidence.mjs'
 
@@ -54,6 +55,14 @@ function originFor(port) {
   }
   return 'http://127.0.0.1:' + port
 }
+function canonicalOrigin(origin) {
+  if (typeof origin !== 'string') return null
+  try {
+    const parsed = new URL(origin)
+    if (parsed.protocol !== 'http:' || !['127.0.0.1', 'localhost'].includes(parsed.hostname) || !parsed.port) return null
+    return originFor(parsed.port)
+  } catch { return null }
+}
 function isInside(root, path) {
   const child = relative(root, path)
   return child !== '..' && !child.startsWith('..' + sep) && !isAbsolute(child)
@@ -91,17 +100,30 @@ async function verify(binding) {
   return null
 }
 if (mode === 'bind') {
-  const [port, path, flag, repo] = args
-  if (!(args.length === 2 || (args.length === 4 && flag === '--repo'))) {
-    throw Error('Expected bind <port> <app-dir> [--repo <repo-root>]')
+  const [port, path, ...rest] = args
+  let repo, replace = false, noAi = false
+  const protectedDirs = []
+  for (let i = 0; i < rest.length; i++) {
+    const flag = rest[i]
+    if (flag === '--repo' && rest[i + 1]) repo = rest[++i]
+    else if (flag === '--protected' && rest[i + 1]) protectedDirs.push(rest[++i])
+    else if (flag === '--replace') replace = true
+    else if (flag === '--no-ai') noAi = true
+    else throw Error('Expected bind <port> <app-dir> [--repo <repo-root>] [--replace] [--no-ai]')
   }
+  if (!port || !path) throw Error('Expected bind <port> <app-dir> [--repo <repo-root>] [--replace] [--no-ai]')
   const origin = originFor(port)
   const source = await realpath(path)
   const bindings = await read(configPath, {})
   const existing = bindings[origin]
-  if (existing && existing.source !== source) throw Error('This port is already paired to a different working copy')
-  const binding = existing ?? { id: randomUUID(), origin, source }
+  if (existing && existing.source !== source && !replace) {
+    throw Error('This port is already paired to a different working copy')
+  }
+  const replacing = Boolean(existing && replace)
+  const binding = (!existing || replacing) ? { id: randomUUID(), origin, source } : existing
   if (repo) binding.repoRoot = await realpath(repo)
+  if (noAi) binding.allowAiFallback = false
+  if (protectedDirs.length) binding.protectedDirs = await Promise.all(protectedDirs.map(dir => realpath(dir)))
   const listenerCommand = await verify(binding)
   if (listenerCommand) binding.listenerCommand = listenerCommand
   bindings[origin] = binding
@@ -375,8 +397,11 @@ async function retireJournalEdits(binding, appliedIds) {
   await atomic(file, journal)
   await removeVisualEvidence(root, binding, retired).catch(() => {})
 }
+const helperNoAi = args.includes('--no-ai') || process.env.INSPECTOR_NO_AI === '1'
+const helperManualSave = args.includes('--manual-save') || process.env.INSPECTOR_MANUAL_SAVE === '1'
 const sourceApply = createSourceApplyManager({
   stateDir: root,
+  allowAiFallback: helperNoAi ? false : undefined,
   async onApplied(binding, appliedIds, { mode } = {}) {
     if (!appliedIds.length) return
     if (mode === 'direct') {
@@ -399,7 +424,8 @@ function verifyRead(binding) {
 async function handle(message) {
   if (message.type === 'ping') return true
   const bindings = await read(configPath, {})
-  const binding = Object.hasOwn(bindings, message.origin) ? bindings[message.origin] : null
+  const lookupOrigin = Object.hasOwn(bindings, message.origin) ? message.origin : canonicalOrigin(message.origin)
+  const binding = lookupOrigin && Object.hasOwn(bindings, lookupOrigin) ? bindings[lookupOrigin] : null
   if (!binding) throw Error('No saved project connection for this origin')
   if (message.expectedBindingId && message.expectedBindingId !== binding.id) throw Error('Canvas helper binding changed')
   if (startupCatalogs.has(message.type) || message.type === 'load') await verifyRead(binding)
@@ -444,10 +470,33 @@ async function handle(message) {
   }
   if (message.type === 'check') return { id: binding.id, visualEvidence: binding.visualEvidence === true }
   if (message.type === 'applyStatus') {
-    return { ...sourceApply.getStatus(binding.id), supported: Boolean(binding.source), snapshots: await listSnapshots(root, binding.id) }
+    const aiAllowed = !helperNoAi && binding.allowAiFallback !== false
+    return { ...sourceApply.getStatus(binding.id), supported: Boolean(binding.source),
+      autoSave: !helperManualSave, allowAiFallback: aiAllowed, snapshots: await listSnapshots(root, binding.id) }
+  }
+  if (message.type === 'inspectComponentCallSite') {
+    const catalog = await discoverComponentCatalog(binding.source)
+    return inspectComponentCallSite(binding.source, message.request, {
+      protectedDirs: binding.protectedDirs ?? [],
+      catalogDefs: catalog.definitions,
+    })
   }
   if (message.type === 'undoSourceSnapshot') {
+    if (sourceApply.getStatus(binding.id)?.status === 'applying') {
+      throw Error('A background source apply is already running for this project')
+    }
     const result = await undoSnapshotWithAiFallback(root, binding.id, binding.source, message.snapshotId)
+    return { ...result, snapshots: await listSnapshots(root, binding.id) }
+  }
+  if (message.type === 'applyComponentProp') {
+    if (sourceApply.getStatus(binding.id)?.status === 'applying') {
+      throw Error('A background source apply is already running for this project')
+    }
+    const catalog = await discoverComponentCatalog(binding.source)
+    const result = await applyComponentPropEdit(binding.source, message.request, {
+      stateDir: root, bindingId: binding.id, protectedDirs: binding.protectedDirs ?? [],
+      requireFileHash: true, catalogDefs: catalog.definitions,
+    })
     return { ...result, snapshots: await listSnapshots(root, binding.id) }
   }
   const file = join(root, binding.id + '-changes.json')
@@ -463,7 +512,8 @@ async function handle(message) {
     const selected = filter && new Set(journal.edits.filter(edit => filter.has(edit.id) || filter.has(edit.group))
       .map(edit => edit.group ?? edit.id))
     const pending = journal.edits.filter(edit => !edit.undone && (!selected || selected.has(edit.group ?? edit.id)))
-    const job = await sourceApply.startApply(binding, pending)
+    const aiOpt = helperNoAi || binding.allowAiFallback === false || message.allowAiFallback === false ? false : undefined
+    const job = await sourceApply.startApply(binding, pending, { allowAiFallback: aiOpt })
     const updated = await read(file, journal)
     return { ...job, revision: updated.revision, snapshots: await listSnapshots(root, binding.id) }
   }

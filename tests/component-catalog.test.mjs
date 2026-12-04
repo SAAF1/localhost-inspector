@@ -147,3 +147,16 @@ test('discovers useRender, keyof typeof, VariantProps, Omit, tsconfig path alias
   assert.equal(byName.Action.role, 'component')
   assert.deepEqual(byName.Action.options, { variant: ['solid', 'ghost'] })
 })
+
+test('event handlers and unresolved Omit keys do not establish visual options', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'component-gates-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  await writeFile(join(root, 'item.tsx'), `
+    type Props = { tone?: 'info' | 'warning' }
+    export function Item<K extends keyof Props>({ track, tone, pill }: Omit<Props, K> & { track: boolean, pill: boolean }) {
+      return <button onClick={track ? report : save} className={pill ? 'pill' : ''} data-tone={tone}/>
+    }
+  `)
+  const { definitions: [item] } = await discoverComponentCatalog(root)
+  assert.deepEqual(item.options, { pill: [false, true] })
+})

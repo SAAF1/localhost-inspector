@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { createServer } from 'node:http'
 import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { chromium } from 'playwright'
+import { launchBrowser } from './browser-launch.mjs'
 import { canvasProject, canvasVariants } from './canvas.mjs'
 import { readBuiltAsset, variantSnapshotFile, journalStamp, snapshotJournalKey } from './canvas-preview.mjs'
 import { servePreviewAsset } from './workspace-assets.mjs'
@@ -156,7 +156,7 @@ async function captureBuild(owner, steps, encoder) {
 }
 
 try {
-  browser = await chromium.launch({ executablePath: process.env.INSPECTOR_BROWSER })
+  browser = await launchBrowser()
   const encoder = await browser.newPage()
   for (const [owner, steps] of Map.groupBy(variants, frame => frame.id.split('~')[0]))
     await captureBuild(owner, steps, encoder)

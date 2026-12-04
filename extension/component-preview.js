@@ -2,7 +2,15 @@
 // function self-contained and pass only the mounted component's public data.
 export async function componentPreviewRequest(request, origin) {
   const route = location.pathname + location.search + (/^#!?\//.test(location.hash) ? location.hash : '')
-  if (location.origin !== origin || route !== request.route) return null
+  const sameLoopback = (a, b) => {
+    if (a === b) return true
+    try {
+      const left = new URL(a), right = new URL(b)
+      const loopback = host => host === '127.0.0.1' || host === 'localhost'
+      return left.protocol === right.protocol && left.port === right.port && loopback(left.hostname) && loopback(right.hostname)
+    } catch { return false }
+  }
+  if (!sameLoopback(location.origin, origin) || route !== request.route) return null
   const nodes = document.querySelectorAll('[data-inspector-component="' + CSS.escape(request.id) + '"]')
   if (nodes.length !== 1) return null
   const component = nodes[0][Symbol.for('localhost-inspector.component.v1')]
@@ -16,7 +24,15 @@ export async function previewButtonSize(key, before, requested, route, origin) {
   // Fixed operation in the app world. No source path, extension data or general
   // command dispatcher is exposed to the app.
   const getRoute = () => location.pathname + location.search + (/^#!?\//.test(location.hash) ? location.hash : '')
-  if (location.origin !== origin || getRoute() !== route) return false
+  const sameLoopback = (a, b) => {
+    if (a === b) return true
+    try {
+      const left = new URL(a), right = new URL(b)
+      const loopback = host => host === '127.0.0.1' || host === 'localhost'
+      return left.protocol === right.protocol && left.port === right.port && loopback(left.hostname) && loopback(right.hostname)
+    } catch { return false }
+  }
+  if (!sameLoopback(location.origin, origin) || getRoute() !== route) return false
   const registration = window.localhostInspectorButtonSize
   const selector = '[data-inspector-target="' + CSS.escape(key) + '"]'
   const node = document.querySelector(selector)

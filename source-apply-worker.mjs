@@ -65,11 +65,37 @@ function parseWorkerResult(stdout, ids) {
   return { appliedIds: result.appliedIds, skipped: result.skipped, files: result.files, alreadyPresent: result.alreadyPresent ?? [] }
 }
 
-export async function runFastCliApply(repoRoot, edits, { stateDir, bindingId, cliRunner } = {}) {
+function isAiFallbackEnabled(managerAllow, optionsAllow, bindingAllow) {
+  if (process.env.INSPECTOR_NO_AI === '1') return false
+  if (managerAllow === false || optionsAllow === false || bindingAllow === false) return false
+  return true
+}
+
+function isTerminalFallback(item) {
+  return item?.terminal === true || item?.reason === 'shared-ui-primitive' || item?.reason === 'protected-root'
+    || item?.reason === 'inside-repeated-map' || String(item?.reason ?? '').startsWith('fast-refresh-unsafe-')
+}
+
+export async function runFastCliApply(repoRoot, edits, { stateDir, bindingId, cliRunner, allowAiFallback, protectedDirs = [] } = {}) {
+  if (allowAiFallback === false || process.env.INSPECTOR_NO_AI === '1') {
+    return {
+      ok: false,
+      error: 'AI fallback disabled',
+      appliedIds: [],
+      skipped: edits.map(edit => ({ id: edit.id, reason: 'ai-fallback-disabled' })),
+      snapshotId: null,
+      durationMs: 0,
+    }
+  }
   const startedAt = Date.now()
-  const { prompt, hintedFiles } = await buildFastApplyPrompt(repoRoot, edits)
+  const { prompt, hintedFiles, protectedEdits = [] } = await buildFastApplyPrompt(repoRoot, edits, { protectedDirs })
+  const blockedIds = new Set(protectedEdits.map(item => item.id))
+  const eligibleEdits = blockedIds.size ? edits.filter(edit => !blockedIds.has(edit.id)) : edits
+  if (!eligibleEdits.length) {
+    return { ok: true, appliedIds: [], skipped: protectedEdits, files: [], snapshotId: null, durationMs: Date.now() - startedAt }
+  }
   const snapshot = hintedFiles.length && stateDir && bindingId
-    ? await createFileSnapshot(stateDir, bindingId, repoRoot, hintedFiles, snapshotMetadataFor(edits))
+    ? await createFileSnapshot(stateDir, bindingId, repoRoot, hintedFiles, snapshotMetadataFor(eligibleEdits))
     : null
 
   const run = cliRunner ?? (async (cwd, text) => {
@@ -89,14 +115,14 @@ export async function runFastCliApply(repoRoot, edits, { stateDir, bindingId, cl
 
   try {
     const stdout = await run(repoRoot, prompt)
-    const parsed = parseWorkerResult(stdout, edits.map(edit => edit.id))
+    const parsed = parseWorkerResult(stdout, eligibleEdits.map(edit => edit.id))
     const reportedFiles = new Map()
     for (const path of parsed.files) {
       const { file, content } = await readSourceFile(repoRoot, path)
       reportedFiles.set(file, content)
     }
     const appliedSet = new Set(parsed.appliedIds)
-    const appliedEdits = edits.filter(edit => appliedSet.has(edit.id))
+    const appliedEdits = eligibleEdits.filter(edit => appliedSet.has(edit.id))
     for (const { pendingColor } of appliedEdits) {
       if (!pendingColor) continue
       const { content } = await readSourceFile(repoRoot, pendingColor.source)
@@ -137,7 +163,7 @@ export async function runFastCliApply(repoRoot, edits, { stateDir, bindingId, cl
       snapshotId = recorded.id
     }
 
-    return { ok: true, appliedIds: parsed.appliedIds, skipped: parsed.skipped, files: parsed.files, snapshotId, durationMs: Date.now() - startedAt }
+    return { ok: true, appliedIds: parsed.appliedIds, skipped: [...protectedEdits, ...parsed.skipped], files: parsed.files, snapshotId, durationMs: Date.now() - startedAt }
   } catch (error) {
     let reason = error.message
     if (snapshot) {
@@ -147,7 +173,7 @@ export async function runFastCliApply(repoRoot, edits, { stateDir, bindingId, cl
       } catch (guardError) { reason += ' Could not verify recovery: ' + guardError.message }
     }
     return { ok: false, error: reason, appliedIds: [], recoverySnapshotId: snapshot?.id ?? null,
-      skipped: edits.map(edit => ({ id: edit.id, reason })), snapshotId: null, durationMs: Date.now() - startedAt }
+      skipped: [...protectedEdits, ...eligibleEdits.map(edit => ({ id: edit.id, reason }))], snapshotId: null, durationMs: Date.now() - startedAt }
   }
 }
 
@@ -155,10 +181,10 @@ export async function runFastCliApply(repoRoot, edits, { stateDir, bindingId, cl
 // Preserve the snapshot and surface the conflict when deterministic reversal fails.
 export { popAndRestoreSnapshot as undoSnapshotWithAiFallback } from './source-snapshots.mjs'
 
-export function createSourceApplyManager({ stateDir, onApplied, cliRunner } = {}) {
+export function createSourceApplyManager({ stateDir, onApplied, cliRunner, allowAiFallback } = {}) {
   const jobs = new Map()
 
-  async function startApply(binding, edits) {
+  async function startApply(binding, edits, options = {}) {
     if (!edits.length) return { status: 'idle', directAppliedIds: [], queuedCount: 0, snapshotIds: [] }
     if (jobs.get(binding.id)?.status === 'applying') {
       throw Error('A background source apply is already running for this project')
@@ -171,9 +197,16 @@ export function createSourceApplyManager({ stateDir, onApplied, cliRunner } = {}
       throw Error('Select the complete grouped operation before applying it to source.')
     }
     const startedAt = Date.now()
-    const direct = await applyDirectSourceEdits(binding.source, edits, { stateDir, bindingId: binding.id })
+    const direct = await applyDirectSourceEdits(binding.source, edits, {
+      stateDir,
+      bindingId: binding.id,
+      protectedDirs: binding.protectedDirs,
+      requireFastRefreshSafe: options.requireFastRefreshSafe ?? binding.requireFastRefreshSafe ?? true,
+    })
     const directAppliedIds = direct.applied.map(edit => edit.id)
-    const remaining = direct.fallback.map(item => item.edit)
+    const terminalSkips = direct.fallback.filter(isTerminalFallback)
+    const aiCandidates = direct.fallback.filter(item => !isTerminalFallback(item))
+    const aiEnabled = isAiFallbackEnabled(allowAiFallback, options.allowAiFallback, binding.allowAiFallback)
     const snapshotIds = direct.snapshotId ? [direct.snapshotId] : []
 
     const directCompleted = completedEditIds(edits, directAppliedIds)
@@ -181,25 +214,40 @@ export function createSourceApplyManager({ stateDir, onApplied, cliRunner } = {}
       await onApplied(binding, directCompleted, { mode: 'direct', snapshotId: direct.snapshotId })
     }
 
-    if (!remaining.length) {
-      const done = { jobId: randomUUID(), status: 'applied', directAppliedIds, aiAppliedIds: [],
-        appliedIds: directAppliedIds, skipped: [], snapshotIds, durationMs: Date.now() - startedAt, error: null }
+    const terminalEntries = terminalSkips.map(({ edit, reason }) => ({ id: edit.id, reason }))
+    if (!aiEnabled || !aiCandidates.length) {
+      const skipped = [
+        ...terminalEntries,
+        ...aiCandidates.map(({ edit, reason }) => ({
+          id: edit.id,
+          reason: aiEnabled ? reason : `${reason} (ai-fallback-disabled)`,
+        })),
+      ]
+      const done = {
+        jobId: randomUUID(), status: 'applied', directAppliedIds, aiAppliedIds: [],
+        appliedIds: directCompleted, skipped, snapshotIds, durationMs: Date.now() - startedAt, error: null,
+      }
       jobs.set(binding.id, done)
       return done
     }
 
+    const remaining = aiCandidates.map(item => item.edit)
     const distinctQueued = new Set(remaining.map(edit => edit.group ?? edit.id)).size
-    const job = { jobId: randomUUID(), status: 'applying', directAppliedIds, aiAppliedIds: [],
-      appliedIds: directCompleted, queuedCount: distinctQueued, skipped: [], snapshotIds,
-      durationMs: Date.now() - startedAt, error: null }
+    const job = {
+      jobId: randomUUID(), status: 'applying', directAppliedIds, aiAppliedIds: [],
+      appliedIds: directCompleted, queuedCount: distinctQueued, skipped: [...terminalEntries], snapshotIds,
+      durationMs: Date.now() - startedAt, error: null,
+    }
     jobs.set(binding.id, job)
 
-    void runFastCliApply(binding.source, remaining, { stateDir, bindingId: binding.id, cliRunner })
+    void runFastCliApply(binding.source, remaining, {
+      stateDir, bindingId: binding.id, cliRunner, allowAiFallback: aiEnabled, protectedDirs: binding.protectedDirs,
+    })
       .then(async result => {
         if (result.snapshotId) job.snapshotIds.push(result.snapshotId)
         job.aiAppliedIds = result.appliedIds ?? []
         job.appliedIds = completedEditIds(edits, [...directAppliedIds, ...job.aiAppliedIds])
-        job.skipped = result.skipped ?? []
+        job.skipped = [...terminalEntries, ...(result.skipped ?? [])]
         job.durationMs = Date.now() - startedAt
         if (result.recoverySnapshotId) job.recoverySnapshotId = result.recoverySnapshotId
         const retired = new Set(directCompleted)

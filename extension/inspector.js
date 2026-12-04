@@ -43,10 +43,80 @@
     }).catch(() => discovered).finally(() => { catalogRequest = null })
     return catalogRequest
   }
+  const directPropReasons = {
+    'uses-spread-props': 'Uses spread props — edit in code.',
+    'dynamic-prop-expression': 'Driven by code — cannot overwrite expression.',
+    'inside-repeated-map': 'Repeated list item — edit in code.',
+    'shared-ui-primitive': 'Inside shared UI library — edit at page call site.',
+    'protected-root': 'Inside protected shared library.',
+    'protected-ui-root': 'Inside protected shared library.',
+    'not-fast-refresh-safe': 'File exports non-component symbols — edit in code.',
+    'unresolved-component-import': 'Unresolved component import — edit in code.',
+    'unverified-component-options': 'Options not verified in local component catalog.',
+    'jsx-element-not-found': 'Source changed on disk. Reselect and try again.',
+    'stale-file-version': 'Source file changed on disk. Reselect and try again.',
+    'stale-prop-value': 'Source changed on disk. Reselect and try again.',
+    'component-tag-mismatch': 'Source tag no longer matches. Reselect and try again.',
+  }
+  const directReadOnlyLabels = {
+    'uses-spread-props': 'Uses spread props',
+    'dynamic-prop-expression': 'Driven by code',
+    'inside-repeated-map': 'Repeated list item',
+    'protected-ui-root': 'Shared UI library',
+    'not-fast-refresh-safe': 'Non-component exports',
+    'jsx-element-not-found': 'Source changed — reselect to edit',
+    'component-tag-mismatch': 'Source changed — reselect to edit',
+    'unresolved-component-import': 'Unresolved import',
+  }
+  const directBlockedSummaryReasons = new Set(['protected-ui-root', 'not-fast-refresh-safe', 'jsx-element-not-found', 'component-tag-mismatch'])
+  let directSourceDirty = false
+  async function inspectDirectSourceComponent(node) {
+    const located = typeof ui.locateSource === 'function' ? ui.locateSource(node) : null
+    const comp = located?.provider === 'react18-fiber' ? located.component : null
+    if (!comp?.name || !comp.file) return null
+    const callSite = { file: comp.file, line: comp.line, column: comp.column, columnBase: comp.columnBase ?? 1, componentName: comp.name }
+    const site = await send({ type: 'inspectComponentCallSite', request: callSite }).catch(() => null)
+    if (!site) return null
+    if (!site.ok) {
+      if (!directBlockedSummaryReasons.has(site.reason)) return null
+      return {
+        id: comp.file + ':' + comp.line + ':' + comp.column,
+        name: comp.name,
+        library: comp.file + ':' + comp.line,
+        directSource: true,
+        description: directReadOnlyLabels[site.reason] ?? 'Read only',
+        callSite,
+        properties: [],
+      }
+    }
+    if (!site.fileSha256) return null
+    const siteBlock = sourceApplyUI && !sourceApplyUI.isSupported() ? 'Read-only preview'
+      : site.reason ? directReadOnlyLabels[site.reason] ?? 'Read only' : null
+    const properties = []
+    for (const [id, prop] of Object.entries(site.props)) {
+      const unavailableReason = siteBlock ?? (prop.reason && (directReadOnlyLabels[prop.reason] ?? 'Read only'))
+      if (unavailableReason && prop.authored === 'omitted') continue
+      properties.push({
+        id, value: prop.authored === 'omitted' ? prop.defaultValue : prop.value,
+        rawValue: prop.value, authored: prop.authored, options: prop.options, unavailableReason,
+      })
+    }
+    properties.sort((a, b) => Number(a.authored === 'omitted') - Number(b.authored === 'omitted') ||
+      Number(typeof a.value === 'boolean') - Number(typeof b.value === 'boolean'))
+    if (!properties.length && !siteBlock) return null
+    return {
+      id: comp.file + ':' + comp.line + ':' + comp.column,
+      name: comp.name,
+      library: comp.file + ':' + comp.line,
+      directSource: true, description: properties.length ? null : siteBlock,
+      callSite: { ...callSite, fileSha256: site.fileSha256 },
+      properties,
+    }
+  }
   async function inspectSelectedComponent(node, route) {
     const request = ++componentRead
     currentComponent = null
-    if (!node?.matches('[data-inspector-instance],[data-inspector-component]')) return
+    if (!node?.isConnected) return
     let component
     if (node.hasAttribute('data-inspector-component')) {
       const registered = await ui.inspectComponent(node, route)
@@ -60,8 +130,10 @@
         component = { ...live, sourcePreview: true }
       }
     }
+    if (!component) component = await inspectDirectSourceComponent(node)
     if (!component) return
     if (request !== componentRead || node !== selection.current || !node.isConnected || route !== currentRoute) return
+    directSourceDirty = false
     currentComponent = component
     renderFields({ keepPopup: true })
   }
@@ -70,6 +142,53 @@
     const version = activeRouteVersion
     if (selection.current !== node || !node.isConnected || comparing || !isCurrentRoute(path, version)) {
       throw Error('Select the component again before changing its preview.')
+    }
+    if (component.directSource) {
+      let activeComponent = component
+      let activeProp = property
+      const liveProps = ui.locateSource?.(node)?.component?.props
+      const liveMismatch = liveProps && (property.authored === 'present'
+        ? liveProps[property.id] !== property.rawValue
+        : Object.hasOwn(liveProps, property.id))
+      if (directSourceDirty || liveMismatch) {
+        const fresh = await inspectDirectSourceComponent(node)
+        const freshProp = fresh?.properties?.find(item => item.id === property.id)
+        if (!fresh || !freshProp || freshProp.unavailableReason) {
+          if (fresh) { directSourceDirty = false; currentComponent = fresh; renderFields({ keepPopup: true }) }
+          return
+        }
+        directSourceDirty = false
+        activeComponent = fresh
+        activeProp = freshProp
+      }
+      if (activeProp.authored === 'present' && activeProp.rawValue === next) return
+      const result = await send({
+        type: 'applyComponentProp',
+        request: {
+          ...activeComponent.callSite,
+          prop: activeProp.id,
+          authored: activeProp.authored,
+          ...(activeProp.authored === 'present' ? { before: activeProp.rawValue } : {}),
+          requested: next,
+          ...(activeProp.options?.length ? { validOptions: activeProp.options } : {}),
+        },
+      })
+      if (result?.ok && !result.applied) return
+      if (!result?.applied) {
+        throw Error(directPropReasons[result?.reason] || result?.reason || 'Could not update component prop.')
+      }
+      await sourceApplyUI?.checkStatus({ clearError: true })
+      const deadline = performance.now() + 600
+      while (node.isConnected && performance.now() < deadline) {
+        const liveProps = ui.locateSource?.(node)?.component?.props
+        if (liveProps && (liveProps[property.id] === next ||
+          (result.authored === 'omitted' && !Object.hasOwn(liveProps, property.id)))) break
+        await new Promise(resolve => setTimeout(resolve, 25))
+      }
+      if (selection.current === node && node.isConnected && isCurrentRoute(path, version)) {
+        await inspectSelectedComponent(node, path)
+      }
+      return
     }
     const kind = component.sourcePreview ? 'source' : 'slot'
     if (kind === 'slot' && !property.registeredSlot) throw Error('The slot is no longer available.')
@@ -1323,7 +1442,10 @@
     if (target.anchor?.kind === 'section' && !sectionPreviewTargets) target = ui.describePreviewTarget(entry.node, false)
     const journalTarget = target.anchor && (!scopedPreviewTargets ||
       (target.anchor.kind === 'landmark' && !landmarkPreviewTargets))
-      ? { tag: target.tag, id: target.id, slot: target.slot, key: target.key }
+      ? { tag: target.tag, id: target.id, slot: target.slot, key: target.key,
+          ...(target.sourceLocation ? { sourceLocation: target.sourceLocation } : {}),
+          ...(target.sourceColumnBase !== undefined ? { sourceColumnBase: target.sourceColumnBase } : {}),
+          ...(target.expectedTag ? { expectedTag: target.expectedTag } : {}) }
       : target
     const journalValue = value => ui.appearanceJournalValue(entry.property, value)
     return {
@@ -1815,6 +1937,21 @@
     else refreshResponsiveSpacing()
   }
   window.addEventListener('focus', () => void refreshJournal())
+  host.addEventListener('inspector-source-changed', () => {
+    const node = selection.current
+    if (!node?.isConnected || !currentComponent?.directSource) return
+    directSourceDirty = true
+    const previousProps = JSON.stringify(ui.locateSource?.(node)?.component?.props ?? null)
+    void (async () => {
+      const deadline = performance.now() + 400
+      while (selection.current === node && node.isConnected && performance.now() < deadline) {
+        const currentProps = JSON.stringify(ui.locateSource?.(node)?.component?.props ?? null)
+        if (currentProps !== previousProps) break
+        await new Promise(resolve => setTimeout(resolve, 25))
+      }
+      if (selection.current === node && node.isConnected) await inspectSelectedComponent(node, currentRoute)
+    })()
+  })
   window.addEventListener('resize', refreshResponsiveLayout)
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
     refreshResponsiveLayout()

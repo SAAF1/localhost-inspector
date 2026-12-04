@@ -20,7 +20,15 @@ function useDatabase(file, action) {
   } finally { db.close() }
 }
 
-export function variantJournal(directory, id, { seed = 'edits.json', catalogs = variantCatalogs(directory), onEdit, sourceRoot } = {}) {
+export function variantJournal(directory, id, {
+  seed = 'edits.json',
+  catalogs = variantCatalogs(directory),
+  onEdit,
+  sourceRoot,
+  allowAiFallback = process.env.INSPECTOR_NO_AI !== '1',
+  cliRunner,
+  protectedDirs,
+} = {}) {
   const file = join(directory, 'edits.sqlite')
   const routeKey = route => route.split('#').map(part => {
     const i = part.indexOf('?')
@@ -66,6 +74,8 @@ export function variantJournal(directory, id, { seed = 'edits.json', catalogs = 
   const sourceApply = sourceRoot ? createSourceApplyManager({
     stateDir: directory,
     onApplied: (_binding, appliedIds) => retireApplied(appliedIds),
+    cliRunner,
+    allowAiFallback,
   }) : null
 
   return {
@@ -90,6 +100,9 @@ export function variantJournal(directory, id, { seed = 'edits.json', catalogs = 
       }
       if (message.type === 'undoSourceSnapshot') {
         if (!sourceApply) throw Error('Undo source is only available on live source frames.')
+        if (sourceApply.getStatus(id)?.status === 'applying') {
+          throw Error('A background source apply is already running for this project')
+        }
         const result = await undoSnapshotWithAiFallback(directory, id, sourceRoot, message.snapshotId)
         return { ...result, snapshots: await listSnapshots(directory, id) }
       }
@@ -99,7 +112,12 @@ export function variantJournal(directory, id, { seed = 'edits.json', catalogs = 
         if (!sourceApply) throw Error('Direct source apply is only available on live source frames (not pre-built static variants).')
         const filter = Array.isArray(message.editIds) && message.editIds.length ? new Set(message.editIds) : null
         const pending = journal.edits.filter(edit => !edit.undone && (!filter || filter.has(edit.id) || filter.has(edit.group)))
-        const job = await sourceApply.startApply({ id, source: sourceRoot }, pending)
+        const aiOpt = message.allowAiFallback === false ? false : undefined
+        const job = await sourceApply.startApply(
+          { id, source: sourceRoot, ...(protectedDirs ? { protectedDirs } : {}) },
+          pending,
+          { allowAiFallback: aiOpt },
+        )
         const updated = await read()
         return { ...job, revision: updated.revision, snapshots: await listSnapshots(directory, id) }
       }
@@ -147,3 +165,5 @@ export async function handleVariantInspector(request, response, address, journal
     reply(409, { ok: false, error: error.message, code: error.code === 'STALE_JOURNAL' ? error.code : 'WRITE_REJECTED' })
   }
 }
+
+export { variantJournal as createVariantJournal }

@@ -1,6 +1,6 @@
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import { basename, resolve, join } from 'node:path'
-import { chromium } from 'playwright'
+import { launchBrowser } from './browser-launch.mjs'
 import { locateTrigger, observePage, routeTopology } from './discover.mjs'
 import { captureContext, capturePreviews, encodeThumb } from './capture-previews.mjs'
 import { flowRoute } from './page-state.mjs'
@@ -224,7 +224,7 @@ if (onlyRoutes?.length) {
 const runStarted = Date.now()
 await mkdir(output, { recursive: true })
 if ((await readdir(output)).length) throw Error('Choose an empty output directory')
-const browser = await chromium.launch({ headless: true })
+const browser = await launchBrowser()
 try {
   const contextOptions = await timed('session', () => resolveSessionOptions(browser, start, viewport, { bootstrapUrl, storageStatePath }))
   const preparedAudit = await prepareAuditCapture(appRoot)

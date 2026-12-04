@@ -2,7 +2,7 @@ import { readFile, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { setTimeout as pause } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
-import { chromium } from 'playwright'
+import { launchBrowser } from './browser-launch.mjs'
 import { locateTrigger } from './discover.mjs'
 import { contentOverflow, framePresets, growToContents } from './frame-view.mjs'
 import { flowRoute, observePage } from './page-state.mjs'
@@ -198,7 +198,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const output = process.argv[2]
   if (!output) throw Error('Usage: node scripts/flow/capture-previews.mjs MAP_DIRECTORY')
   const map = JSON.parse(await readFile(join(output, 'map.json'), 'utf8'))
-  const browser = await chromium.launch()
+  const browser = await launchBrowser()
   try { await capturePreviews(browser, output, map) }
   finally { await browser.close() }
 }

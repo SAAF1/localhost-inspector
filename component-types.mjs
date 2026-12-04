@@ -1,36 +1,14 @@
 // Resolve a component's declared prop shape from local TypeScript without
 // importing or running the inspected project (including its configuration).
 import { readFileSync, realpathSync, statSync } from 'node:fs'
-import { dirname, extname, join, relative, resolve, sep } from 'node:path'
+import { extname, join, relative, sep } from 'node:path'
 import { parse } from '@babel/parser'
+
+import { localImportPaths } from './local-import-paths.mjs'
 
 const identifier = node => node?.name ?? node?.value
 const extensions = ['.ts', '.tsx', '.d.ts', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs']
 const reactSlots = new Set(['ReactNode', 'ReactElement', 'ElementType', 'ComponentType', 'FC', 'FunctionComponent'])
-
-function parseJsonc(text) {
-  const clean = text.replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '').replace(/,\s*([}\]])/g, '$1')
-  return JSON.parse(clean)
-}
-
-function loadTsPathAliases(base) {
-  const aliases = []
-  try {
-    const info = statSync(join(base, 'tsconfig.json'), { throwIfNoEntry: false })
-    if (!info?.isFile()) return aliases
-    const config = parseJsonc(readFileSync(join(base, 'tsconfig.json'), 'utf8'))
-    const opts = config?.compilerOptions ?? {}
-    const baseDir = resolve(base, opts.baseUrl ?? '.')
-    for (const [pattern, targets] of Object.entries(opts.paths ?? {})) {
-      if (!Array.isArray(targets) || !targets.length) continue
-      const star = pattern.indexOf('*')
-      const prefix = star >= 0 ? pattern.slice(0, star) : pattern
-      const suffix = star >= 0 ? pattern.slice(star + 1) : ''
-      aliases.push({ prefix, suffix, exact: star < 0, targets: targets.map(t => ({ baseDir, target: t })) })
-    }
-  } catch { /* Ignore malformed or missing tsconfig. */ }
-  return aliases
-}
 
 function extractCvaDimensions(call) {
   const options = call.arguments[1]?.properties?.find(p => identifier(p.key) === 'variants')
@@ -92,21 +70,7 @@ export function typeModule(ast, file) {
 
 export function createComponentTypeResolver(root) {
   const base = realpathSync(root), cache = new Map()
-  const aliases = loadTsPathAliases(base)
-  function resolveCandidatePaths(from, specifier) {
-    if (specifier.startsWith('./') || specifier.startsWith('../')) {
-      return [resolve(base, dirname(from), specifier)]
-    }
-    const matched = []
-    for (const alias of aliases) {
-      if (alias.exact ? specifier !== alias.prefix : (!specifier.startsWith(alias.prefix) || !specifier.endsWith(alias.suffix))) continue
-      const inner = alias.exact ? '' : specifier.slice(alias.prefix.length, specifier.length - alias.suffix.length)
-      for (const { baseDir, target } of alias.targets) {
-        matched.push(resolve(baseDir, target.replace('*', inner)))
-      }
-    }
-    return matched
-  }
+  const resolveCandidatePaths = localImportPaths(base)
   return (from, specifier) => {
     for (const start of resolveCandidatePaths(from, specifier)) {
       if (!start.startsWith(base + sep)) continue
@@ -137,7 +101,11 @@ function literalKeys(type) {
   if (type.type === 'TSLiteralType' && typeof type.literal?.value === 'string') return new Set([type.literal.value])
   if (type.type === 'TSUnionType') {
     const out = new Set()
-    for (const t of type.types) for (const k of literalKeys(t)) out.add(k)
+    for (const t of type.types) {
+      const keys = literalKeys(t)
+      if (!keys.size) return new Set()
+      for (const k of keys) out.add(k)
+    }
     return out
   }
   return new Set()
@@ -271,6 +239,7 @@ export function classifyComponentProps(annotation, module, resolveImport) {
         }
         if (refName === 'Omit' || refName === 'Pick') {
           const keys = literalKeys(type.typeParameters?.params[1])
+          if (refName === 'Omit' && !keys.size) return
           const next = key => (!filter || filter(key)) && (refName === 'Omit' ? !keys.has(key) : keys.has(key))
           shape(type.typeParameters?.params[0], scope, next)
           return

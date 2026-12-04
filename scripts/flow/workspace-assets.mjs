@@ -12,6 +12,7 @@ const assets = new Map([
   ['recorded-journey.mjs', ['recorded-journey.mjs', 'text/javascript']],
   ['variant-editor.html', ['variant-editor.html', 'text/html']],
   ['inspector-request.mjs', ['inspector-request.mjs', 'text/javascript']],
+  ['proxy-bridge.mjs', ['proxy-bridge.mjs', 'text/javascript']],
   ['variant-editor.mjs', ['variant-editor.mjs', 'text/javascript']],
   ['inter-latin.woff2', ['../../extension/assets/inter-latin.woff2', 'font/woff2']],
   ['component-preview.js', ['../../extension/component-preview.js', 'text/javascript']],

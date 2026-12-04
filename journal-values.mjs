@@ -116,10 +116,18 @@ export function validSourceLocation(value) {
   return value === undefined || (typeof value === 'string' && value.length <= 260 &&
     !value.includes('..') && /^[^:\s][^:]*\.[jt]sx:\d+(?::\d+)?$/.test(value))
 }
-export function journalTarget({ tag, id, slot, key, anchor, textFingerprint, regionFingerprint, classFingerprint, contextFingerprint, sourceLocation }) {
+export function validSourceColumnBase(value) {
+  return value === undefined || value === 0 || value === 1
+}
+export function validExpectedTag(value) {
+  return value === undefined || (typeof value === 'string' && /^[a-zA-Z][a-zA-Z0-9._-]{0,60}$/.test(value))
+}
+export function journalTarget({ tag, id, slot, key, anchor, textFingerprint, regionFingerprint, classFingerprint, contextFingerprint, sourceLocation, sourceColumnBase, expectedTag }) {
   return { tag, id, slot, key, ...(anchor ? { anchor: { kind: anchor.kind, value: anchor.value, path: anchor.path } } : {}),
     textFingerprint, regionFingerprint, classFingerprint, contextFingerprint,
-    ...(sourceLocation ? { sourceLocation } : {}) }
+    ...(sourceLocation ? { sourceLocation } : {}),
+    ...(sourceColumnBase === 0 || sourceColumnBase === 1 ? { sourceColumnBase } : {}),
+    ...(expectedTag ? { expectedTag } : {}) }
 }
 export function declaresVariable(css, name) {
   return new RegExp('(?:^|[;{])\\s*' + name + '\\s*:').test(css)

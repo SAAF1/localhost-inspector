@@ -10,14 +10,13 @@ const caches = new Map()
 const skipped = new Set(['node_modules', 'dist', 'build', 'out', 'coverage', 'vendor', 'storybook-static'])
 const isFunction = node => ['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression'].includes(node.type)
 const key = node => node?.name ?? node?.value
-function walk(node, visit) {
-  if (!node?.type || visit(node) === false) return
+function walk(node, visit, parent) {
+  if (!node?.type || visit(node, parent) === false) return
   for (const child of Object.values(node)) {
-    if (Array.isArray(child)) child.forEach(item => walk(item, visit))
-    else if (child?.type) walk(child, visit)
+    if (Array.isArray(child)) child.forEach(item => walk(item, visit, node))
+    else if (child?.type) walk(child, visit, node)
   }
 }
-
 const voidTags = new Set(['input', 'img', 'area', 'base', 'br', 'col', 'embed', 'hr', 'link', 'meta', 'param', 'source', 'track', 'wbr'])
 
 export function componentContracts(source, file, onContract, resolveImport, inspectRoot) {
@@ -174,7 +173,7 @@ export function componentContracts(source, file, onContract, resolveImport, insp
       }
     })
     root(fn.body)
-    walk(fn.body, n => {
+    walk(fn.body, (n, parent) => {
       if (isFunction(n)) return false
       if (n.type === 'VariableDeclarator' && param?.name && n.init?.name === param.name) bind(n.id)
       if (n.type === 'ReturnStatement') root(n.argument)
@@ -194,7 +193,8 @@ export function componentContracts(source, file, onContract, resolveImport, insp
           if (expression.type === 'ConditionalExpression' || (expression.type === 'LogicalExpression' && expression.operator === '&&')) {
             const condition = expression.test ?? expression.left
             const gate = propName(condition.operator === '!' ? condition.argument : condition)
-            if (shape.booleans.has(gate)) {
+            const eventHandler = parent?.type === 'JSXAttribute' && /^on[A-Z]/.test(key(parent.name))
+            if (!eventHandler && shape.booleans.has(gate)) {
               fields.add(gate)
               options.set(gate, [false, true])
             }

@@ -52,11 +52,22 @@ function affectedProperties(property) {
   return property === 'gap' ? ['row-gap', 'column-gap'] : [property]
 }
 
-function operationChanges({ id, route, target, sourceContext, template, templateSourceFingerprint, viewport, property, requested, before, observed, restore,
+function validSourceLocation(value) {
+  if (typeof value !== 'string') return undefined
+  const trimmed = value.trim()
+  if (!trimmed || trimmed.length > 260 || trimmed.includes('..') || trimmed.startsWith('/') || trimmed.startsWith('\\')) {
+    return undefined
+  }
+  return /^[^:\s][^:]*\.[jt]sx:\d+(?::\d+)?$/.test(trimmed) ? trimmed : undefined
+}
+
+function operationChanges({ id, route, target, sourceLocation, sourceContext, template, templateSourceFingerprint, viewport, property, requested, before, observed, restore,
   colorToken, spacingToken, textStyleToken, pendingColor, pendingTextStyle, pendingTextStyleName }) {
   const { tag, id: elementId, slot, key, classFingerprint } = target
+  const validLoc = validSourceLocation(target.sourceLocation ?? sourceLocation)
   return {
-    id, route, viewport, target: { tag, id: elementId, slot, key, classFingerprint },
+    id, route, viewport,
+    target: { tag, id: elementId, slot, key, classFingerprint, ...(validLoc ? { sourceLocation: validLoc } : {}) },
     sourceContext: sourceContextFrom(sourceContext), previewRestore: restore, ...(template ? { template, templateSourceFingerprint } : {}),
     property, affectedProperties: affectedProperties(property), requested, before, observed,
     colorToken, spacingToken, textStyleToken, pendingColor, pendingTextStyle, pendingTextStyleName,

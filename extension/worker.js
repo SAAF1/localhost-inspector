@@ -28,8 +28,8 @@ async function call(request) {
 function localOrigin(url) {
   if (!url) return null
   const address = new URL(url)
-  return address.protocol === 'http:' && address.hostname === '127.0.0.1' && address.port !== '5188'
-    ? address.origin : null
+  return address.protocol === 'http:' && (address.hostname === '127.0.0.1' || address.hostname === 'localhost') &&
+    address.port !== '5188' ? address.origin : null
 }
 
 async function inject(target) {
@@ -40,10 +40,13 @@ async function inject(target) {
 }
 
 async function attach(tabId, origin) {
-  await call({ type: 'check', origin })
+  const checked = await call({ type: 'check', origin })
   const tab = await chrome.tabs.get(tabId)
   if (localOrigin(tab.url) !== origin) return
-  await chrome.storage.session.set({ ['tab:' + tabId]: origin })
+  await chrome.storage.session.set({
+    ['tab:' + tabId]: origin,
+    ...(checked?.id ? { ['binding:' + tabId]: checked.id } : {}),
+  })
   await mountInspector(tabId, origin)
 }
 
@@ -106,7 +109,7 @@ chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
     if (!saved) return
     if (localOrigin(tab.url) !== saved) {
       pendingCaptures.delete(tabId)
-      await chrome.storage.session.remove([key, 'flow:' + tabId])
+      await chrome.storage.session.remove([key, 'flow:' + tabId, 'binding:' + tabId])
       return
     }
     await mountInspector(tabId, saved)
@@ -114,7 +117,7 @@ chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
 })
 chrome.tabs.onRemoved.addListener(tabId => {
   pendingCaptures.delete(tabId)
-  void chrome.storage.session.remove(['tab:' + tabId, 'flow:' + tabId])
+  void chrome.storage.session.remove(['tab:' + tabId, 'flow:' + tabId, 'binding:' + tabId])
 })
 
 async function handle(message, sender) {
@@ -127,7 +130,9 @@ async function handle(message, sender) {
   const tabId = sender.tab?.id
   const key = 'tab:' + tabId
   const flowKey = 'flow:' + tabId
-  const paired = await chrome.storage.session.get([key, flowKey])
+  const bindingKey = 'binding:' + tabId
+  const paired = await chrome.storage.session.get([key, flowKey, bindingKey])
+  const expectedBindingId = paired[bindingKey]
   if (!origin || origin !== paired[key]) throw Error('Tab is not attached')
   const shell = new URL(sender.url).pathname === flowPath
   if (message.type === 'attachFlowFrame' && sender.frameId === 0 && shell) {
@@ -147,7 +152,7 @@ async function handle(message, sender) {
         authorization.id !== id || authorization.route !== route) return
     pendingCaptures.delete(tabId)
     const image = await captureEditEvidence(sender, id)
-    if (image) await call({ type: 'saveEvidence', origin, id, route, image })
+    if (image) await call({ type: 'saveEvidence', origin, ...(expectedBindingId ? { expectedBindingId } : {}), id, route, image })
     return
   }
   if (message.type === 'inspectComponent' || message.type === 'previewComponentSlot') {
@@ -175,7 +180,7 @@ async function handle(message, sender) {
     })
     return result === true
   }
-  const result = await call({ ...message, origin })
+  const result = await call({ ...message, origin, ...(expectedBindingId ? { expectedBindingId } : {}) })
   if (['save', 'saveTextStyle', 'saveSharedPadding', 'savePairedPadding', 'saveCornerRadii', 'saveFlexLayout', 'saveGap', 'saveStroke'].includes(message.type)) {
     pendingCaptures.delete(tabId)
     if (result?.visualEvidence === true && sender.documentId) {

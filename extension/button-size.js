@@ -30,7 +30,7 @@
     }
     for (const prop of context.component?.properties ?? []) {
       if (prop.id === 'size' && context.buttonSize) continue
-      if (prop.id === 'children') {
+      if (prop.id === 'children' && !context.component.directSource) {
         const text = ui.textEditing.singleLabel(context.node)
         if (text) {
           const before = text.data
@@ -58,8 +58,8 @@
       const optionLabel = option => typeof option === 'object' && option !== null ? option.label ?? option.value : String(option)
       const optionValue = option => typeof option === 'object' && option !== null ? option.value : option
       const matched = options.find(option => optionValue(option) === prop.value)
-      const value = matched === undefined ? String(prop.value ?? 'None') : optionLabel(matched)
-      if (!options.length || !(component.sourcePreview || prop.registeredSlot) || prop.unavailableReason) {
+      const value = matched === undefined ? String(prop.value ?? (component.directSource ? 'Default' : 'None')) : optionLabel(matched)
+      if (!options.length || !(component.sourcePreview || component.directSource || prop.registeredSlot) || prop.unavailableReason) {
         const summary = ui.element('span', 'li-component-value', prop.unavailableReason || value)
         summary.title = prop.unavailableReason || label + ' · Read only'
         addProperty(label, summary)
@@ -71,6 +71,7 @@
         toggle.setAttribute('role', 'switch')
         toggle.setAttribute('aria-label', label)
         toggle.setAttribute('aria-checked', String(prop.value))
+        if (component.directSource) toggle.title = 'Saves directly to source · Undo in History'
         toggle.disabled = context.disabled
         toggle.onclick = () => context.run(() =>
           context.previewComponentProperty(context.node, component, prop, !prop.value, false))
@@ -85,7 +86,7 @@
       if (prop.overridden) menu.push([null, 'Restore original', { separator: true, command: true }])
       ui.createControls(context).attachMenu(trigger, label, menu, prop.value, next => context.run(() =>
         context.previewComponentProperty(context.node, component, prop, next, component.sourcePreview && next === null)),
-      { description: 'Saved in Edits · Preview resets on reload' })
+      { description: component.directSource ? 'Saves directly to source · Undo in History' : 'Saved in Edits · Preview resets on reload' })
       addProperty(label, trigger)
     }
     const title = context.component?.name || 'Component'
