@@ -49,9 +49,15 @@ export function cssTokens(variables) {
   for (const [name, variants] of variables) {
     const decl = variants.get('light') ?? variants.values().next().value
     const aliasOf = ref(decl.value)
+    const modeAliases = Object.create(null)
+    for (const [mode, entry] of variants) {
+      const target = ref(entry.value)
+      if (target) modeAliases[mode] = target
+    }
     const proofVar = decl.inline ? aliasOf : name
     const base = { name, file: decl.file, values: variableValues(variables, name),
-      ...(aliasOf && { aliasOf }), proof: proofVar ? { var: proofVar } : null }
+      ...(aliasOf && { aliasOf }), ...(Object.keys(modeAliases).length && { modeAliases }),
+      proof: proofVar ? { var: proofVar } : null }
     if (name.startsWith('--color-')) {
       if (base.proof && aliasOf) base.proof.alias = name
       tokens.push({ ...base, category: 'color', kind: 'color' })

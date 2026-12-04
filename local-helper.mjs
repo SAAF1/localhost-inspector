@@ -79,6 +79,16 @@ async function verify(binding) {
   const path = proc.stdout.split('\n').find(line => line.startsWith('n'))?.slice(1)
   const cwd = path && await realpath(path)
   if (cwd !== binding.source && cwd !== repoRoot) throw Error('This port is serving a different working copy')
+  if (cwd !== binding.source && cwd === repoRoot) {
+    const cmd = (await exec('/bin/ps', ['-p', pids[0], '-o', 'command='], { timeout: 1500 })
+      .catch(() => ({ stdout: '' }))).stdout.trim()
+    if (!cmd) throw Error('Could not verify monorepo server command for this port')
+    if (binding.listenerCommand && binding.listenerCommand !== cmd) {
+      throw Error('This port is serving a different working copy')
+    }
+    return cmd
+  }
+  return null
 }
 if (mode === 'bind') {
   const [port, path, flag, repo] = args
@@ -92,7 +102,8 @@ if (mode === 'bind') {
   if (existing && existing.source !== source) throw Error('This port is already paired to a different working copy')
   const binding = existing ?? { id: randomUUID(), origin, source }
   if (repo) binding.repoRoot = await realpath(repo)
-  await verify(binding)
+  const listenerCommand = await verify(binding)
+  if (listenerCommand) binding.listenerCommand = listenerCommand
   bindings[origin] = binding
   await atomic(configPath, bindings)
   console.log(JSON.stringify(binding))

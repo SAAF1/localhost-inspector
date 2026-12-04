@@ -106,6 +106,35 @@ function tokenItem(row) {
   return item
 }
 
+export function refreshSheetVerdicts(canvasDir, sheet) {
+  const doc = readVerdicts(join(canvasDir, filename))
+  const sections = sheet.sections.map(section => {
+    const verdict = doc.sections[section.sourceGroup]
+    const known = new Set(verdict?.knownItems)
+    const items = section.items.map(item => {
+      const own = doc.items[item.id]
+      const effective = own ?? verdict
+      return {
+        ...item,
+        bucket: effective?.bucket ?? 'decide-later',
+        replaceWith: effective?.replaceWith ?? null,
+        verdictSource: own ? 'item' : verdict ? 'section' : null,
+        note: own?.note ?? null,
+        reviewedAt: own?.reviewedAt ?? null,
+        isNew: Boolean(verdict?.reviewedAt && !known.has(item.id)),
+      }
+    })
+    return {
+      ...section,
+      bucket: verdict?.bucket ?? 'decide-later',
+      replaceWith: verdict?.replaceWith ?? null,
+      reviewedAt: verdict?.reviewedAt ?? null,
+      items,
+    }
+  })
+  return { ...sheet, sections, threads: doc.threads }
+}
+
 export async function buildDesignSystemSheet(canvasDir, appRoot) {
   const doc = readVerdicts(join(canvasDir, filename))
   const usage = scanComponentUsage(appRoot, { sheetEvidence: true })

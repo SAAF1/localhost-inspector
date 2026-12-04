@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { lazyReviewContext } from './review-context-summary.mjs'
-import { addDesignSystemComment, buildDesignSystemSheet, designSystemGuidance, setDesignSystemVerdict } from './design-system-verdicts.mjs'
+import { addDesignSystemComment, buildDesignSystemSheet, designSystemGuidance, refreshSheetVerdicts, setDesignSystemVerdict } from './design-system-verdicts.mjs'
 import { canvasVariants } from './canvas.mjs'
 import { getVariantContext, listVariantContexts } from './context-docs.mjs'
 import { listSectionOrientations, readQueueState, setSectionSettled } from './section-docs.mjs'
@@ -47,6 +47,7 @@ function sameOriginJson(request, origin) {
 export function createReviewApi(canvasDir, getRows = () => canvasVariants(canvasDir), appRoot, { attachPreviews } = {}) {
   const lazyContext = lazyReviewContext(canvasDir, getRows)
   const withPreviews = sheet => attachPreviews ? attachPreviews(sheet) : sheet
+  let cachedSheet = null
   return async function handleReviewApi(request, response, origin, route, url) {
     if (['api/design-system', 'api/design-system/verdict', 'api/design-system/comment'].includes(route)) {
       const read = route === 'api/design-system'
@@ -55,19 +56,24 @@ export function createReviewApi(canvasDir, getRows = () => canvasVariants(canvas
       if (!appRoot) return reply(response, 404, { ok: false, error: 'No app directory for this canvas' })
       try {
         const payload = read ? null : await readJsonBody(request)
-        const sheet = await buildDesignSystemSheet(canvasDir, appRoot)
-        if (read) return reply(response, 200, { ok: true, value: await withPreviews(sheet) })
+        if (read) {
+          cachedSheet = await buildDesignSystemSheet(canvasDir, appRoot)
+          return reply(response, 200, { ok: true, value: await withPreviews(cachedSheet) })
+        }
+        const sheet = cachedSheet ?? (cachedSheet = await buildDesignSystemSheet(canvasDir, appRoot))
         const section = sheet.sections.find(row => row.sourceGroup === payload?.targetId)
         const item = sheet.sections.some(row => row.items.some(i => i.id === payload?.targetId))
         if (route.endsWith('/comment')) {
           if (!item && !section) throw Error('Unknown feedback target')
           const thread = await addDesignSystemComment(canvasDir, payload)
+          cachedSheet = refreshSheetVerdicts(canvasDir, sheet)
           return reply(response, 200, { ok: true, value: thread })
         }
         if (payload?.targetType === 'section' ? !section : !item) throw Error('Unknown verdict target')
         if (section && payload.knownItems === undefined) payload.knownItems = section.items.map(i => i.id)
         await setDesignSystemVerdict(canvasDir, payload)
-        return reply(response, 200, { ok: true, value: await withPreviews(await buildDesignSystemSheet(canvasDir, appRoot)) })
+        cachedSheet = refreshSheetVerdicts(canvasDir, sheet)
+        return reply(response, 200, { ok: true, value: await withPreviews(cachedSheet) })
       } catch (error) {
         return reply(response, error.status ?? 400, { ok: false, error: error.message })
       }

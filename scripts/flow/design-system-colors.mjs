@@ -92,8 +92,9 @@ function rampsCard(ramps, ctx) {
   return element
 }
 
-// Base labels come from the project's own ramps: an alias to a ramp step, or a step with the same color.
-function baseNamer(ramps) {
+// Base labels come from the project's own ramps (including cross-file MUI ramps):
+// an alias to a ramp step, or a step with the same color.
+function baseNamer(ramps, foundationRamps = []) {
   const byHex = new Map(), byName = new Map()
   for (const [family, steps] of ramps) for (const { item, step } of steps) {
     const label = family + '-' + step
@@ -102,8 +103,18 @@ function baseNamer(ramps) {
     const hex = hexOf(tokenValue(item))
     if (hex && !byHex.has(hex)) byHex.set(hex, label)
   }
+  for (const ramp of foundationRamps) {
+    for (const [step, value] of Object.entries(ramp.steps ?? {})) {
+      const label = ramp.name + '-' + step
+      const full = ramp.name + '.' + step
+      if (!byName.has(full)) byName.set(full, label)
+      if (!byName.has(label)) byName.set(label, label)
+      const hex = hexOf(value)
+      if (hex && !byHex.has(hex)) byHex.set(hex, label)
+    }
+  }
   return (item, mode, hex) => {
-    const alias = item.modes?.[mode]?.aliasOf ?? item.aliasOf
+    const alias = item.modeAliases?.[mode] ?? item.modes?.[mode]?.aliasOf ?? item.aliasOf
     return (alias && (byName.get(alias) ?? byName.get(colorName(alias)))) ?? (hex && byHex.get(hex)) ?? null
   }
 }
@@ -166,7 +177,7 @@ export function colorCards(items, ctx, knownModes) {
   const { ramps, semantic, charts, modes } = groupColors(items, knownModes)
   const cards = []
   if (ramps.length) cards.push(rampsCard(ramps, ctx))
-  const nameOf = baseNamer(ramps)
+  const nameOf = baseNamer(ramps, ctx.allRamps)
   if (semantic.length) for (const mode of modes) cards.push(modeCard(mode, semantic, nameOf, ctx))
   if (charts.length) cards.push(chartsCard(charts, modes, ctx))
   return cards

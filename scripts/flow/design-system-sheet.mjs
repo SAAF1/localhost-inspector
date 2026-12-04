@@ -2,7 +2,7 @@
 import { renderBoard } from './design-system-boards.mjs'
 import { categories, categoryOf, itemLabel, itemVerdict, locationsBoard, replacement, sectionLabel, verdictButton, bucketLabels } from './design-system-cards.mjs'
 import { createSheetFeedback } from './design-system-feedback.mjs'
-import { placePreviews } from './design-system-frames.mjs'
+import { inspectSpecimenAt, placePreviews, resetEmptyPreviews, restoreAppInspector } from './design-system-frames.mjs'
 import { createSheetCanvas } from './design-system-canvas.mjs'
 import { activeFilters, filterChip, matchesFilters, openFilterPopover } from './design-system-filter.mjs'
 import { createDesignSystemLayers } from './design-system-layers.mjs'
@@ -68,6 +68,16 @@ export function createDesignSystemSheet({ viewport, dock, onClose }) {
   ui.bindTooltips(root)
   viewport.append(host)
 
+  // Command-click on a live Vite specimen frame opens that element in the normal right-hand Design panel.
+  stage.addEventListener('click', event => {
+    if (!(event.metaKey || event.ctrlKey)) return
+    const slot = event.target?.closest?.('.ds-preview-frame')
+    const frame = slot?.querySelector?.('.ds-preview-iframe')
+    if (!frame || !inspectSpecimenAt(frame, event.clientX, event.clientY, dock)) return
+    event.preventDefault()
+    event.stopPropagation()
+  }, true)
+
   const feedback = createSheetFeedback(dock, () => shadowStyles('./design-system-sheet.css', './design-system-panels.css'))
   const sources = createSourceList()
   const layers = createDesignSystemLayers({ onReveal: id => revealFrame(id) })
@@ -98,8 +108,9 @@ export function createDesignSystemSheet({ viewport, dock, onClose }) {
   }
 
   function replacements(item) {
-    const names = allItems().filter(other => other.type === 'component' && other.id !== item.id &&
-      (other.name === item.name || other.bucket === 'use')).map(other => other.sourceGroup + ' ' + other.name)
+    const sameKind = other => other.type === item.type && (item.type !== 'token' || other.category === item.category)
+    const names = allItems().filter(other => sameKind(other) && other.id !== item.id &&
+      (other.name === item.name || other.bucket === 'use')).map(other => other.sourceGroup + ' ' + itemLabel(other))
     return [...new Set(names)].slice(0, 24)
   }
 
@@ -148,7 +159,8 @@ export function createDesignSystemSheet({ viewport, dock, onClose }) {
   }
 
   function renderChips() {
-    const list = activeFilters(state, state.drill && itemLabel(findItem(state.drill)), change)
+    const drilled = state.drill && findItem(state.drill)
+    const list = activeFilters(state, drilled && itemLabel(drilled), change)
     chips.replaceChildren(...list.map(([label, remove]) => filterChip(label, () => { remove(); filterButton.focus() })))
   }
 
@@ -215,8 +227,12 @@ export function createDesignSystemSheet({ viewport, dock, onClose }) {
       boards.replaceChildren(ui.element('p', 'ds-empty', state.error ?? 'Reading the design system…'))
       return
     }
-    const ctx = { selectedId: state.selected?.id, onSelect: select, onVerdict: setVerdict, modes: state.sheet.foundations?.modes ?? [],
-      onUses: item => change({ drill: item.id, selected: { type: 'item', id: item.id } }) }
+    const ctx = { selectedId: state.selected?.id, onSelect: select, onVerdict: setVerdict,
+      modes: state.sheet.foundations?.modes ?? [], allRamps: state.sheet.foundations?.ramps ?? [],
+      onUses: item => {
+        if (state.selected?.id !== item.id) feedback.clearDraft()
+        change({ drill: item.id, selected: { type: 'item', id: item.id } })
+      } }
     const model = boardModel(state.sheet, orderedSections(), item => visible(item))
     const next = model.map(board => renderBoard(board, ctx))
     const drilled = state.drill && findItem(state.drill)
@@ -225,7 +241,7 @@ export function createDesignSystemSheet({ viewport, dock, onClose }) {
     // New boards go in before the old ones leave, so live previews move without reloading.
     const old = [...boards.children]
     boards.append(...next)
-    placePreviews(boards)
+    placePreviews(boards, dock)
     for (const node of old) node.remove()
     // Shelf widths change only with the visible frames, never with a verdict or a selection.
     const signature = JSON.stringify(model.map(board => [board.id, board.subsections.map(sub => [sub.id, (sub.frames ?? sub.tokens).map(entry => entry.id)])]))
@@ -240,9 +256,11 @@ export function createDesignSystemSheet({ viewport, dock, onClose }) {
   }
 
   async function load() {
+    resetEmptyPreviews()
     state.loading ??= request('').then(sheet => {
       state.sheet = sheet
       state.error = null
+      if (state.drill && !findItem(state.drill)) state.drill = null
       const storybook = sheet.previewSources?.storybook
       if (storybook?.error) status.textContent = 'Storybook previews unavailable: ' + storybook.error
     })
@@ -287,6 +305,7 @@ export function createDesignSystemSheet({ viewport, dock, onClose }) {
       camera.setActive(false)
       document.body.removeAttribute('data-design-system-sheet')
       feedback.setVisible(false)
+      restoreAppInspector(dock)
       onClose?.()
     },
   }

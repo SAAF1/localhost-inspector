@@ -60,7 +60,7 @@ test('allowed list joins only confirmed decisions, including phase-out replaceme
 test('Tailwind 3 config stays inert, reports dynamic branches, resolves bare channels per mode', t => {
   const root = fixture(t, {
     'package.json': { dependencies: { tailwindcss: '~3.4.0' } },
-    'app.css': "@tailwind base; @import './tokens.css';",
+    'app.css': "@tailwind base; @tailwind utilities; @import './tokens.css';",
     'tokens.css': ":root { --brand: 120 50% 40%; --accent: 1 2 3 } [data-theme='dark'] { --brand: 60 40% 30% }",
     'tailwind.config.js': `process.exit(1); throw Error('executed');
       module.exports = {theme: {spacing: {gutter: '2rem'}, extend: {
@@ -79,6 +79,8 @@ test('Tailwind 3 config stays inert, reports dynamic branches, resolves bare cha
   assert.equal(token('gutter').value, '2rem')
   assert.equal(token('mystery'), undefined)
   assert.equal(scan.unresolved.length, 2)
+  const baseOnly = fixture(t, { 'package.json': { dependencies: { tailwindcss: '^3.4.0' } }, 'app.css': '@tailwind base;' })
+  assert.equal(scanTokens(baseOnly).styling.directApply, null)
 })
 
 test('workspace MUI theme resolves through app aliases, local imports, spreads and CSS palette aliases', t => {

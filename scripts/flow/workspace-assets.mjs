@@ -40,6 +40,7 @@ const assets = new Map([
   ...['variant-inspection.mjs', 'variant-layers.mjs', 'variant-layers.html', 'variant-panels.mjs', 'variant-editor-docks.mjs'].map(name =>
     [name, [name, name.endsWith('.html') ? 'text/html' : 'text/javascript']]),
   ['workspace-editor.mjs', ['workspace-editor.mjs', 'text/javascript']],
+  ['specimen-editor.mjs', ['specimen-editor.mjs', 'text/javascript']],
   ['variant-sections.mjs', ['variant-sections.mjs', 'text/javascript']],
   ['workspace.mjs', ['workspace.mjs', 'text/javascript']],
   ...['tokens', 'styles', 'panel-styles', 'icons', 'tooltip', 'dom', 'menu', 'variables-panel',

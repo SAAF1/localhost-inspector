@@ -62,7 +62,7 @@ export function inspectProject(repoRoot, readRoot) {
       const blocks = parseCssBlocks(readFileSync(path, 'utf8'), statements)
       const imports = statements.map(s => /^@import\s+(?:url\(\s*)?["']([^"']+)["']/.exec(s)?.[1]).filter(Boolean)
       const v4 = imports.includes('tailwindcss')
-      const v3 = statements.some(s => /^@tailwind\s+(?:base|components|utilities|variants)$/.test(s))
+      const v3 = statements.some(s => /^@tailwind\s+utilities$/.test(s))
       sheets.set(path, { blocks, imports, directive: v4 ? 4 : v3 ? 3 : null })
     }
     return sheets.get(path)
@@ -73,6 +73,7 @@ export function inspectProject(repoRoot, readRoot) {
     const entry = typeof configured === 'string' && localFile(workspace, resolve(root, configured))
     if (entry && entry.endsWith('.css')) entries.push(entry)
     else for (const path of projectFiles(root, /\.css$/, true)) {
+      if (/(?:^|\/)(?:__tests__|__fixtures__|fixtures|mocks|test|tests)\//.test(source(path))) continue
       if (sheet(path).directive) entries.push(path)
     }
   }

@@ -6,8 +6,70 @@ const ui = window.LocalhostInspector
 const frames = new Map()
 const minWidth = 256
 let nextKey = 0
+let savedAppHost = null
+let activeDock = null
 
 export const provenance = { storybook: 'Storybook', vite: 'Vite live', none: 'No preview' }
+
+export function resetEmptyPreviews() {
+  for (const frame of frames.values()) delete frame.dataset.empty
+}
+
+function showDesignTab(host) {
+  const tab = host?.shadowRoot?.getElementById('design-tab')
+  const view = host?.shadowRoot?.getElementById('design-view')
+  if (tab && view?.hidden) tab.click()
+}
+
+function selectInSpecimen(frame, target, dock) {
+  const host = frame._specimenHost
+  if (!host || !target?.isConnected) return false
+  if (dock.firstElementChild !== host) dock.replaceChildren(host)
+  target.dispatchEvent(new CustomEvent('select-inspector-variable-use', {
+    bubbles: true, composed: true, cancelable: true, detail: { floating: false },
+  }))
+  showDesignTab(host)
+  return true
+}
+
+export function inspectSpecimenTarget(frame, target, dock = activeDock) {
+  if (!frame || !target || !dock || frame.dataset.previewSource !== 'vite') return false
+  const doc = frame.contentDocument
+  if (!doc || target === doc.documentElement || target === doc.body) return false
+  if (!savedAppHost && dock.firstElementChild && !dock.firstElementChild.dataset.specimenInspector) {
+    savedAppHost = dock.firstElementChild
+  }
+  if (frame._specimenHost) return selectInSpecimen(frame, target, dock)
+  if (frame._mountingInspector) return true
+  frame._mountingInspector = true
+  doc.addEventListener('workspace-inspector-listening', () => {
+    frame._mountingInspector = false
+    frame._specimenHost = dock.firstElementChild
+    selectInSpecimen(frame, target, dock)
+  }, { once: true })
+  const script = doc.createElement('script')
+  script.type = 'module'
+  script.src = '/__inspector-flow/specimen-editor.mjs'
+  script.onerror = () => { frame._mountingInspector = false }
+  doc.head.append(script)
+  return true
+}
+
+export function inspectSpecimenAt(frame, clientX, clientY, dock) {
+  const doc = frame?.contentDocument
+  if (!doc) return false
+  const rect = frame.getBoundingClientRect()
+  const sx = rect.width / (frame.offsetWidth || rect.width || 1)
+  const sy = rect.height / (frame.offsetHeight || rect.height || 1)
+  const target = doc.elementFromPoint((clientX - rect.left) / sx, (clientY - rect.top) / sy)
+  return inspectSpecimenTarget(frame, target, dock)
+}
+
+export function restoreAppInspector(dock) {
+  if (!savedAppHost) return
+  if (dock.firstElementChild !== savedAppHost) dock.replaceChildren(savedAppHost)
+  savedAppHost = null
+}
 
 // The preview of one frame: the family's parts page when there is one, else the item's own frames.
 export function previewBlock(item, { family = false } = {}) {
@@ -40,16 +102,30 @@ function previewFrame(slot, source) {
   frame.referrerPolicy = 'no-referrer'
   frame.setAttribute('sandbox', 'allow-scripts allow-same-origin')
   frame.dataset.frameKey = String(++nextKey)
+  frame.dataset.previewSource = source
   // Vite specimens read their key from the hash; Storybook URLs stay exactly as Storybook lists them.
   frame.src = source === 'vite' ? slot.dataset.previewUrl + '#li-frame=' + frame.dataset.frameKey : slot.dataset.previewUrl
   frame.style.width = minWidth + 'px'
+  if (source === 'vite') {
+    frame.addEventListener('load', () => {
+      try {
+        frame.contentDocument?.addEventListener('click', event => {
+          if (!(event.metaKey || event.ctrlKey)) return
+          event.preventDefault()
+          event.stopPropagation()
+          inspectSpecimenTarget(frame, event.target)
+        }, true)
+      } catch { /* Ignore cross-origin or navigated frames. */ }
+    })
+  }
   frames.set(slot.dataset.previewKey, frame)
   return frame
 }
 
 // Fills preview slots under root. While old and new boards are both attached, moveBefore keeps
 // each live iframe loaded; browsers without it reload the frame instead.
-export function placePreviews(root) {
+export function placePreviews(root, dock) {
+  if (dock) activeDock = dock
   for (const slot of root.querySelectorAll('.ds-preview-frame')) {
     const frame = previewFrame(slot, slot.closest('[data-preview-source]')?.dataset.previewSource)
     if (frame.parentNode === slot) continue
@@ -76,10 +152,14 @@ function markEmpty(frame) {
 
 window.addEventListener('message', event => {
   const data = event.data
-  if (data?.type !== 'inspector-specimen-size') return
-  // Only the frames this sheet created can resize themselves, and only within sane bounds.
-  const frame = [...frames.values()].find(entry => entry.contentWindow === event.source)
-  if (!frame || (data.frameKey != null && String(data.frameKey) !== frame.dataset.frameKey)) return
+  if (data?.type !== 'inspector-specimen-size' || data.frameKey == null) return
+  // Only the Vite frames this sheet created, from their own expected origin, can resize themselves.
+  const frame = [...frames.values()].find(entry => {
+    if (entry.dataset.previewSource !== 'vite' || entry.contentWindow !== event.source) return false
+    if (String(data.frameKey) !== entry.dataset.frameKey) return false
+    try { return event.origin === new URL(entry.src, location.href).origin } catch { return false }
+  })
+  if (!frame) return
   if (data.empty) { markEmpty(frame); return }
   const width = Number(data.width), height = Number(data.height)
   if (!Number.isFinite(width) || !Number.isFinite(height)) return
