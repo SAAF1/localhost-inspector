@@ -52,7 +52,9 @@ export function connectViewControls({ apply, read, presets }) {
     pending.querySelector('span').textContent = count
     pending.setAttribute('aria-label', 'Pending edits, ' + count)
     pending.setAttribute('aria-expanded', String(Boolean(host?.hasAttribute('data-pending-open'))))
-    zoom.hidden = !open || (!variantOpen && dock.inert) || !document.body.hasAttribute('data-expanded')
+    const inSheet = document.body.hasAttribute('data-design-system-sheet')
+    const zoomable = inSheet ? document.body.hasAttribute('data-design-system-canvas') : document.body.hasAttribute('data-expanded')
+    zoom.hidden = !open || (!variantOpen && dock.inert) || !zoomable
     inspector.setAttribute('aria-expanded', String(open || floating))
     const closedLabel = host || document.body.hasAttribute('data-canvas-editor') ? 'Open Inspector' : 'Connect Inspector'
     inspector.setAttribute('aria-label', open ? 'Collapse Inspector' : floating && host ? 'Dock Inspector' : closedLabel)
@@ -63,7 +65,10 @@ export function connectViewControls({ apply, read, presets }) {
     subtree: true, childList: true, attributes: true,
     attributeFilter: ['inert', 'data-inspector-open', 'data-inspector-floating', 'data-variant-inspection', 'data-pending-count', 'data-pending-open'],
   })
-  inspectorObserver.observe(document.body, { attributes: true, attributeFilter: ['data-expanded', 'data-workspace-ready'] })
+  inspectorObserver.observe(document.body, {
+    attributes: true,
+    attributeFilter: ['data-expanded', 'data-workspace-ready', 'data-design-system-sheet', 'data-design-system-canvas'],
+  })
   syncInspector()
   pending.addEventListener('click', () => dock.firstElementChild?.dispatchEvent(new Event('toggle-pending-edits')))
 

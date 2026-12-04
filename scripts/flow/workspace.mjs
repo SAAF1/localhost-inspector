@@ -1934,6 +1934,7 @@ function fitCards(board, width, height) {
 }
 
 zoomPreset.addEventListener('change', () => {
+  if (document.body.hasAttribute('data-design-system-sheet')) return
   const width = viewport.clientWidth - dock.offsetWidth
   const height = viewport.clientHeight
   if (zoomPreset.value === 'fit') {
@@ -2660,6 +2661,7 @@ sidebar = connectSidebar({
   onHoverSketch: id => sketches?.hoverOutline(id),
   reviewNavigation: review.navigation,
   isReviewOpen: () => review.visible, onCloseReview: () => { if (focusedSection) setFilterLens('canvas'); else setReview(false) },
+  onCloseDesignSystem: () => syncZoomPreset(displayedCamera.scale),
   onOpenFeedback: () => {
     const wasFloating = dock.hasAttribute('data-inspector-floating')
     sidebar?.leaveVariant()

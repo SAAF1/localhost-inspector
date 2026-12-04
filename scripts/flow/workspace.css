@@ -287,12 +287,14 @@ body[data-variant-review] :is(#map, #app-preview, #canvas-sketch) { visibility: 
 body[data-variant-review] :is(#sketch-toolbar, #zoom, #zoom-control, #notice, #frame-view-toggle, #frame-view-menu) { display: none; }
 body[data-variant-review] #workspace-toolbar { z-index: 2; }
 #design-system-sheet { position: relative; z-index: 1; grid-area: 1 / 1; min-width: 0; min-height: 0; }
+body:not([data-sidebar-open]) #design-system-sheet { --ds-toolbar-start: calc(var(--action-inset) + 40px); }
 #viewport:not(:has(#localhost-inspector-dock[data-inspector-open])) #design-system-sheet {
   --ds-toolbar-end: calc(var(--workspace-toolbar-width, 94px) + 8px);
 }
+body[data-design-system-sheet] #workspace-toolbar { z-index: 2; }
 body[data-design-system-sheet] :is(#map, #app-preview, #canvas-sketch) { visibility: hidden; }
 body[data-design-system-sheet] #app-preview { grid-area: 1 / 1; }
-body[data-design-system-sheet] :is(#variant-review, .vr-lens-pill, .variant-focus-bar, #sketch-toolbar, #zoom, #zoom-control, #notice, .vr-feedback-rail) { display: none; }
+body[data-design-system-sheet] :is(#variant-review, .vr-lens-pill, .variant-focus-bar, #sketch-toolbar, #zoom, #notice, .vr-feedback-rail) { display: none; }
 body[data-variant-focus] :is(#app-preview, #map .section-disclosure),
 body[data-variant-focus] #map > :not([data-focus-root], .variant-overview) { display: none; }
 .variant-focus-bar {

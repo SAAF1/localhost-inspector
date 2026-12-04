@@ -174,9 +174,10 @@ test('Canvas view pans and zooms like the workspace, Grid view scrolls, and Colo
     assert.ok(Math.abs(brand[0].top - brand[1].top) < 1 && brand[1].left > brand[0].right, 'Swatches share a row')
     assert.ok((await colors.boundingBox()).width >= 700, 'Colors are not a skinny list')
 
-    // Canvas view: wheel pans, Control-wheel zooms at the pointer, the readout follows and Fit resets.
+    // Canvas view: wheel pans, Control-wheel zooms at the pointer, the shared Inspector zoom readout follows, zooms down to 1%, and Fit resets.
     const plane = sheet.locator('.ds-boards')
-    const zoom = sheet.getByRole('combobox', { name: 'Sheet zoom' })
+    const zoom = h.page.getByRole('combobox', { name: 'Canvas zoom' })
+    assert.equal(await zoom.isVisible(), true)
     assert.equal(await zoom.locator('option:checked').textContent(), '100%')
     const stage = await sheet.locator('.ds-stage').boundingBox()
     await h.page.mouse.move(stage.x + 300, stage.y + 300)
@@ -188,6 +189,9 @@ test('Canvas view pans and zooms like the workspace, Grid view scrolls, and Colo
     assert.match(await zoom.locator('option:checked').textContent(), /^\d+%$/)
     assert.notEqual(await zoom.locator('option:checked').textContent(), '100%')
     assert.equal(await h.page.evaluate(() => window.visualViewport.scale), 1, 'The page itself does not zoom')
+    await zoom.selectOption('0.01')
+    assert.equal(await zoom.locator('option:checked').textContent(), '1%')
+    assert.match(await plane.evaluate(node => node.style.transform), /scale\(0\.01\)$/)
     await zoom.selectOption('1')
     assert.equal(await zoom.locator('option:checked').textContent(), '100%')
 
@@ -228,6 +232,18 @@ test('Canvas view pans and zooms like the workspace, Grid view scrolls, and Colo
     const last = await sheet.locator('.ds-board').last().boundingBox()
     assert.ok(last.y + last.height <= 520, 'The last board scrolls fully into view')
     assert.equal((await sheet.getByRole('button', { name: 'Filter', exact: true }).boundingBox()).y, filterTop)
+
+    // Hiding the UI keeps the Design System Sheet open, leaves the unhide button clear of Filter, and lets you restore the UI.
+    await h.page.getByRole('button', { name: 'Collapse Inspector' }).click()
+    assert.equal(await sheet.isVisible(), true)
+    assert.equal(await h.page.evaluate(() => document.body.hasAttribute('data-design-system-sheet')), true)
+    const reopen = h.page.locator('#inspector-toggle')
+    assert.equal(await reopen.isVisible(), true)
+    const reopenBox = await reopen.boundingBox()
+    const filterBox = await sheet.getByRole('button', { name: 'Filter', exact: true }).boundingBox()
+    assert.ok(filterBox.x >= reopenBox.x + reopenBox.width, 'Filter clears the unhide button')
+    await reopen.click()
+    assert.equal(await sheet.isVisible(), true)
   } finally { await h.close() }
 })
 

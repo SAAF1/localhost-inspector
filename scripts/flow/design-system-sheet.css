@@ -15,7 +15,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
 
 .ds-toolbar {
   position: relative; z-index: 2; flex: none; display: flex; align-items: flex-start; gap: 12px;
-  padding: 12px calc(16px + var(--ds-toolbar-end, 0px)) 8px 16px;
+  padding: 12px calc(16px + var(--ds-toolbar-end, 0px)) 8px calc(16px + var(--ds-toolbar-start, 0px));
 }
 .ds-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; flex: 1; }
 .ds-filter-button, .ds-filter-chip {
@@ -39,14 +39,6 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
 .ds-status { margin: 9px 0 0; color: var(--ds-flag); font-weight: 500; }
 .ds-status:empty { display: none; }
 .ds-view-controls { display: flex; align-items: center; gap: 6px; flex: none; }
-.ds-zoom { position: relative; color: var(--li-text); }
-.ds-zoom[hidden] { display: none; }
-.ds-zoom-select {
-  appearance: none; cursor: pointer; height: 28px; width: 64px; padding: 0 20px 0 6px; text-align: end;
-  border: 0; border-radius: 6px; background: transparent; color: inherit; font: 11px system-ui;
-}
-.ds-zoom-select:hover { background: var(--li-surface); }
-.ds-zoom .li-icon { position: absolute; right: 5px; top: 8px; width: 12px; height: 12px; pointer-events: none; }
 
 /* Filter popover */
 .ds-filter-pop {

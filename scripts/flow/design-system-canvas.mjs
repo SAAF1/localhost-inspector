@@ -1,31 +1,28 @@
 // Canvas mode of the Design System Sheet: drag or scroll to pan, pinch or Command/Control-scroll
-// to zoom, with a zoom readout like the workspace canvas. Grid mode scrolls natively.
-const ui = window.LocalhostInspector
-const minScale = 0.1
+// to zoom, sharing the workspace's #zoom-preset readout in the Inspector header. Grid mode scrolls natively.
+const minScale = 0.01
 const maxScale = 2
 const pinchSensitivity = 0.0225
-const presets = [['fit', 'Fit to canvas'], ['0.25', '25%'], ['0.5', '50%'], ['1', '100%']]
 const interactive = 'button, input, select, textarea, a, label, [contenteditable]'
 
-export function createSheetCanvas({ stage, plane, onPanStart }) {
+export function createSheetCanvas({ stage, plane, zoomSelect, onPanStart }) {
   const camera = { x: 0, y: 0, scale: 1 }
+  const presetScales = new Set(Array.from(zoomSelect?.options ?? [], option => option.value))
+  let active = false
   let enabled = false
 
-  const zoom = ui.element('label', 'ds-zoom')
-  const select = ui.element('select', 'ds-zoom-select')
-  select.setAttribute('aria-label', 'Sheet zoom')
-  const current = ui.element('option')
-  current.value = 'current'
-  current.disabled = true
-  select.append(current, ...presets.map(([value, label]) => Object.assign(ui.element('option', '', label), { value })))
-  zoom.append(select, ui.icon('chevronDown'))
+  function syncZoom() {
+    if (!active || !enabled || !zoomSelect) return
+    const percent = Math.round(camera.scale * 100) + '%'
+    if (zoomSelect.options[0] && zoomSelect.options[0].textContent !== percent) zoomSelect.options[0].textContent = percent
+    const preset = presetScales.has(String(camera.scale)) ? String(camera.scale) : 'current'
+    if (zoomSelect.value !== preset) zoomSelect.value = preset
+  }
 
   function apply() {
     plane.style.transform = enabled ? `translate(${camera.x}px, ${camera.y}px) scale(${camera.scale})` : ''
     stage.style.setProperty('--ds-zoom', String(camera.scale))
-    current.textContent = Math.round(camera.scale * 100) + '%'
-    const preset = presets.some(([value]) => value === String(camera.scale)) ? String(camera.scale) : 'current'
-    if (select.value !== preset) select.value = preset
+    syncZoom()
   }
 
   function zoomAt(scale, x, y) {
@@ -44,9 +41,10 @@ export function createSheetCanvas({ stage, plane, onPanStart }) {
     apply()
   }
 
-  select.addEventListener('change', () => {
-    if (select.value === 'fit') fit()
-    else zoomAt(Number(select.value), stage.clientWidth / 2, stage.clientHeight / 2)
+  zoomSelect?.addEventListener('change', () => {
+    if (!active || !enabled) return
+    if (zoomSelect.value === 'fit') fit()
+    else zoomAt(Number(zoomSelect.value), stage.clientWidth / 2, stage.clientHeight / 2)
   })
 
   stage.addEventListener('wheel', event => {
@@ -129,15 +127,21 @@ export function createSheetCanvas({ stage, plane, onPanStart }) {
   })
 
   apply()
+  function syncMode() {
+    document.body.toggleAttribute('data-design-system-canvas', active && enabled)
+    apply()
+  }
   return {
-    zoom,
     fit,
     get camera() { return { ...camera } },
+    setActive(on) {
+      active = on
+      syncMode()
+    },
     setEnabled(on) {
       enabled = on
-      zoom.hidden = !on
       if (on) stage.scrollLeft = stage.scrollTop = 0
-      apply()
+      syncMode()
     },
   }
 }

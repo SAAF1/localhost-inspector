@@ -11,7 +11,7 @@ import { createScreenXRay, xrayHostId } from './screen-xray.mjs'
 const ui = window.LocalhostInspector
 
 export function connectSidebar({ data, dock, getFrame, selectedRoute, livePage, navigate, warmNavigation, reviewNavigation,
-  isReviewOpen, onCloseReview, onOpenFeedback, focusResult, showConnectionHelp, getOutline, onOpenOutline, onHoverSketch }) {
+  isReviewOpen, onCloseReview, onCloseDesignSystem, onOpenFeedback, focusResult, showConnectionHelp, getOutline, onOpenOutline, onHoverSketch }) {
   const host = document.querySelector('#workspace-sidebar')
   const root = host.attachShadow({ mode: 'open' })
   const styles = ui.element('style')
@@ -206,7 +206,9 @@ export function connectSidebar({ data, dock, getFrame, selectedRoute, livePage, 
   })
   const coverageFooter = createCoverageFooter(ui, data)
   // With a connected app, the Variables destination becomes the Design System Sheet.
-  const designSystem = data.designSystem ? createDesignSystemSheet({ viewport: document.querySelector('#viewport'), dock }) : null
+  const designSystem = data.designSystem
+    ? createDesignSystemSheet({ viewport: document.querySelector('#viewport'), dock, onClose: onCloseDesignSystem })
+    : null
   pane.append(header, reviewPane, split, panel.element)
   if (designSystem) pane.append(designSystem.sourceList)
   if (coverageFooter) pane.append(coverageFooter)
@@ -391,10 +393,10 @@ export function connectSidebar({ data, dock, getFrame, selectedRoute, livePage, 
   function show(view, entry) {
     destination = view
     reviewPane.hidden = split.hidden = view !== 'File'
-    const sheet = Boolean(designSystem) && open && view === 'Variables'
+    const sheet = Boolean(designSystem) && view === 'Variables'
     panel.element.hidden = !open || sheet
     if (designSystem) {
-      designSystem.sourceList.hidden = !sheet
+      designSystem.sourceList.hidden = !open || !sheet
       if (coverageFooter) coverageFooter.hidden = sheet
       if (sheet) designSystem.open()
       else designSystem.close()

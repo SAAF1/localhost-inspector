@@ -28,7 +28,7 @@ async function request(path, body) {
   return result.value
 }
 
-export function createDesignSystemSheet({ viewport, dock }) {
+export function createDesignSystemSheet({ viewport, dock, onClose }) {
   const host = ui.element('section', 'ds-sheet-host')
   host.id = 'design-system-sheet'
   host.hidden = true
@@ -51,9 +51,12 @@ export function createDesignSystemSheet({ viewport, dock }) {
   // The same [Canvas | Grid] pill and column slider as the workspace, with the sheet's own column setting.
   const lens = createLensPill(ui, boards, { onChooseLens: mode => setMode(mode), columns: { defaultColumns: 2, storageKey: 'inspectorDesignSystemColumns' } })
   lens.setVisible(true)
-  const camera = createSheetCanvas({ stage, plane: boards, onPanStart: () => { closeFilter?.(); ui.closeMenu() } })
+  const camera = createSheetCanvas({
+    stage, plane: boards, zoomSelect: document.querySelector('#zoom-preset'),
+    onPanStart: () => { closeFilter?.(); ui.closeMenu() },
+  })
   const controls = ui.element('div', 'ds-view-controls')
-  controls.append(camera.zoom, lens.pill)
+  controls.append(lens.pill)
   toolbar.append(filters, status, controls)
   root.append(...shadowStyles('./lens-pill.css', './design-system-sheet.css'), toolbar, stage)
   // The workspace canvas pans on wheel; the sheet owns its own scrolling and zoom.
@@ -250,6 +253,7 @@ export function createDesignSystemSheet({ viewport, dock }) {
       if (!host.hidden) return
       host.hidden = false
       document.body.toggleAttribute('data-design-system-sheet', true)
+      camera.setActive(true)
       feedback.setVisible(true)
       render()
       void load()
@@ -259,8 +263,10 @@ export function createDesignSystemSheet({ viewport, dock }) {
       closeFilter?.()
       ui.closeMenu()
       host.hidden = true
+      camera.setActive(false)
       document.body.removeAttribute('data-design-system-sheet')
       feedback.setVisible(false)
+      onClose?.()
     },
   }
 }
