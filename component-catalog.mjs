@@ -20,26 +20,22 @@ function walk(node, visit) {
 
 const voidTags = new Set(['input', 'img', 'area', 'base', 'br', 'col', 'embed', 'hr', 'link', 'meta', 'param', 'source', 'track', 'wbr'])
 
-export function componentContracts(source, file, onContract, resolveImport) {
-  if (!source.includes('<') && !source.includes('useRender') && !source.includes('createElement')) return []
-  const ast = parse(source, { sourceType: 'unambiguous', plugins: ['jsx', 'typescript', 'decorators-legacy'] })
-  const recipeChoices = new Map()
-  const recipeDefaults = new Map()
+export function componentContracts(source, file, onContract, resolveImport, inspectRoot) {
+  if (typeof source === 'string' && !source.includes('<') && !source.includes('useRender') && !source.includes('createElement')) return []
+  const ast = typeof source === 'string' ? parse(source, { sourceType: 'unambiguous', plugins: ['jsx', 'typescript', 'decorators-legacy'] }) : source
+  const recipeChoices = new Map(), recipeDefaults = new Map()
   const module = typeModule(ast, file)
   const contexts = new Set(), variants = new Map(), functions = []
   const cvaImports = new Set(), useRenderImports = new Set(), createElementImports = new Set()
   const owners = new Map(), wrapperProps = new Map()
   for (const node of ast.program.body) {
-    if (node.type === 'ImportDeclaration') {
-      if (node.source.value === 'class-variance-authority') {
-        for (const spec of node.specifiers) if (spec.imported?.name === 'cva') cvaImports.add(spec.local.name)
-      }
-      if (node.source.value.includes('use-render') || node.source.value.startsWith('@base-ui/')) {
-        for (const spec of node.specifiers) if (spec.imported?.name === 'useRender') useRenderImports.add(spec.local.name)
-      }
-      if (node.source.value === 'react') {
-        for (const spec of node.specifiers) if (spec.imported?.name === 'createElement') createElementImports.add(spec.local.name)
-      }
+    if (node.type !== 'ImportDeclaration') continue
+    const from = node.source.value
+    for (const spec of node.specifiers) {
+      const name = spec.imported?.name
+      if (from === 'class-variance-authority' && name === 'cva') cvaImports.add(spec.local.name)
+      if ((from.includes('use-render') || from.startsWith('@base-ui/')) && name === 'useRender') useRenderImports.add(spec.local.name)
+      if (from === 'react' && name === 'createElement') createElementImports.add(spec.local.name)
     }
   }
   walk(ast.program, node => {
@@ -93,8 +89,7 @@ export function componentContracts(source, file, onContract, resolveImport) {
     const annotation = param?.typeAnnotation ?? wrapperProps.get(fn)
     const shape = classifyComponentProps(annotation, module, resolveImport)
     const content = new Set(['children', ...shape.content]), options = new Map(shape.choices)
-    const local = new Map(), fields = new Set(), forwarded = new Set()
-    if (param?.name) forwarded.add(param.name)
+    const local = new Map(), fields = new Set(), forwarded = new Set(param?.name ? [param.name] : [])
     const defaults = new Map(), propDefaults = new Map()
     const markers = new Set(), roots = new Set(), renderRoots = [], localObjects = new Map()
     function bind(pattern) {
@@ -230,9 +225,7 @@ export function componentContracts(source, file, onContract, resolveImport) {
       const boundProps = new Set(local.values())
       for (const choiceName of shape.choices.keys()) if (!boundProps.has(choiceName)) fields.add(choiceName)
     }
-    // A bare spread on a structural wrapper does not establish a public slot.
-    // Count forwarded children alongside an explicit contract, or when the
-    // component declares ReactNode children and passes them to its root.
+    // A bare spread only establishes a children slot alongside a declared or inferred contract.
     if (forwardsChildren && (shape.content.has('children') || (fields.size && (!annotation || shape.hostProps)))) {
       fields.add('children')
     }
@@ -243,6 +236,7 @@ export function componentContracts(source, file, onContract, resolveImport) {
     for (const [field, expr] of propDefaults) {
       if (fields.has(field) && ['StringLiteral','BooleanLiteral','NumericLiteral'].includes(expr.type)) defaults.set(field, expr.value)
     }
+    inspectRoot?.(name, roots, renderRoots)
     if (fields.size || markers.size || (module.exports.has(name) && visualRoot)) {
       const editable = Object.fromEntries([...options].filter(([field]) => fields.has(field)))
       const contract = { name, source: file, fields: [...fields].sort(), markers: [...markers].sort(),

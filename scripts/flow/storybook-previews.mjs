@@ -1,3 +1,5 @@
+import { posix as path } from 'node:path'
+
 const localHttpUrl = /^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?(?:[/?#]|$)/i
 
 export function validateStorybookOrigin(url) {
@@ -23,6 +25,7 @@ export function parseStorybookIndex(payload, origin) {
     if (!componentName) continue
     stories.push({
       id, title, componentName, variantName: name, importPath,
+      ...(typeof entry.componentPath === 'string' && { componentPath: entry.componentPath }),
       iframeUrl: base + '/iframe.html?id=' + encodeURIComponent(id) + '&viewMode=story',
     })
   }
@@ -57,20 +60,47 @@ export async function fetchStorybookStories(origin, { timeoutMs = 2500 } = {}) {
   return { origin: base, error: errors.join('; '), stories: [] }
 }
 
-function fileStem(path) {
-  if (typeof path !== 'string') return ''
-  const basename = path.split(/[\\/]/).at(-1)
-  return basename.replace(/\.[^.]+$/, '').replace(/\.(?:stories|story)$/i, '').toLowerCase()
+// Storybook index paths are project-relative. Preserve path case for exact matches.
+function sourcePath(file) {
+  if (typeof file !== 'string' || !file) return ''
+  return path.normalize(file.replaceAll('\\', '/')).replace(/\.[cm]?[jt]sx?$/i, '').replace(/\.(stories|story)$/i, '')
 }
 
 export function matchStorybookPreviews(components, stories) {
-  const matches = new Map()
-  for (const component of components) {
-    const name = component.name.toLowerCase()
-    const stem = fileStem(component.file)
-    const previews = stories.filter(story =>
-      story.componentName.toLowerCase() === name || (stem && fileStem(story.importPath) === stem))
-    if (previews.length) matches.set(component.id, previews)
+  const candidates = components.map(c => {
+    const file = sourcePath(c.file)
+    const paths = [file, ...(c.importPaths ?? []).map(sourcePath)].filter(Boolean)
+    return { ...c, paths, stem: path.basename(file).toLowerCase() }
+  })
+  const matches = new Map(), seen = new Set()
+  const identity = c => c.familyId ?? c.id
+  for (const story of stories) {
+    if (seen.has(story.id)) continue
+    seen.add(story.id)
+    const title = story.componentName.toLowerCase()
+    const titled = c => c.name.toLowerCase() === title || c.definitionName?.toLowerCase() === title
+    const origin = sourcePath(story.componentPath), colocated = sourcePath(story.importPath)
+    const stem = path.basename(colocated).toLowerCase()
+    function atPath(file) {
+      if (!file) return []
+      return candidates.filter(c => c.paths.includes(file) || (titled(c) && file === sourcePath(c.source)) ||
+        (!c.file && file === c.source + '/' + c.name))
+    }
+    let found = atPath(origin || colocated)
+    if (!found.length && origin && story.componentPath.startsWith('.')) {
+      found = atPath(path.join(path.dirname(colocated), origin))
+    }
+    if (found.length) {
+      // A barrel can identify a file while the title identifies the public control.
+      if (new Set(found.map(identity)).size > 1) found = found.filter(titled)
+    } else if (!origin) {
+      found = candidates.filter(c => titled(c) || (stem && c.stem === stem))
+    }
+    if (new Set(found.map(identity)).size !== 1) continue
+    for (const c of found) {
+      if (!matches.has(c.id)) matches.set(c.id, [])
+      matches.get(c.id).push(story)
+    }
   }
   return matches
 }

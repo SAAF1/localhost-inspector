@@ -45,3 +45,17 @@ export function masterGroups(rows) {
     return uiKits.has(source) || kitName.test(source) ? source : thirdPartyGroup
   }
 }
+
+// A reference retains the exact primitive item ID even when its separate card is folded.
+export function wrapperPrimitives(rows) {
+  const byFile = new Map()
+  for (const row of rows) {
+    for (const [file, owners] of row.wrapperOwners ?? []) {
+      if (!byFile.has(file)) byFile.set(file, [])
+      byFile.get(file).push({ owners, ref: { source: row.source, name: row.name, itemId: componentItemId(row) } })
+    }
+  }
+  return byFile
+}
+
+export const componentItemId = row => 'component:' + JSON.stringify([row.source, row.name])

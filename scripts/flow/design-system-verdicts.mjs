@@ -4,7 +4,9 @@ import { constants, closeSync, fstatSync, openSync, readFileSync, renameSync, rm
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { scanComponentUsage } from './component-usage.mjs'
-import { masterGroups } from './design-system-groups.mjs'
+import { componentDefinitions } from './design-system-definitions.mjs'
+import { designSystemLayout } from './design-system-layout.mjs'
+import { componentItemId, masterGroups, wrapperPrimitives } from './design-system-groups.mjs'
 import { scanTokens } from './token-inventory.mjs'
 
 const filename = 'design-system-verdicts.json'
@@ -91,10 +93,23 @@ export async function setDesignSystemVerdict(canvasDir, payload) {
   })
 }
 
+function tokenItem(row) {
+  const item = { ...row, type: 'token' }
+  if (row.modes) {
+    const entries = Object.entries(row.modes)
+    item.values ??= Object.fromEntries(entries.map(([mode, token]) => [mode, token.value]))
+    const first = entries[0]?.[1]
+    if (first?.aliasOf && entries.every(([, t]) => t.aliasOf === first.aliasOf && t.aliasFile === first.aliasFile)) {
+      item.aliasOf ??= first.aliasOf
+    }
+  } else if (row.value !== undefined) item.values ??= { default: row.value }
+  return item
+}
+
 export async function buildDesignSystemSheet(canvasDir, appRoot) {
   const doc = readVerdicts(join(canvasDir, filename))
-  const usage = scanComponentUsage(appRoot)
-  const { tokens, styling } = scanTokens(appRoot)
+  const usage = scanComponentUsage(appRoot, { sheetEvidence: true })
+  const { tokens, styling, themes, ramps, modes, unresolved } = scanTokens(appRoot)
   const sections = new Map()
   function add(sourceGroup, item) {
     const verdict = doc.sections[sourceGroup]
@@ -113,16 +128,35 @@ export async function buildDesignSystemSheet(canvasDir, appRoot) {
   }
   // Boards follow designer-level groups; each item keeps its exact package or folder as its source.
   const groupOf = masterGroups(usage.components)
-  for (const row of usage.components) add(groupOf(row), {
-    ...row, type: 'component', id: 'component:' + JSON.stringify([row.source, row.name]),
-  })
-  for (const row of tokens) add(row.file, { ...row, type: 'token' })
+  const definitionOf = componentDefinitions(appRoot)
+  const wrappers = wrapperPrimitives(usage.components)
+  const evidence = { files: new Map(), definitions: new Map() }
+  for (const row of usage.components) {
+    const { usageFiles, importPaths, exportName: _export, wrapperOwners: _owners, ...info } = row
+    const id = componentItemId(row)
+    evidence.files.set(id, usageFiles)
+    if (row.source !== row.sourceGroup) {
+      if (importPaths) info.importPaths = [...importPaths].sort()
+      const def = definitionOf(row)
+      if (def) {
+        info.definitionSource = def.source
+        info.definitionName = def.name
+        evidence.definitions.set(def.source, def)
+      }
+      const refs = wrappers.get(def?.source ?? row.source) ?? []
+      info.builtOn = refs.filter(({ owners }) => owners.has(def?.name ?? row.name)).map(({ ref }) => ref)
+    }
+    if (row.wrappedUses !== undefined) info.folded = row.directUses === 0 && row.wrappedUses > 0
+    add(groupOf(row), { ...info, type: 'component', id })
+  }
+  for (const row of tokens) add(row.file, tokenItem(row))
   for (const row of usage.handBuilt) add(handBuiltGroup, {
     ...row, type: 'hand-built', id: 'hand-built:' + JSON.stringify([row.kind, row.name]),
   })
   return { sections: [...sections.values()].map(({ known: _known, ...section }) => section),
     duplicateNames: usage.duplicateNames, icons: usage.iconSummary, handBuilt: usage.handBuilt,
-    styling, threads: doc.threads }
+    ...designSystemLayout(sections.values(), evidence, wrappers),
+    foundations: { themes, ramps, modes, unresolved }, styling, threads: doc.threads }
 }
 
 export async function designSystemGuidance(canvasDir, appRoot) {

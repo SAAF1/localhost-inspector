@@ -41,7 +41,7 @@ function addPalette(colors, palette, mode, prefix, cssVariables, theme) {
 }
 
 export function muiThemes(project, reader) {
-  const tokens = [], themes = []
+  const tokens = [], themes = [], modes = new Set()
   const script = /\.[cm]?[jt]sx?$/
   const files = new Set(projectFiles(project.root, script))
   for (const path of files) {
@@ -74,10 +74,15 @@ export function muiThemes(project, reader) {
       const colors = new Map()
       const schemes = args.get('colorSchemes')
       if (schemes instanceof Map) for (const [mode, scheme] of schemes) {
+        modes.add(mode)
         if (scheme instanceof Map) addPalette(colors, scheme.get('palette'), mode, cssVarPrefix, cssVariables, theme)
       }
       const palette = args.get('palette')
-      if (palette instanceof Map) addPalette(colors, palette, palette.get('mode')?.value ?? 'light', cssVarPrefix, cssVariables, theme)
+      if (palette instanceof Map) {
+        const mode = palette.get('mode')?.value ?? 'light'
+        modes.add(mode)
+        addPalette(colors, palette, mode, cssVarPrefix, cssVariables, theme)
+      }
       tokens.push(...colors.values())
       const typography = args.get('typography')
       if (typography instanceof Map) for (const [name, role] of typography) {
@@ -90,7 +95,7 @@ export function muiThemes(project, reader) {
   }
   const ramps = [...reader.rampSources.values()]
   for (const ramp of ramps) for (const [shade, value] of Object.entries(ramp.values)) {
-    tokens.push({ name: ramp.name + '.' + shade, category: 'color', kind: 'shade', file: ramp.file, value })
+    tokens.push({ name: ramp.name + '.' + shade, category: 'color', kind: 'shade', file: ramp.file, ramp: ramp.name, step: shade, value })
   }
-  return { themes, ramps, tokens }
+  return { themes, ramps, tokens, modes: [...modes] }
 }

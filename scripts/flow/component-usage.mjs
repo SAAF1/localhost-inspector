@@ -1,9 +1,11 @@
 // Static JSX call sites. Never load modules or run configuration from the scanned app.
-import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs'
-import { basename, dirname, join, relative, resolve, sep } from 'node:path'
+import { readFileSync, readdirSync } from 'node:fs'
+import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { parse } from '@babel/parser'
+import { importResolver, packageRoot, repoPath } from './component-imports.mjs'
+export { importResolver } from './component-imports.mjs'
 
 const skipDirs = new Set(['node_modules', 'dist', 'build', '.next', '.git', 'coverage'])
 export const iconPackages = new Set([
@@ -14,96 +16,12 @@ const reactPlumbing = new Set(['Fragment', 'React.Fragment', 'StrictMode', 'Reac
 const variantProps = new Set(['variant', 'size', 'color', 'tone', 'intent', 'appearance', 'disabled', 'orientation'])
 const nativeControls = new Set(['button', 'input', 'select', 'table'])
 const primitiveFolder = /(^|\/)(components\/ui|src\/ui|packages\/ui)(\/|$)/
-const extensions = ['.ts', '.tsx', '.js', '.jsx', '.mts', '.cts', '.mjs', '.cjs']
 const byName = (a, b) => a.name.localeCompare(b.name)
-const packageRoot = spec => spec.split('/').slice(0, spec.startsWith('@') ? 2 : 1).join('/')
-const repoPath = (root, path) => relative(root, path).split(sep).join('/')
-
 function* jsxFiles(dir) {
   for (const entry of readdirSync(dir, { withFileTypes: true }).sort(byName)) {
     const path = join(dir, entry.name)
     if (entry.isDirectory() && !skipDirs.has(entry.name)) yield* jsxFiles(path)
     if (entry.isFile() && /\.[jt]sx$/.test(entry.name) && !/\.(test|spec|stories)\./.test(entry.name)) yield path
-  }
-}
-
-// Common JSONC tsconfigs, including package-local configs extending a shared file.
-export function importResolver(root, diagnostics = []) {
-  const physicalRoot = realpathSync(root)
-  const configs = new Map(), directories = new Map(), sources = new Map()
-  function config(file) {
-    if (configs.has(file)) return configs.get(file)
-    configs.set(file, {})
-    try {
-      if (repoPath(physicalRoot, realpathSync(file)).startsWith('../')) throw Error('Config outside repository')
-      const json = readFileSync(file, 'utf8').replace(/^\uFEFF/, '')
-      const tokens = json.match(/"(?:\\.|[^"\\])*"|\/\*[\s\S]*?\*\/|\/\/[^\r\n]*|[^\s]/g) ?? []
-      const clean = tokens.filter(token => !token.startsWith('//') && !token.startsWith('/*'))
-      const data = JSON.parse(clean.filter((token, i) => token !== ',' || !['}', ']'].includes(clean[i + 1])).join(''))
-      let inherited = {}
-      for (const ref of [data.extends ?? []].flat()) {
-        if (!ref.startsWith('.')) {
-          diagnostics.push({ file: repoPath(root, file), message: 'Unsupported tsconfig extends: ' + ref })
-          continue
-        }
-        const base = resolve(dirname(file), ref)
-        inherited = { ...inherited, ...config(existsSync(base) && statSync(base).isFile() ? base : base + '.json') }
-      }
-      const opts = data.compilerOptions ?? {}
-      const baseUrl = opts.baseUrl === undefined ? inherited.baseUrl : resolve(dirname(file), opts.baseUrl)
-      const paths = opts.paths ?? inherited.paths
-      const pathsDir = opts.paths ? dirname(file) : inherited.pathsDir
-      configs.set(file, { baseUrl, paths, pathsDir })
-    } catch (error) {
-      diagnostics.push({ file: repoPath(root, file), message: error.message })
-    }
-    return configs.get(file)
-  }
-  function nearest(dir) {
-    if (!directories.has(dir)) {
-      const file = join(dir, 'tsconfig.json')
-      directories.set(dir, existsSync(file) ? config(file) : dir === root ? {} : nearest(dirname(dir)))
-    }
-    return directories.get(dir)
-  }
-  function local(start) {
-    const stem = start.replace(/\.[cm]?js$/, '')
-    const candidates = [start, ...extensions.map(ext => stem + ext), ...extensions.map(ext => join(start, 'index' + ext))]
-    for (const path of candidates) {
-      const file = repoPath(root, path)
-      if (!file.startsWith('../') && statSync(path, { throwIfNoEntry: false })?.isFile() &&
-          !repoPath(physicalRoot, realpathSync(path)).startsWith('../')) return file
-    }
-  }
-  return (dir, spec) => {
-    const key = JSON.stringify([dir, spec])
-    if (sources.has(key)) return sources.get(key)
-    let file, matched = false
-    if (spec.startsWith('.')) file = local(resolve(dir, spec))
-    else {
-      const { paths = {}, baseUrl, pathsDir } = nearest(dir)
-      const pattern = Object.keys(paths).filter(alias => {
-        const [prefix, suffix] = alias.split('*')
-        return suffix === undefined ? spec === alias : spec.startsWith(prefix) && spec.endsWith(suffix)
-      }).sort((a, b) => (b === spec) - (a === spec) || b.split('*')[0].length - a.split('*')[0].length)[0]
-      if (pattern) {
-        matched = true
-        const [prefix, suffix = ''] = pattern.split('*')
-        const inner = spec.slice(prefix.length, spec.length - suffix.length)
-        for (const target of paths[pattern]) {
-          file = local(resolve(baseUrl ?? pathsDir, target.replace('*', () => inner)))
-          if (file) break
-        }
-      }
-      if (!file && baseUrl) file = local(resolve(baseUrl, spec))
-    }
-    let result
-    if (file) result = { source: file, sourceGroup: dirname(file) }
-    else if (!matched && /^(?:@[\w.-]+\/[\w.-]+|[\w-][\w.-]*)(?:\/|$)/.test(spec)) {
-      result = { source: packageRoot(spec), sourceGroup: packageRoot(spec) }
-    }
-    sources.set(key, result)
-    return result
   }
 }
 
@@ -137,8 +55,9 @@ function boundNames(node, names) {
   else boundNames(node.left ?? node.argument, names)
 }
 
-function visitJsx(node, shadowed, visit) {
+function visitJsx(node, shadowed, visit, owner) {
   if (!node?.type) return
+  if (['VariableDeclarator', 'FunctionDeclaration'].includes(node.type) && /^[A-Z]/.test(node.id?.name)) owner = node.id.name
   if (node.params || node.type === 'BlockStatement' || node.type === 'CatchClause') {
     shadowed = new Set(shadowed)
     for (const param of node.params ?? []) boundNames(param, shadowed)
@@ -148,15 +67,15 @@ function visitJsx(node, shadowed, visit) {
       for (const decl of stmt.declarations ?? []) boundNames(decl.id, shadowed)
     }
   }
-  if (node.type === 'JSXOpeningElement') visit(node, shadowed)
+  if (node.type === 'JSXOpeningElement') visit(node, shadowed, owner)
   for (const child of Object.values(node)) {
-    if (Array.isArray(child)) child.forEach(item => visitJsx(item, shadowed, visit))
-    else if (child?.type) visitJsx(child, shadowed, visit)
+    if (Array.isArray(child)) child.forEach(item => visitJsx(item, shadowed, visit, owner))
+    else if (child?.type) visitJsx(child, shadowed, visit, owner)
   }
 }
 
-function summarize(map) {
-  return [...map.values()].map(row => ({ ...row, files: row.files.size, folders: row.folders.size }))
+function summarize(map, sheetEvidence = false) {
+  return [...map.values()].map(row => ({ ...row, ...(sheetEvidence && { usageFiles: [...row.files] }), files: row.files.size, folders: row.folders.size }))
     .sort((a, b) => b.folders - a.folders || b.files - a.files || b.uses - a.uses || byName(a, b))
 }
 
@@ -171,7 +90,7 @@ function groupTotals(rows) {
   return [...groups.values()].sort((a, b) => b.uses - a.uses || byName(a, b))
 }
 
-export function scanComponentUsage(repoRoot, { top = 30 } = {}) {
+export function scanComponentUsage(repoRoot, { top = 30, sheetEvidence = false } = {}) {
   if (!Number.isSafeInteger(top) || top < 0) throw Error('--top requires a nonnegative integer')
   const root = resolve(repoRoot), diagnostics = []
   const resolveImport = importResolver(root, diagnostics)
@@ -195,7 +114,7 @@ export function scanComponentUsage(repoRoot, { top = 30 } = {}) {
       }
     }
     const primitive = primitiveFolder.test(dirname(file))
-    visitJsx(ast.program, new Set(), (node, shadowed) => {
+    visitJsx(ast.program, new Set(), (node, shadowed, owner) => {
       const tag = jsxName(node.name)
       if (!tag) return
       if (!tag.includes('.') && !/^[A-Z]/.test(tag)) {
@@ -225,6 +144,26 @@ export function scanComponentUsage(repoRoot, { top = 30 } = {}) {
       name = [name, ...members].join('.')
       if (origin.source === 'react' && reactPlumbing.has(name)) return
       const row = record(components, JSON.stringify([name, origin.source]), { name, ...origin }, file, node.loc.start.line)
+      if (sheetEvidence && origin.source !== origin.sourceGroup) {
+        if (!binding.from.startsWith('.')) {
+          row.importPaths ??= new Set()
+          row.importPaths.add(binding.from)
+        }
+        if (binding.spec.type === 'ImportNamespaceSpecifier') row.exportName = members.join('.')
+        else row.exportName = binding.spec.type === 'ImportDefaultSpecifier' ? 'default' : name
+      } else if (origin.source === origin.sourceGroup && /^(?:@radix-ui\/|@base-ui(?:-components)?\/|radix-ui$)/.test(origin.source) && !iconPackages.has(origin.source)) {
+        row.wrappedUses ??= 0
+        row.directUses ??= 0
+        if (primitive) {
+          row.wrappedUses++
+          if (sheetEvidence) {
+            row.wrapperOwners ??= new Map()
+            const owners = row.wrapperOwners.get(file) ?? new Set()
+            owners.add(owner)
+            row.wrapperOwners.set(file, owners)
+          }
+        } else row.directUses++
+      }
       row.variants ??= {}
       for (const attr of node.attributes) {
         const prop = attr.name?.name
@@ -236,7 +175,7 @@ export function scanComponentUsage(repoRoot, { top = 30 } = {}) {
       }
     })
   }
-  const all = summarize(components), names = new Map()
+  const all = summarize(components, sheetEvidence), names = new Map()
   for (const { name, source } of all) {
     if (!names.has(name)) names.set(name, [])
     names.get(name).push(source)

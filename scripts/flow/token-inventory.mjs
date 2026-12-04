@@ -16,7 +16,7 @@ export function detectStyling(repoRoot) {
 export function scanTokens(repoRoot, { allowedList, readRoot } = {}) {
   const project = inspectProject(repoRoot, readRoot)
   const reader = themeReader(project), variables = cssVariables(project)
-  const mui = project.styling.mui ? muiThemes(project, reader) : { themes: [], ramps: [], tokens: [] }
+  const mui = project.styling.mui ? muiThemes(project, reader) : { themes: [], ramps: [], tokens: [], modes: [] }
   const config = project.styling.tailwind?.major === 3 ? configTokens(project, reader, variables) : []
   const tokens = []
   for (const [system, rows] of [['css', cssTokens(variables)], ['tailwind', config], ['mui', mui.tokens]]) {
@@ -27,8 +27,12 @@ export function scanTokens(repoRoot, { allowedList, readRoot } = {}) {
     }
   }
   tokens.sort((a, b) => a.id.localeCompare(b.id))
+  const modes = new Set(mui.modes)
+  for (const variants of variables.values()) for (const mode of variants.keys()) modes.add(mode)
+  for (const token of tokens) for (const mode of Object.keys(token.values ?? {})) modes.add(mode)
+  const orderedModes = ['light', 'dark', ...[...modes].filter(m => m !== 'light' && m !== 'dark').sort()].filter(m => modes.has(m))
   const inventory = { styling: project.styling, entries: project.entries.map(project.source),
-    cssFiles: project.files.map(project.source).sort(), themes: mui.themes, ramps: mui.ramps,
+    cssFiles: project.files.map(project.source).sort(), themes: mui.themes, ramps: mui.ramps, modes: orderedModes,
     tokens, unresolved: project.unresolved }
   if (allowedList) inventory.resolution = resolveTokens(inventory, allowedList)
   return inventory
