@@ -19,7 +19,11 @@ export function createSheetCanvas({ stage, plane, zoomSelect, onPanStart }) {
     if (zoomSelect.value !== preset) zoomSelect.value = preset
   }
 
-  function apply() {
+  let glide = 0
+  function apply(gliding = false) {
+    clearTimeout(glide)
+    plane.toggleAttribute('data-gliding', gliding)
+    if (gliding) glide = setTimeout(() => plane.removeAttribute('data-gliding'), 360)
     plane.style.transform = enabled ? `translate(${camera.x}px, ${camera.y}px) scale(${camera.scale})` : ''
     stage.style.setProperty('--ds-zoom', String(camera.scale))
     syncZoom()
@@ -126,6 +130,16 @@ export function createSheetCanvas({ stage, plane, zoomSelect, onPanStart }) {
     apply()
   })
 
+  // Glides to a plane-space box: centered when it fits at this zoom, otherwise zoomed out until it does.
+  function reveal(box) {
+    if (!enabled) return
+    const margin = 32, width = stage.clientWidth - margin * 2, height = stage.clientHeight - margin * 2
+    camera.scale = Math.max(minScale, Math.min(camera.scale, width / box.width, height / box.height))
+    camera.x = margin + (width - box.width * camera.scale) / 2 - box.x * camera.scale
+    camera.y = margin + (height - box.height * camera.scale) / 2 - box.y * camera.scale
+    apply(true)
+  }
+
   apply()
   function syncMode() {
     document.body.toggleAttribute('data-design-system-canvas', active && enabled)
@@ -133,6 +147,7 @@ export function createSheetCanvas({ stage, plane, zoomSelect, onPanStart }) {
   }
   return {
     fit,
+    reveal,
     get camera() { return { ...camera } },
     setActive(on) {
       active = on

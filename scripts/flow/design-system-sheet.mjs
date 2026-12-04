@@ -1,9 +1,13 @@
 // The Design System Sheet: live boards from /api/design-system, filters, verdicts and feedback.
-import { categories, categoryOf, itemLabel, itemVerdict, locationsBoard, renderBoard, sectionLabel, verdictButton, bucketLabels } from './design-system-cards.mjs'
+import { renderBoard } from './design-system-boards.mjs'
+import { categories, categoryOf, itemLabel, itemVerdict, locationsBoard, replacement, sectionLabel, verdictButton, bucketLabels } from './design-system-cards.mjs'
 import { createSheetFeedback } from './design-system-feedback.mjs'
-import { placePreviews } from './design-system-families.mjs'
+import { placePreviews } from './design-system-frames.mjs'
 import { createSheetCanvas } from './design-system-canvas.mjs'
-import { filterChip, matchesFilters, openFilterPopover, verdictFilters } from './design-system-filter.mjs'
+import { activeFilters, filterChip, matchesFilters, openFilterPopover } from './design-system-filter.mjs'
+import { createDesignSystemLayers } from './design-system-layers.mjs'
+import { boardModel, layerTree } from './design-system-model.mjs'
+import { createShelves } from './design-system-shelves.mjs'
 import { createSourceList } from './design-system-sources.mjs'
 import { createLensPill } from './lens-pill.mjs'
 
@@ -58,7 +62,7 @@ export function createDesignSystemSheet({ viewport, dock, onClose }) {
   const controls = ui.element('div', 'ds-view-controls')
   controls.append(lens.pill)
   toolbar.append(filters, status, controls)
-  root.append(...shadowStyles('./lens-pill.css', './design-system-sheet.css'), toolbar, stage)
+  root.append(...shadowStyles('./lens-pill.css', './design-system-sheet.css', './design-system-foundations.css'), toolbar, stage)
   // The workspace canvas pans on wheel; the sheet owns its own scrolling and zoom.
   host.addEventListener('wheel', event => event.stopPropagation())
   ui.bindTooltips(root)
@@ -66,6 +70,8 @@ export function createDesignSystemSheet({ viewport, dock, onClose }) {
 
   const feedback = createSheetFeedback(dock, () => shadowStyles('./design-system-sheet.css', './design-system-panels.css'))
   const sources = createSourceList()
+  const layers = createDesignSystemLayers({ onReveal: id => revealFrame(id) })
+  const shelves = createShelves()
   const state = { sheet: null, error: null, loading: null, query: '', categories: new Set(), verdict: 'all',
     source: null, drill: null, selected: null, mode: 'canvas' }
   try { state.mode = ['grid', 'column'].includes(sessionStorage.getItem(modeKey)) ? 'grid' : 'canvas' } catch {}
@@ -109,8 +115,10 @@ export function createDesignSystemSheet({ viewport, dock, onClose }) {
   }
 
   async function postComment(text) {
-    const thread = await request('/comment', { targetId: state.selected.id, author: { role: 'human', name: 'Human' }, text })
-    state.sheet.threads[state.selected.id] = thread
+    // The selection can change while the comment is in flight; the thread belongs to its own target.
+    const targetId = state.selected.id
+    const thread = await request('/comment', { targetId, author: { role: 'human', name: 'Human' }, text })
+    state.sheet.threads[targetId] = thread
     renderFeedback()
   }
 
@@ -140,18 +148,7 @@ export function createDesignSystemSheet({ viewport, dock, onClose }) {
   }
 
   function renderChips() {
-    const list = []
-    if (state.drill) list.push([itemLabel(findItem(state.drill)), () => change({ drill: null })])
-    if (state.source) list.push([state.source, () => change({ source: null })])
-    if (state.query.trim()) list.push([state.query.trim(), () => change({ query: '' })])
-    for (const key of state.categories) {
-      list.push([categories.find(([value]) => value === key)[1], () => {
-        const next = new Set(state.categories)
-        next.delete(key)
-        change({ categories: next })
-      }])
-    }
-    if (state.verdict !== 'all') list.push([verdictFilters.find(([value]) => value === state.verdict)[1], () => change({ verdict: 'all' })])
+    const list = activeFilters(state, state.drill && itemLabel(findItem(state.drill)), change)
     chips.replaceChildren(...list.map(([label, remove]) => filterChip(label, () => { remove(); filterButton.focus() })))
   }
 
@@ -183,7 +180,12 @@ export function createDesignSystemSheet({ viewport, dock, onClose }) {
       ? verdictButton({ label: id }, { section: true, decided: Boolean(section.reviewedAt), bucket: section.bucket,
         label: sectionLabel(section), onChoose: value => setVerdict(state.selected, value) })
       : itemVerdict(item, value => setVerdict(state.selected, value))
-    return { target, verdict }
+    // A phase-out replacement is chosen here, beside the verdict, so canvas frames keep one fixed size.
+    const replace = item && replacement(item, { replacements, onVerdict: setVerdict })
+    if (!replace) return { target, verdict }
+    const group = document.createDocumentFragment()
+    group.append(verdict, replace)
+    return { target, verdict: group }
   }
 
   function renderFeedback() {
@@ -213,11 +215,10 @@ export function createDesignSystemSheet({ viewport, dock, onClose }) {
       boards.replaceChildren(ui.element('p', 'ds-empty', state.error ?? 'Reading the design system…'))
       return
     }
-    const ctx = { selectedId: state.selected?.id, onSelect: select, onVerdict: setVerdict, replacements,
+    const ctx = { selectedId: state.selected?.id, onSelect: select, onVerdict: setVerdict, modes: state.sheet.foundations?.modes ?? [],
       onUses: item => change({ drill: item.id, selected: { type: 'item', id: item.id } }) }
-    const shown = orderedSections().map(section => [section, section.items.filter(item => visible(item))])
-      .filter(([, items]) => items.length)
-    const next = shown.map(([section, items]) => renderBoard(section, items, ctx))
+    const model = boardModel(state.sheet, orderedSections(), item => visible(item))
+    const next = model.map(board => renderBoard(board, ctx))
     const drilled = state.drill && findItem(state.drill)
     if (drilled?.locations?.length) next.push(locationsBoard(drilled))
     if (!next.length) next.push(ui.element('p', 'ds-empty', 'Nothing matches these filters.'))
@@ -226,6 +227,10 @@ export function createDesignSystemSheet({ viewport, dock, onClose }) {
     boards.append(...next)
     placePreviews(boards)
     for (const node of old) node.remove()
+    // Shelf widths change only with the visible frames, never with a verdict or a selection.
+    const signature = JSON.stringify(model.map(board => [board.id, board.subsections.map(sub => [sub.id, (sub.frames ?? sub.tokens).map(entry => entry.id)])]))
+    shelves.apply(boards, signature + (drilled ? '\n' + drilled.id : ''), { canvas: state.mode === 'canvas', viewportWidth: stage.clientWidth })
+    layers.render(layerTree(model))
     if (focused) {
       const owner = [...boards.querySelectorAll('[data-item-id], [data-source]')]
         .find(node => (node.dataset.itemId ?? node.dataset.source) === focused[0])
@@ -246,8 +251,24 @@ export function createDesignSystemSheet({ viewport, dock, onClose }) {
     return state.loading
   }
 
+  // Pans the canvas (or scrolls Grid mode) to a board, sub-section or frame; focus stays where it is.
+  function revealFrame(id) {
+    const target = boards.querySelector('[data-frame-id="' + CSS.escape(id) + '"]')
+    if (!target) return false
+    const box = target.getBoundingClientRect()
+    if (state.mode === 'canvas') {
+      const scale = camera.camera.scale, origin = boards.getBoundingClientRect()
+      camera.reveal({ x: (box.left - origin.left) / scale, y: (box.top - origin.top) / scale, width: box.width / scale, height: box.height / scale })
+    } else stage.scrollTo({ top: stage.scrollTop + box.top - stage.getBoundingClientRect().top - 12, behavior: 'smooth' })
+    target.toggleAttribute('data-revealed', true)
+    setTimeout(() => target.removeAttribute('data-revealed'), 1200)
+    return true
+  }
+
   return {
     sourceList: sources.element,
+    layersPanel: layers.element,
+    revealFrame,
     get active() { return !host.hidden },
     open() {
       if (!host.hidden) return

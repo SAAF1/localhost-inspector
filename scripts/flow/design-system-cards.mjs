@@ -1,14 +1,11 @@
-// Boards and cards of the Design System Sheet. App names and values always go in textContent.
-import { colorPanel } from './design-system-colors.mjs'
-import { componentFamilies, familyCard, previewBlock } from './design-system-families.mjs'
-import { spacingPanel, typographyPanels } from './design-system-typography.mjs'
+// Shared cards, verdict controls and labels of the Design System Sheet. App names and values always go in textContent.
 
 const ui = window.LocalhostInspector
 
 export const bucketLabels = { use: 'Use', 'phase-out': 'Phase out', ignore: 'Ignore', 'decide-later': 'Decide later' }
 export const categories = [['components', 'Components'], ['color', 'Colors'], ['typography', 'Typography'], ['spacing', 'Spacing']]
 export const categoryOf = item => item.type === 'token' ? item.category : 'components'
-const nouns = { components: 'components', color: 'colors', typography: 'type tokens', spacing: 'spacing' }
+export const nouns = { components: 'components', color: 'colors', typography: 'type tokens', spacing: 'spacing' }
 const sectionOptions = [['use', 'Use whole section'], ['phase-out', 'Phase out whole section'],
   ['ignore', 'Ignore whole section'], ['decide-later', 'Decide later']]
 const itemOptions = Object.entries(bucketLabels)
@@ -60,12 +57,6 @@ export function chip(text, className = '') {
   return ui.element('span', ('ds-chip ' + className).trim(), text)
 }
 
-export function variantChips(item) {
-  const rows = Object.entries(item.variants ?? {}).flatMap(([prop, counts]) =>
-    Object.entries(counts).map(([value, count]) => [value === 'true' ? prop : value, count]))
-  return rows.sort((a, b) => b[1] - a[1]).slice(0, 4).map(([value, count]) => chip(value + ' ×' + count))
-}
-
 export function cardShell(item, ctx, className) {
   const card = ui.element('article', 'ds-card ' + className)
   card.dataset.itemId = item.id
@@ -80,16 +71,6 @@ export function cardShell(item, ctx, className) {
   if (item.isNew) head.append(chip('New', 'ds-new'))
   card.append(head)
   return card
-}
-
-function usageLine(item, ctx) {
-  const line = ui.element('p', 'ds-card-meta')
-  const uses = ui.element('button', 'ds-uses', item.uses + (item.uses === 1 ? ' use' : ' uses'))
-  uses.type = 'button'
-  uses.setAttribute('aria-label', 'Show uses of ' + itemLabel(item))
-  uses.onclick = () => ctx.onUses(item)
-  line.append(uses, document.createTextNode(' · ' + item.files + (item.files === 1 ? ' file' : ' files')))
-  return line
 }
 
 export function replacement(item, ctx) {
@@ -116,32 +97,6 @@ export function replacement(item, ctx) {
   return line
 }
 
-function componentCard(item, ctx) {
-  const card = cardShell(item, ctx, item.type === 'hand-built' ? 'ds-handbuilt' : 'ds-component')
-  card.append(usageLine(item, ctx))
-  const source = item.type === 'hand-built' ? item.locations?.[0] : item.source !== item.sourceGroup && item.source
-  if (source) {
-    // Files show their name; packages keep their full name, such as @radix-ui/react-dialog.
-    const code = ui.element('code', 'ds-source', /\.[cm]?[jt]sx?(:\d+)?$/.test(source) ? source.split('/').at(-1) : source)
-    code.title = source
-    card.append(code)
-  }
-  // A live preview replaces the variant chips; without one the chips summarize variants in use.
-  const preview = previewBlock(item)
-  const chips = preview ? [] : variantChips(item)
-  if (preview) card.classList.add('ds-has-preview')
-  if (preview) card.append(preview)
-  if (chips.length) {
-    const row = ui.element('div', 'ds-chips')
-    row.append(...chips)
-    card.append(row)
-  }
-  const replace = replacement(item, ctx)
-  if (replace) card.append(replace)
-  card.append(itemVerdict(item, value => ctx.onVerdict({ type: 'item', id: item.id }, value)))
-  return card
-}
-
 // Type tokens that are neither families nor text styles, such as weights and line heights.
 function tokenRow(item, ctx) {
   const row = ui.element('button', 'ds-token')
@@ -161,7 +116,7 @@ function tokenRow(item, ctx) {
   return row
 }
 
-function categoryCard(label, items, ctx) {
+export function categoryCard(label, items, ctx) {
   const card = ui.element('article', 'ds-card ds-category')
   card.dataset.category = 'typography'
   card.append(ui.element('h3', 'ds-category-title', label), ui.element('p', 'ds-card-meta', items.length + ' ' + nouns.typography))
@@ -175,7 +130,7 @@ export function sectionLabel(section) {
   return section.reviewedAt ? bucketLabels[section.bucket] + ' · whole section' : 'Set section verdict'
 }
 
-function sectionMeta(section, shown) {
+export function sectionMeta(section, shown) {
   if (section.items[0]?.type === 'hand-built') return shown.length + ' of ' + section.items.length + ' found in source'
   const parts = categories.map(([key]) => {
     const total = section.items.filter(item => categoryOf(item) === key).length
@@ -183,40 +138,6 @@ function sectionMeta(section, shown) {
     return total ? (visible === total ? total : visible + ' of ' + total) + ' ' + nouns[key] : ''
   })
   return parts.filter(Boolean).join(' · ')
-}
-
-export function renderBoard(section, shown, ctx) {
-  const board = ui.element('section', 'ds-board')
-  board.dataset.source = section.sourceGroup
-  board.setAttribute('aria-label', section.sourceGroup)
-  if (ctx.selectedId === section.sourceGroup) board.dataset.selected = ''
-  const header = ui.element('header', 'ds-board-head')
-  const titles = ui.element('div', 'ds-board-titles')
-  const title = ui.element('button', 'ds-board-title', section.sourceGroup)
-  title.type = 'button'
-  title.setAttribute('aria-label', 'Open feedback for section ' + section.sourceGroup)
-  title.onclick = () => ctx.onSelect({ type: 'section', id: section.sourceGroup })
-  const heading = ui.element('h2')
-  heading.append(title)
-  titles.append(heading, ui.element('p', 'ds-board-meta', sectionMeta(section, shown)))
-  header.append(titles)
-  const fresh = section.items.filter(item => item.isNew).length
-  if (fresh) header.append(chip(fresh + ' new', 'ds-new'))
-  header.append(verdictButton({ label: section.sourceGroup }, {
-    section: true, decided: Boolean(section.reviewedAt), bucket: section.bucket, label: sectionLabel(section),
-    onChoose: value => ctx.onVerdict({ type: 'section', id: section.sourceGroup }, value),
-  }))
-  const cards = ui.element('div', 'ds-cards')
-  cards.append(...componentFamilies(shown.filter(item => item.type !== 'token'))
-    .map(entry => entry.type === 'family' ? familyCard(entry, ctx) : componentCard(entry, ctx)))
-  const tokensOf = key => shown.filter(item => item.type === 'token' && item.category === key)
-  if (tokensOf('color').length) cards.append(colorPanel(tokensOf('color'), ctx))
-  const typography = typographyPanels(tokensOf('typography'), ctx)
-  cards.append(...typography.panels)
-  if (typography.rest.length) cards.append(categoryCard('Type tokens', typography.rest, ctx))
-  if (tokensOf('spacing').length) cards.append(spacingPanel(tokensOf('spacing'), ctx))
-  board.append(header, cards)
-  return board
 }
 
 export function locationsBoard(item) {

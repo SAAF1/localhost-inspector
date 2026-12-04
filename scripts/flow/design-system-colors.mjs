@@ -1,117 +1,173 @@
-// The Colors panel of a token board: semantic roles as swatch grids, base ramps as strips.
-import { bucketLabels, chip, tokenValue } from './design-system-cards.mjs'
+// The Colors foundation: base ramps as strips, one "Base color → Semantic tokens" card per mode,
+// and the chart palette. Each row groups every semantic token that resolves to the same base color.
+import { bucketLabels, tokenValue } from './design-system-cards.mjs'
 
 const ui = window.LocalhostInspector
+const rampStep = /^(.+?)[-._](A?\d{2,3})$/
+const chart = /^chart/i
 
-// Matched in this order (Sidebar before Brand, so sidebar-primary stays with Sidebar); shown in roleOrder.
-const roles = [
-  ['Sidebar', /^sidebar/i],
-  ['Charts', /^chart/i],
-  ['Borders & Inputs', /^(border|input|ring|outline|divider)/i],
-  ['Brand & Actions', /^(primary|secondary|accent|destructive|brand|success|warning|danger|error|info)/i],
-  ['Surfaces & Text', /^(background|foreground|card|popover|muted|surface|paper|text|content)/i],
-]
-const roleOrder = ['Surfaces & Text', 'Brand & Actions', 'Borders & Inputs', 'Sidebar', 'Charts', 'Other']
-const rampStep = /^(.+?)[-._](\d{2,3})$/
-
-// "--color-primary-foreground" reads as "primary-foreground" on a board already titled Colors.
+// "--color-primary-foreground" reads as "primary-foreground" on a section already titled Colors.
 export const colorName = name => name.replace(/^--/, '').replace(/^colou?r[-.]/i, '')
 
-export function groupColors(items) {
-  const semantic = new Map(roleOrder.map(role => [role, []]))
-  const ramps = new Map()
-  for (const item of items) {
-    const name = colorName(item.name)
-    const step = rampStep.exec(name)
-    if (step) {
-      if (!ramps.has(step[1])) ramps.set(step[1], [])
-      ramps.get(step[1]).push({ item, step: Number(step[2]) })
-      continue
-    }
-    semantic.get(roles.find(([, pattern]) => pattern.test(name))?.[0] ?? 'Other').push(item)
-  }
-  for (const steps of ramps.values()) steps.sort((a, b) => a.step - b.step)
-  return { semantic: [...semantic].filter(([, list]) => list.length), ramps: [...ramps] }
+function rampOf(item) {
+  if (item.ramp) return [item.ramp, String(item.step)]
+  const match = rampStep.exec(colorName(item.name))
+  return match && [match[1], match[2]]
 }
 
-function marks(item) {
-  const list = []
-  if (item.verdictSource === 'item') list.push(chip(bucketLabels[item.bucket], 'ds-bucket-' + item.bucket))
-  if (item.isNew) list.push(chip('New', 'ds-new'))
-  return list
+const stepOrder = step => Number(String(step).replace(/^A/, '')) + (String(step).startsWith('A') ? 1000 : 0)
+
+export function groupColors(items, knownModes = []) {
+  const ramps = new Map(), semantic = [], charts = []
+  for (const item of items) {
+    const ramp = rampOf(item)
+    if (ramp) {
+      if (!ramps.has(ramp[0])) ramps.set(ramp[0], [])
+      ramps.get(ramp[0]).push({ item, step: ramp[1] })
+    } else (chart.test(colorName(item.name)) ? charts : semantic).push(item)
+  }
+  for (const steps of ramps.values()) steps.sort((a, b) => stepOrder(a.step) - stepOrder(b.step))
+  const present = new Set([...semantic, ...charts].flatMap(item => Object.keys(item.values ?? {})))
+  const modes = [...knownModes.filter(mode => present.has(mode)), ...[...present].filter(mode => !knownModes.includes(mode))]
+  return { ramps: [...ramps], semantic, charts, modes }
 }
+
+// Resolved CSS colors (hex, oklch, rgb with alpha) as "#rrggbb" or "#rrggbb / 10%", read back from a 1px canvas.
+const hexes = new Map()
+let paint
+export function hexOf(value) {
+  if (!value) return null
+  if (hexes.has(value)) return hexes.get(value)
+  let hex = null
+  if (globalThis.CSS?.supports('color', value)) {
+    paint ??= Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true })
+    paint.clearRect(0, 0, 1, 1)
+    paint.fillStyle = value
+    paint.fillRect(0, 0, 1, 1)
+    const [r, g, b, a] = paint.getImageData(0, 0, 1, 1).data
+    hex = '#' + [r, g, b].map(n => n.toString(16).padStart(2, '0')).join('') + (a < 255 ? ' / ' + Math.round(a / 2.55) + '%' : '')
+  }
+  hexes.set(value, hex)
+  return hex
+}
+
+const valueIn = (item, mode) => item.values?.[mode] ?? (item.modes?.[mode]?.value)
 
 function selectable(element, item, ctx) {
   element.type = 'button'
   element.dataset.itemId = item.id
   if (ctx.selectedId === item.id) element.dataset.selected = ''
+  if (item.verdictSource === 'item') element.dataset.bucket = item.bucket
+  if (item.isNew) element.dataset.new = ''
   element.setAttribute('aria-label', 'Open feedback for ' + item.name + ' ' + tokenValue(item))
+  element.title = [item.name, item.verdictSource === 'item' && bucketLabels[item.bucket], item.isNew && 'New'].filter(Boolean).join(' · ')
   element.onclick = () => ctx.onSelect({ type: 'item', id: item.id })
   return element
 }
 
-function swatch(item, ctx) {
-  const card = selectable(ui.element('button', 'ds-color'), item, ctx)
-  const block = ui.element('span', 'ds-color-block')
-  block.style.background = tokenValue(item)
-  const text = ui.element('span', 'ds-color-text')
-  text.append(ui.element('span', 'ds-color-name', colorName(item.name)), ui.element('span', 'ds-color-value', tokenValue(item)))
-  card.title = item.name
-  card.append(block, text)
-  const flags = marks(item)
-  if (flags.length) {
-    const row = ui.element('span', 'ds-color-flags')
-    row.append(...flags)
-    block.append(row)
-  }
-  return card
+function card(title, className) {
+  const element = ui.element('article', 'ds-color-card ' + className)
+  element.dataset.category = 'color'
+  element.append(ui.element('h3', 'ds-color-card-title', title))
+  return element
 }
 
-function ramp(family, steps, ctx) {
-  const row = ui.element('div', 'ds-ramp')
-  row.append(ui.element('span', 'ds-ramp-name', family))
-  const strip = ui.element('div', 'ds-ramp-strip')
-  for (const { item, step } of steps) {
-    const cell = selectable(ui.element('button', 'ds-ramp-step'), item, ctx)
-    cell.style.background = tokenValue(item)
-    const flags = marks(item).map(flag => flag.textContent)
-    cell.title = [item.name, tokenValue(item), ...flags].join(' · ')
-    if (flags.length) cell.dataset.flagged = ''
-    cell.append(ui.element('span', 'ds-ramp-label', String(step)))
-    strip.append(cell)
-  }
-  row.append(strip)
-  return row
-}
-
-function group(title, count, body) {
-  const section = ui.element('section', 'ds-color-group')
-  section.dataset.role = title
-  const head = ui.element('h4', 'ds-color-group-title', title)
-  head.append(ui.element('span', 'ds-color-count', String(count)))
-  section.append(head, body)
-  return section
-}
-
-export function colorPanel(items, ctx) {
-  const { semantic, ramps } = groupColors(items)
-  const panel = ui.element('article', 'ds-colors')
-  panel.dataset.category = 'color'
-  const meta = [items.length + ' colors', ramps.length && ramps.length + (ramps.length === 1 ? ' base ramp' : ' base ramps')]
-  panel.append(ui.element('h3', 'ds-category-title', 'Colors'), ui.element('p', 'ds-card-meta', meta.filter(Boolean).join(' · ')))
-  if (semantic.length) {
-    panel.append(ui.element('p', 'ds-color-kind', 'Semantic'))
-    for (const [role, list] of semantic) {
-      const grid = ui.element('div', 'ds-swatch-grid')
-      grid.append(...list.map(item => swatch(item, ctx)))
-      panel.append(group(role, list.length, grid))
+function rampsCard(ramps, ctx) {
+  const element = card('Base ramps', 'ds-ramps-card')
+  const list = ui.element('div', 'ds-ramps')
+  for (const [family, steps] of ramps) {
+    const row = ui.element('div', 'ds-ramp')
+    row.append(ui.element('span', 'ds-ramp-name', family))
+    const strip = ui.element('div', 'ds-ramp-strip')
+    for (const { item, step } of steps) {
+      const cell = selectable(ui.element('button', 'ds-ramp-step'), item, ctx)
+      cell.style.background = tokenValue(item)
+      cell.append(ui.element('span', 'ds-ramp-label', step))
+      strip.append(cell)
     }
+    row.append(strip)
+    list.append(row)
   }
-  if (ramps.length) {
-    panel.append(ui.element('p', 'ds-color-kind', 'Base / Primitive'))
-    const list = ui.element('div', 'ds-ramps')
-    list.append(...ramps.map(([family, steps]) => ramp(family, steps, ctx)))
-    panel.append(group('Ramps', ramps.reduce((sum, [, steps]) => sum + steps.length, 0), list))
+  element.append(list)
+  return element
+}
+
+// Base labels come from the project's own ramps: an alias to a ramp step, or a step with the same color.
+function baseNamer(ramps) {
+  const byHex = new Map(), byName = new Map()
+  for (const [family, steps] of ramps) for (const { item, step } of steps) {
+    const label = family + '-' + step
+    byName.set(item.name, label)
+    byName.set(colorName(item.name), label)
+    const hex = hexOf(tokenValue(item))
+    if (hex && !byHex.has(hex)) byHex.set(hex, label)
   }
-  return panel
+  return (item, mode, hex) => {
+    const alias = item.modes?.[mode]?.aliasOf ?? item.aliasOf
+    return (alias && (byName.get(alias) ?? byName.get(colorName(alias)))) ?? (hex && byHex.get(hex)) ?? null
+  }
+}
+
+function modeCard(mode, tokens, nameOf, ctx) {
+  const element = card(mode[0].toUpperCase() + mode.slice(1), 'ds-semantic-card')
+  element.dataset.mode = mode
+  const head = ui.element('div', 'ds-color-head')
+  head.append(ui.element('span', '', 'Base color'), ui.element('span', '', 'Semantic tokens'))
+  element.append(head)
+  const rows = new Map()
+  for (const item of tokens) {
+    const value = valueIn(item, mode)
+    if (!value) continue
+    const hex = hexOf(value)
+    const key = hex ?? value.trim().toLowerCase()
+    if (!rows.has(key)) rows.set(key, { value, hex, name: nameOf(item, mode, hex), tokens: [] })
+    rows.get(key).tokens.push(item)
+  }
+  for (const row of [...rows.values()].sort((a, b) => b.tokens.length - a.tokens.length)) {
+    const line = ui.element('div', 'ds-color-row')
+    const base = ui.element('div', 'ds-base')
+    const swatch = ui.element('span', 'ds-base-swatch')
+    swatch.style.background = row.value
+    const text = ui.element('span', 'ds-base-text')
+    const raw = row.hex && row.value.trim().toLowerCase() !== row.hex ? row.value : null
+    text.append(ui.element('span', 'ds-base-name', row.name ?? row.hex ?? row.value),
+      ui.element('span', 'ds-base-value', row.name ? row.hex ?? row.value : raw ?? ''))
+    text.title = row.value
+    base.append(swatch, text)
+    const pills = ui.element('div', 'ds-semantic-pills')
+    pills.append(...row.tokens.map(item => selectable(ui.element('button', 'ds-semantic-pill', colorName(item.name)), item, ctx)))
+    line.append(base, pills)
+    element.append(line)
+  }
+  return element
+}
+
+function chartsCard(charts, modes, ctx) {
+  const element = card('Chart palette', 'ds-chart-card')
+  for (const mode of modes.length ? modes : ['light']) {
+    const strip = ui.element('div', 'ds-chart-strip')
+    strip.dataset.mode = mode
+    if (modes.length > 1) strip.append(ui.element('span', 'ds-chart-mode', mode[0].toUpperCase() + mode.slice(1)))
+    for (const item of charts) {
+      const value = valueIn(item, mode) ?? tokenValue(item)
+      const cell = selectable(ui.element('button', 'ds-chart-swatch'), item, ctx)
+      const block = ui.element('span', 'ds-chart-block')
+      block.style.background = value
+      cell.append(block, ui.element('span', 'ds-chart-name', colorName(item.name)))
+      strip.append(cell)
+    }
+    element.append(strip)
+  }
+  return element
+}
+
+// The cards of one Colors sub-section, left to right: ramps, one card per mode, then charts.
+export function colorCards(items, ctx, knownModes) {
+  const { ramps, semantic, charts, modes } = groupColors(items, knownModes)
+  const cards = []
+  if (ramps.length) cards.push(rampsCard(ramps, ctx))
+  const nameOf = baseNamer(ramps)
+  if (semantic.length) for (const mode of modes) cards.push(modeCard(mode, semantic, nameOf, ctx))
+  if (charts.length) cards.push(chartsCard(charts, modes, ctx))
+  return cards
 }

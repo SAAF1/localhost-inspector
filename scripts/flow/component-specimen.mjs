@@ -1,9 +1,11 @@
 // One component's variants as a small live page, served by the project's own Vite server.
 // The Design System Sheet shows it in a component card; the full matrix shares the same runtime.
+import { specimenPage } from './component-specimen-page.mjs'
+
 export const SPECIMEN_PATH = '/__inspector-components/specimen'
 export const SPECIMEN_ENTRY = '/__inspector-components/specimen.js'
 
-// parts: true shows every part exported from the file (Card, CardHeader, CardTitle…), the named one first.
+// parts: true composes the family's standard shape from the parts the file exports (Card > CardHeader…).
 export function specimenUrl(source, name, { parts = false } = {}) {
   return SPECIMEN_PATH + '?source=' + encodeURIComponent(source) + '&name=' + encodeURIComponent(name) + (parts ? '&parts=1' : '')
 }
@@ -14,11 +16,13 @@ class CardBoundary extends Component {
   constructor(props) { super(props); this.state = { error: null, triedRoot: false }; }
   static getDerivedStateFromError(error) { return { error: String(error?.message || error) }; }
   componentDidCatch() {
-    if (!this.state.triedRoot && this.props.Root) {
+    if (!this.state.triedRoot && this.props.Root && !this.props.quiet) {
       this.setState({ error: null, triedRoot: true });
     }
   }
   render() {
+    // A quiet boundary (the sheet's specimens) renders nothing, so the card falls back to No preview.
+    if (this.state.error && this.props.quiet) return null;
     if (this.state.error) {
       return React.createElement('span', {
         'data-li-matrix-context': 'true',
@@ -66,71 +70,5 @@ ${cssImports}
 
 const COMPONENTS = ${JSON.stringify(components)};
 ${specimenRuntime}
-
-function postSize() {
-  const height = Math.ceil(document.documentElement.getBoundingClientRect().height);
-  if (parent !== window) parent.postMessage({ type: 'inspector-specimen-size', height }, location.origin);
-}
-
-// A whole family shows each part's default case; each part gets its name as text. Portals and
-// overlays are left out so one open layer does not cover the rest.
-function chosenCases(params) {
-  const named = COMPONENTS.find(item => item.source === params.get('source') && item.name === params.get('name'));
-  if (!named) return [];
-  if (params.get('parts') !== '1') return named.cases.map(item => ({ comp: named, item, label: item.label }));
-  const parts = COMPONENTS.filter(item => item.source === named.source && item !== named && !/Portal|Overlay/.test(item.name));
-  return [named, ...parts].slice(0, 8).map(comp => ({ comp, item: comp.cases[0], label: comp.name, text: comp.name }));
-}
-
-function Specimen() {
-  const params = new URLSearchParams(location.search);
-  const cases = chosenCases(params);
-  const source = cases[0]?.comp.source;
-  const [loaded, setLoaded] = useState(source ? null : { error: 'This component is not in the component matrix.' });
-
-  useEffect(() => {
-    if (!source) return;
-    import(/* @vite-ignore */ '/' + source.replace(/^\\/+/, ''))
-      .then(mod => setLoaded({ mod }), error => setLoaded({ error: String(error?.message || error) }));
-  }, []);
-
-  useEffect(() => {
-    if (!loaded) return;
-    new ResizeObserver(postSize).observe(document.body);
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      // Parts that draw nothing on their own, such as a Radix root, leave no empty slot.
-      for (const node of document.querySelectorAll('[data-li-specimen-body]')) {
-        const box = node.getBoundingClientRect();
-        if (!box.width || !box.height) node.parentElement.hidden = true;
-      }
-      window.__liSpecimenReady = {
-        name: params.get('name'),
-        cases: document.querySelectorAll('[data-li-specimen-case]:not([hidden])').length,
-        contextOnly: document.querySelectorAll('[data-li-matrix-context]').length,
-        error: loaded.error ?? null,
-      };
-      postSize();
-    }));
-  }, [loaded]);
-
-  const shown = cases.filter(entry => isComponent(loaded?.mod?.[entry.comp.name]));
-  const body = !loaded ? 'Loading…'
-    : loaded.error || !shown.length ? React.createElement('span', { 'data-li-specimen-error': 'true', style: { fontSize: 11, color: '#b91c1c' } }, loaded.error || params.get('name') + ' is not exported.')
-    : shown.map((entry, index) => React.createElement('div', {
-      key: index, 'data-li-specimen-case': entry.label,
-      style: { display: 'inline-flex', flexDirection: 'column', alignItems: 'flex-start', gap: 4, minWidth: 96, maxWidth: '100%' },
-    },
-      React.createElement('div', { 'data-li-specimen-body': 'true', style: { alignSelf: 'stretch', maxWidth: '100%' } },
-        renderCase(entry.comp, loaded.mod[entry.comp.name], findGroupRoot(entry.comp, loaded.mod), entry.item, entry.text)),
-      React.createElement('span', { style: { fontSize: 10, opacity: 0.55, fontFamily: 'ui-monospace, monospace' } }, entry.label)
-    ));
-  return React.createElement('main', {
-    'data-li-specimen': params.get('name') ?? '',
-    style: { display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', gap: 12, padding: 12, boxSizing: 'border-box' },
-  }, body);
-}
-
-document.documentElement.style.background = 'transparent';
-createRoot(document.getElementById('li-specimen-root')).render(React.createElement(Specimen));
-`
+${specimenPage}`
 }

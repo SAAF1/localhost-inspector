@@ -80,6 +80,23 @@ export function filterChip(label, onRemove) {
   return chip
 }
 
+// Every active filter as [chip label, remove], in the order the chips show.
+export function activeFilters(state, drillLabel, change) {
+  const list = []
+  if (state.drill) list.push([drillLabel, () => change({ drill: null })])
+  if (state.source) list.push([state.source, () => change({ source: null })])
+  if (state.query.trim()) list.push([state.query.trim(), () => change({ query: '' })])
+  for (const key of state.categories) {
+    list.push([categories.find(([value]) => value === key)[1], () => {
+      const next = new Set(state.categories)
+      next.delete(key)
+      change({ categories: next })
+    }])
+  }
+  if (state.verdict !== 'all') list.push([verdictFilters.find(([value]) => value === state.verdict)[1], () => change({ verdict: 'all' })])
+  return list
+}
+
 export function matchesFilters(item, filters, categoryOf, name) {
   if (filters.query.trim() && !name(item).toLowerCase().includes(filters.query.trim().toLowerCase())) return false
   if (filters.categories.size && !filters.categories.has(categoryOf(item))) return false

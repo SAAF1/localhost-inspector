@@ -1,152 +1,137 @@
-// Component families and live previews for the Design System Sheet. Sub-parts exported from one
-// local file (Card, CardHeader, CardTitle…) share one card; each part keeps its own ID for
-// verdicts and Uses. Previews are Storybook stories or the project's Vite specimen page.
-import { cardShell, chip, itemVerdict, replacement, variantChips } from './design-system-cards.mjs'
+// Frames on the Design System canvas: one per component family, loose item or icon library.
+// Canvas text stays to a name, use counts, a verdict pill and a provenance chip. Each family
+// part keeps its own ID for verdicts and Uses. Previews are Storybook stories or Vite specimens.
+import { cardShell, chip, itemLabel, itemVerdict } from './design-system-cards.mjs'
+import { previewBlock, provenance } from './design-system-frames.mjs'
 
 const ui = window.LocalhostInspector
-const localFile = /\.[cm]?[jt]sx?$/
-const squash = text => text.toLowerCase().replace(/[^a-z0-9]/g, '')
-// One iframe per card preview, kept across re-renders so selecting or filtering does not reload it.
-const frames = new Map()
+const plural = (count, noun) => count + ' ' + noun + (count === 1 ? '' : 's')
 
-// "card.tsx" → Card; otherwise the export every other part starts with; otherwise the most used.
-function primaryOf(members, source) {
-  const stem = squash(source.split('/').at(-1).replace(localFile, ''))
-  return members.find(item => squash(item.name) === stem) ??
-    members.filter(item => members.every(other => other.name.startsWith(item.name))).sort((a, b) => a.name.length - b.name.length)[0] ??
-    [...members].sort((a, b) => b.uses - a.uses)[0]
+function usesButton(item, ctx, text) {
+  const uses = ui.element('button', 'ds-uses', text)
+  uses.type = 'button'
+  uses.setAttribute('aria-label', 'Show uses of ' + itemLabel(item))
+  uses.onclick = () => ctx.onUses(item)
+  return uses
 }
 
-function family(source, members) {
-  const primary = primaryOf(members, source)
-  const files = new Set(members.flatMap(item => (item.locations ?? []).map(location => location.replace(/:\d+$/, ''))))
-  return { type: 'family', source, primary, members: [primary, ...members.filter(item => item !== primary)],
-    uses: members.reduce((sum, item) => sum + (item.uses ?? 0), 0),
-    files: Math.max(files.size, ...members.map(item => item.files ?? 0)) }
+function frameShell(item, ctx, frameId, className = '') {
+  const card = cardShell(item, ctx, ('ds-frame ' + className).trim())
+  card.dataset.frameId = frameId
+  // Verdicts dim a frame in place; the canvas never re-sorts or reflows for them.
+  card.dataset.bucket = item.verdictSource ? item.bucket : 'none'
+  return card
 }
 
-// Shown items in order, with components from the same local file folded into one family.
-export function componentFamilies(items) {
-  const byFile = new Map()
-  const order = []
-  for (const item of items) {
-    if (item.type !== 'component' || !localFile.test(item.source ?? '')) { order.push(item); continue }
-    if (!byFile.has(item.source)) { byFile.set(item.source, []); order.push(item.source) }
-    byFile.get(item.source).push(item)
-  }
-  return order.map(entry => {
-    if (typeof entry !== 'string') return entry
-    const members = byFile.get(entry)
-    return members.length > 1 ? family(entry, members) : members[0]
-  })
+function tags(item, ctx, source) {
+  const row = ui.element('div', 'ds-frame-tags')
+  row.append(itemVerdict(item, value => ctx.onVerdict({ type: 'item', id: item.id }, value)),
+    chip(provenance[source], 'ds-provenance'))
+  return row
 }
 
-// A family card shows the Vite page of all its parts when there is one, else the item's own frames.
-export function previewBlock(item, { family = false } = {}) {
-  if (!item.preview?.frames?.length) return null
-  const block = ui.element('div', 'ds-preview')
-  block.dataset.previewSource = item.preview.source
-  const shown = family && item.preview.family ? [item.preview.family] : item.preview.frames
-  for (const frame of shown) {
-    const slot = ui.element('div', 'ds-preview-frame')
-    slot.dataset.previewKey = item.id + '\n' + frame.url
-    slot.dataset.previewUrl = frame.url
-    slot.dataset.previewLabel = item.name + ' · ' + frame.label
-    block.append(slot)
-  }
-  const source = item.preview.source === 'storybook' ? 'Storybook' : 'Live · Vite'
-  block.append(ui.element('p', 'ds-preview-caption', source + ' · ' + shown.map(frame => frame.label).join(', ')))
-  return block
-}
-
-function previewFrame(slot) {
-  let frame = frames.get(slot.dataset.previewKey)
-  if (frame) return frame
-  frame = ui.element('iframe', 'ds-preview-iframe')
-  frame.title = 'Preview of ' + slot.dataset.previewLabel
-  frame.loading = 'lazy'
-  frame.referrerPolicy = 'no-referrer'
-  frame.setAttribute('sandbox', 'allow-scripts allow-same-origin')
-  frame.src = slot.dataset.previewUrl
-  frames.set(slot.dataset.previewKey, frame)
-  return frame
-}
-
-// Fills preview slots under root. While old and new boards are both attached, moveBefore keeps
-// each live iframe loaded; browsers without it reload the frame instead.
-export function placePreviews(root) {
-  for (const slot of root.querySelectorAll('.ds-preview-frame')) {
-    const frame = previewFrame(slot)
-    if (frame.parentNode === slot) continue
-    try {
-      if (frame.isConnected && typeof slot.moveBefore === 'function') { slot.moveBefore(frame, null); continue }
-    } catch { /* Fall back to a plain insert. */ }
-    slot.append(frame)
-  }
-}
-
-// Specimen pages report their content height so each card fits its variants.
-window.addEventListener('message', event => {
-  if (event.origin !== location.origin || event.data?.type !== 'inspector-specimen-size') return
-  const height = Number(event.data.height)
-  if (!Number.isFinite(height)) return
-  for (const frame of frames.values()) {
-    if (frame.contentWindow === event.source) frame.style.height = Math.min(360, Math.max(48, height)) + 'px'
-  }
-})
-
-function partsList(group, ctx) {
+// Tier 4: clickable part pills with their own use counts, for parts that need a parent to render.
+function partsList(frame, ctx) {
   const list = ui.element('div', 'ds-parts')
   list.setAttribute('role', 'group')
-  list.setAttribute('aria-label', group.primary.name + ' parts')
-  for (const item of group.members) {
-    const part = ui.element('button', 'ds-part', item.name)
+  list.setAttribute('aria-label', frame.label + ' parts')
+  for (const item of frame.members) {
+    const part = ui.element('button', 'ds-part')
     part.type = 'button'
     part.dataset.itemId = item.id
     if (ctx.selectedId === item.id) part.dataset.selected = ''
     if (item.verdictSource === 'item') part.dataset.bucket = item.bucket
     part.setAttribute('aria-label', 'Show uses of ' + item.name)
+    part.append(ui.element('span', 'ds-part-name', item.name), ui.element('span', 'ds-part-count', String(frame.direct === null ? item.uses : item.directUses ?? item.uses)))
     part.onclick = () => ctx.onUses(item)
     list.append(part)
   }
   return list
 }
 
-function mergedVariants(members) {
-  const variants = {}
-  for (const item of members) {
-    for (const [prop, counts] of Object.entries(item.variants ?? {})) {
-      variants[prop] ??= {}
-      for (const [value, count] of Object.entries(counts)) variants[prop][value] = (variants[prop][value] ?? 0) + count
-    }
-  }
-  return variants
+function builtOnLine(family) {
+  const sources = [...new Set((family.builtOn ?? []).map(ref => ref.source))]
+  if (!sources.length) return null
+  const line = ui.element('p', 'ds-built-on', 'built on ' + sources.slice(0, 2).join(', ') + (sources.length > 2 ? ' +' + (sources.length - 2) : ''))
+  line.title = family.builtOn.map(ref => ref.name).join(', ')
+  return line
 }
 
-export function familyCard(group, ctx) {
-  const { primary, members } = group
-  const card = cardShell(primary, ctx, 'ds-component ds-family-card')
-  card.dataset.family = group.source
-  if (members.some(item => item.isNew) && !primary.isNew) card.querySelector('.ds-card-head').append(chip('New', 'ds-new'))
-  card.append(ui.element('p', 'ds-card-meta', group.uses + ' uses · ' + group.files + (group.files === 1 ? ' file' : ' files') +
-    ' · ' + members.length + ' parts'))
-  const code = ui.element('code', 'ds-source', group.source.split('/').at(-1))
-  code.title = group.source
-  card.append(code, partsList(group, ctx))
-  const preview = previewBlock(members.find(item => item.preview) ?? primary, { family: true })
-  if (preview) {
-    card.classList.add('ds-has-preview')
-    card.append(preview)
-  } else {
-    const chips = variantChips({ variants: mergedVariants(members) })
-    if (chips.length) {
-      const row = ui.element('div', 'ds-chips')
-      row.append(...chips)
-      card.append(row)
-    }
+export function familyFrame(frame, ctx) {
+  const { primary, members, family } = frame
+  const card = frameShell(primary, ctx, frame.id, members.length > 1 ? 'ds-family-card' : '')
+  if (members.length > 1) {
+    card.dataset.family = family.id.replace(/^file:/, '')
+    card.querySelector('.ds-card-title').textContent = frame.label
+    if (members.some(item => item.isNew) && !primary.isNew) card.querySelector('.ds-card-head').append(chip('New', 'ds-new'))
   }
-  const replace = replacement(primary, ctx)
-  if (replace) card.append(replace)
-  card.append(itemVerdict(primary, value => ctx.onVerdict({ type: 'item', id: primary.id }, value)))
+  const meta = ui.element('p', 'ds-card-meta')
+  const files = ' · ' + plural(family.files, 'file')
+  if (frame.direct !== null) meta.append(usesButton(primary, ctx, frame.direct + ' direct ' + (frame.direct === 1 ? 'use' : 'uses')), files)
+  else if (members.length > 1) meta.textContent = plural(family.uses, 'use') + files + ' · ' + members.length + ' parts'
+  else meta.append(usesButton(primary, ctx, plural(family.uses, 'use')), files)
+  const withPreview = members.find(item => item.preview) && (primary.preview ? primary : members.find(item => item.preview))
+  const preview = withPreview && previewBlock(withPreview, { family: members.length > 1 })
+  card.dataset.preview = preview ? withPreview.preview.source : 'none'
+  card.append(meta, tags(primary, ctx, card.dataset.preview))
+  // A package primitive such as Root names its package; local files need no file chip.
+  if (!/\.[cm]?[jt]sx?$/.test(primary.source ?? '') && primary.source !== primary.sourceGroup) card.append(ui.element('code', 'ds-source', primary.source))
+  const built = builtOnLine(family)
+  if (built) card.append(built)
+  if (preview) card.append(preview)
+  if (members.length > 1) card.append(partsList(frame, ctx))
+  return card
+}
+
+// Hand-built candidates and anything outside a family keep a plain frame.
+export function itemFrame(frame, ctx) {
+  const item = frame.item
+  const card = frameShell(item, ctx, frame.id, item.type === 'hand-built' ? 'ds-handbuilt' : '')
+  const meta = ui.element('p', 'ds-card-meta')
+  meta.append(usesButton(item, ctx, plural(item.uses ?? 0, 'use')), ' · ' + plural(item.files ?? 0, 'file'))
+  card.dataset.preview = 'none'
+  card.append(meta, tags(item, ctx, 'none'))
+  const source = item.type === 'hand-built' ? item.locations?.[0] : item.source !== item.sourceGroup && item.source
+  if (source) {
+    // Files show their name; packages keep their full name, such as @radix-ui/react-dialog.
+    const code = ui.element('code', 'ds-source', /\.[cm]?[jt]sx?(:\d+)?$/.test(source) ? source.split('/').at(-1) : source)
+    code.title = source
+    card.append(code)
+  }
+  return card
+}
+
+// One dense Icon Grid per library. Each tile selects its icon for verdicts, Feedback and Uses.
+export function iconGrid(frame, ctx) {
+  const { library, icons } = frame
+  const card = ui.element('article', 'ds-card ds-frame ds-icon-grid')
+  card.dataset.frameId = frame.id
+  card.setAttribute('aria-label', library.label + ' icons')
+  const head = ui.element('div', 'ds-card-head')
+  head.append(ui.element('h3', 'ds-category-title', library.label))
+  card.append(head, ui.element('p', 'ds-card-meta', plural(icons.length, 'icon') + ' · ' + plural(library.uses, 'use') + ' · ' + plural(library.files, 'file')))
+  const grid = ui.element('div', 'ds-icon-tiles')
+  grid.setAttribute('role', 'group')
+  grid.setAttribute('aria-label', library.label + ' icons')
+  for (const item of icons) {
+    const tile = ui.element('button', 'ds-icon-tile')
+    tile.type = 'button'
+    tile.dataset.itemId = item.id
+    tile.dataset.bucket = item.verdictSource ? item.bucket : 'none'
+    if (ctx.selectedId === item.id) tile.dataset.selected = ''
+    tile.setAttribute('aria-label', 'Open feedback for ' + item.name + ', ' + plural(item.uses, 'use'))
+    tile.title = item.name + ' · ' + plural(item.uses, 'use')
+    tile.append(ui.element('span', 'ds-icon-glyph', item.name.replace(/Icon$/, '').replace(/[^A-Z0-9]/g, '').slice(0, 2) || item.name.slice(0, 2)),
+      ui.element('span', 'ds-icon-name', item.name))
+    tile.onclick = () => ctx.onSelect({ type: 'item', id: item.id })
+    grid.append(tile)
+  }
+  card.append(grid)
+  // The line is always present so choosing a tile never changes the card's height.
+  const chosen = icons.find(item => item.id === ctx.selectedId)
+  const line = ui.element('p', 'ds-card-meta ds-icon-chosen')
+  if (chosen) line.append(ui.element('strong', '', chosen.name), ' · ', usesButton(chosen, ctx, plural(chosen.uses, 'use')))
+  else line.textContent = 'Choose an icon to see its uses'
+  card.append(line)
   return card
 }

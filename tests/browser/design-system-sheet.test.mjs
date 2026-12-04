@@ -74,15 +74,18 @@ test('Design System Sheet groups live sources, filters to lookalikes, and arrang
     assert.equal(await sidebar.getByRole('button', { name: 'Collapse layers' }).count(), 0)
     assert.equal(await sidebar.getByText(/Official|Detached|Unofficial/).filter({ visible: true }).count(), 0)
 
-    // Each component appears once, with usage counts and variant chips; tokens become category cards.
+    // Each component appears once as a frame: name, usage counts, verdict and provenance, nested in category sub-sections.
     const ui = board('src/components/ui')
     assert.equal(await ui.locator('.ds-card').count(), 1)
     assert.match(await ui.locator('.ds-card-meta').textContent(), /^3 uses · 2 files$/)
-    assert.deepEqual(await ui.locator('.ds-chip').allTextContents(), ['outline ×1'])
+    assert.deepEqual(await ui.locator('.ds-provenance').allTextContents(), ['No preview'])
+    assert.deepEqual(await ui.locator('.ds-sub').evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-label'))), ['Actions'])
     assert.deepEqual(await board('@mui/material').locator('.ds-card-title').allTextContents(), ['Button', 'Tooltip'])
+    assert.deepEqual(await board('@mui/material').locator('.ds-sub-title').evaluateAll(nodes => nodes.map(node => node.firstChild.textContent)),
+      ['Actions', 'Overlays & Containers'])
     const tokens = board('tokens.css')
-    assert.deepEqual(await tokens.locator('.ds-category-title').allTextContents(), ['Colors', 'Font families', 'Text styles', 'Spacing'])
-    assert.equal(await tokens.locator('.ds-color, .ds-ramp-step').count(), 7)
+    assert.deepEqual(await tokens.locator('.ds-sub').evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-label'))), ['Colors', 'Typography', 'Spacing'])
+    assert.equal(await tokens.locator('.ds-semantic-pill, .ds-ramp-step, .ds-chart-swatch').count(), 7)
     assert.equal(await tokens.locator('.ds-family-sample, .ds-type-sample').count(), 2)
     assert.equal(await tokens.locator('.ds-space-bar').evaluate(node => node.style.width), '16px')
     assert.deepEqual(await board('Possible hand-built').locator('.ds-card-title').allTextContents(), ['<button>', 'div (clickable)'])
@@ -152,7 +155,7 @@ test('Design System Sheet groups live sources, filters to lookalikes, and arrang
   } finally { await h.close() }
 })
 
-test('Canvas view pans and zooms like the workspace, Grid view scrolls, and Colors group by role', async t => {
+test('Canvas view pans and zooms like the workspace, Grid view scrolls, and Colors map base colors to semantic tokens', async t => {
   const api = await designSystemFixture(t)
   const { h, sheet, board } = await openSheet(api)
   try {
@@ -163,16 +166,20 @@ test('Canvas view pans and zooms like the workspace, Grid view scrolls, and Colo
     assert.equal(await sheet.getByRole('button', { name: 'Canvas view' }).getAttribute('aria-pressed'), 'true')
     assert.equal(await sheet.getByRole('slider', { name: 'Grid columns' }).isVisible(), false)
 
-    // Colors fill the board as role groups of swatches, with base ramps as one strip each.
-    const colors = board('tokens.css').locator('.ds-colors')
-    const groups = await colors.locator('.ds-color-group').evaluateAll(nodes => nodes.map(node =>
-      [node.dataset.role, [...node.querySelectorAll('.ds-color-name, .ds-ramp-name')].map(name => name.textContent)]))
-    assert.deepEqual(groups, [['Surfaces & Text', ['muted']], ['Brand & Actions', ['brand', 'primary']],
-      ['Borders & Inputs', ['border']], ['Charts', ['chart-1']], ['Ramps', ['zinc']]])
+    // Colors: base ramps as strips, a Base color → Semantic tokens card, and the chart palette, left to right.
+    const colors = board('tokens.css').locator('.ds-sub[aria-label="Colors"]')
+    assert.deepEqual(await colors.locator('.ds-color-card-title').allTextContents(), ['Base ramps', 'Light', 'Chart palette'])
+    assert.deepEqual(await colors.locator('.ds-ramp-name').allTextContents(), ['zinc'])
     assert.deepEqual(await colors.locator('.ds-ramp-label').allTextContents(), ['50', '900'])
-    const brand = await colors.locator('[data-role="Brand & Actions"] .ds-color').evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect()))
-    assert.ok(Math.abs(brand[0].top - brand[1].top) < 1 && brand[1].left > brand[0].right, 'Swatches share a row')
-    assert.ok((await colors.boundingBox()).width >= 700, 'Colors are not a skinny list')
+    const light = colors.locator('.ds-semantic-card')
+    assert.deepEqual(await light.locator('.ds-color-head span').allTextContents(), ['Base color', 'Semantic tokens'])
+    assert.deepEqual(await light.locator('.ds-color-row').evaluateAll(rows => rows.map(row =>
+      [row.querySelector('.ds-base-name').textContent, [...row.querySelectorAll('.ds-semantic-pill')].map(pill => pill.textContent)])),
+    [['#e5e7eb', ['border']], ['#2456d6', ['brand']], ['#f1f5f9', ['muted']], ['#111827', ['primary']]])
+    assert.deepEqual(await colors.locator('.ds-chart-name').allTextContents(), ['chart-1'])
+    const [ramps, semantic] = await colors.locator('.ds-color-card').evaluateAll(cards => cards.map(card => card.getBoundingClientRect()))
+    assert.ok(Math.abs(ramps.top - semantic.top) < 1 && semantic.left > ramps.right, 'Foundation cards flow left to right')
+    assert.equal(await colors.getByText(/→|×\d/).count(), 0, 'No fork arrows or count badges')
 
     // Canvas view: wheel pans, Control-wheel zooms at the pointer, the shared Inspector zoom readout follows, zooms down to 1%, and Fit resets.
     const plane = sheet.locator('.ds-boards')
@@ -262,12 +269,13 @@ test('section and card verdicts and Feedback notes persist through the design-sy
     await reveal(mui)
     await mui.getByRole('button', { name: 'Verdict for Button: Set verdict' }).click()
     await sheet.getByRole('menuitemradio', { name: 'Phase out', exact: true }).click()
-    await mui.getByRole('button', { name: 'Replacement for Button: none' }).click()
-    await sheet.getByRole('menuitemradio', { name: 'src/components/ui Button' }).click()
-    await mui.getByRole('button', { name: 'Replacement for Button: src/components/ui Button' }).waitFor()
-
+    // The replacement is chosen in the Feedback tab beside the verdict; the canvas frame keeps its size.
     await mui.getByRole('button', { name: 'Open feedback for Button' }).click()
     assert.equal(await h.host.locator('#feedback-tab').getAttribute('aria-selected'), 'true')
+    await h.page.getByRole('button', { name: 'Replacement for Button: none' }).click()
+    await h.page.getByRole('menuitemradio', { name: 'src/components/ui Button' }).click()
+    await h.page.getByRole('button', { name: 'Replacement for Button: src/components/ui Button' }).waitFor()
+    assert.equal(await mui.locator('.ds-replace').count(), 0)
     const note = h.page.getByRole('textbox', { name: 'Feedback for Button · @mui/material' })
     await note.fill('Raw MUI Button should move to the shared Button.')
     await h.page.getByRole('button', { name: 'Send', exact: true }).click()
@@ -280,8 +288,8 @@ test('section and card verdicts and Feedback notes persist through the design-sy
     ;({ h, sheet, board } = await openSheet(api))
     await board('Third-party').getByRole('button', { name: 'Section verdict for Third-party: Phase out · whole section' }).waitFor()
     await board('@mui/material').getByRole('button', { name: 'Verdict for Button: Phase out' }).waitFor()
-    assert.match(await board('@mui/material').locator('.ds-replace').textContent(), /Replace with src\/components\/ui Button/)
     await board('@mui/material').getByRole('button', { name: 'Open feedback for Button' }).click()
+    await h.page.getByRole('button', { name: 'Replacement for Button: src/components/ui Button' }).waitFor()
     await h.page.getByRole('log', { name: 'Feedback on Button · @mui/material' })
       .getByText('Raw MUI Button should move to the shared Button.').waitFor()
   } finally { await h.close() }
@@ -361,22 +369,26 @@ test('Typography is a specimen sheet, same-file sub-parts form one family card, 
     assert.deepEqual((await ui.locator('.ds-card-title').allTextContents()).sort(), ['Button', 'Card', 'Form', 'Select'])
     const card = ui.locator('[data-family="src/components/ui/card.tsx"]')
     assert.equal(await card.locator('.ds-card-meta').textContent(), '5 uses · 1 file · 5 parts')
-    const parts = await card.getByRole('group', { name: 'Card parts' }).getByRole('button').allTextContents()
+    const parts = await card.getByRole('group', { name: 'Card parts' }).locator('.ds-part-name').allTextContents()
     assert.equal(parts[0], 'Card')
     assert.deepEqual(parts.slice(1).sort(), ['CardContent', 'CardDescription', 'CardHeader', 'CardTitle'])
     assert.equal(await ui.locator('[data-family="src/components/ui/form.tsx"] .ds-part').count(), 6)
-    // Select has no story: its family falls back to the variant chips in use.
+    // Select has no story: a clean No preview frame with clickable part pills and their use counts.
     const select = ui.locator('[data-family="src/components/ui/select.tsx"]')
     assert.equal(await select.locator('.ds-preview').count(), 0)
-    assert.deepEqual(await select.locator('.ds-chip').allTextContents(), ['sm ×1'])
+    assert.equal(await select.locator('.ds-provenance').textContent(), 'No preview')
+    assert.equal(await select.getByRole('button', { name: 'Show uses of SelectTrigger' }).locator('.ds-part-count').textContent(), '1')
 
-    // Button and the Card family show lazy Storybook story frames.
+    // Button and the Card family show lazy Storybook story frames; Grid view brings them into view to load.
+    await sheet.getByRole('button', { name: 'Grid view' }).click()
     const buttonFrame = ui.locator('.ds-card:not([data-family]) .ds-preview-iframe')
     assert.equal(await buttonFrame.getAttribute('src'), storybook + '/iframe.html?id=ui-button--primary&viewMode=story')
     assert.equal(await buttonFrame.getAttribute('loading'), 'lazy')
     assert.equal(await buttonFrame.contentFrame().locator('#story').textContent(), 'ui-button--primary')
+    await card.scrollIntoViewIfNeeded()
     assert.equal(await card.locator('.ds-preview-iframe').contentFrame().locator('#story').textContent(), 'ui-card--default')
-    assert.match(await card.locator('.ds-preview-caption').textContent(), /^Storybook · Default$/)
+    assert.equal(await card.locator('.ds-provenance').textContent(), 'Storybook')
+    assert.equal(await card.locator('.ds-preview-caption').textContent(), 'Default')
 
     // Selecting another card rebuilds the boards without reloading the live preview.
     const frame = await (await buttonFrame.elementHandle()).contentFrame()
@@ -388,8 +400,10 @@ test('Typography is a specimen sheet, same-file sub-parts form one family card, 
     // A sub-part keeps its own ID: it opens its own Uses list and verdict.
     await card.getByRole('button', { name: 'Show uses of CardTitle' }).click()
     assert.deepEqual(await sidebar.getByRole('list', { name: 'Uses of CardTitle' }).locator('li').allTextContents(), ['pages/Home.tsx:5'])
-    await ui.getByRole('button', { name: 'Verdict for CardTitle: Set verdict' }).click()
-    await sheet.getByRole('menuitemradio', { name: 'Use', exact: true }).click()
+    // Searching or drilling into a part keeps the Card family identity; the part's own verdict is in Feedback.
+    assert.equal(await ui.locator('.ds-card-title').allTextContents().then(titles => titles.join()), 'Card')
+    await h.page.getByRole('button', { name: 'Verdict for CardTitle: Set verdict' }).click()
+    await h.page.getByRole('menuitemradio', { name: 'Use', exact: true }).click()
     await sidebar.getByRole('button', { name: 'Back', exact: true }).click()
     await card.locator('.ds-part[data-bucket="use"]', { hasText: 'CardTitle' }).waitFor()
     assert.equal(await card.getByRole('button', { name: 'Verdict for Card: Set verdict' }).count(), 1, 'The family verdict stays with Card')
@@ -445,12 +459,142 @@ test('--source mode serves live Vite specimens of the real components inside the
       const [solid, danger, outline] = [await fill('default'), await fill('variant=destructive'), await fill('variant=outline')]
       assert.notEqual(solid, 'rgba(0, 0, 0, 0)', 'The app CSS styles the default Button')
       assert.equal(new Set([solid, danger, outline]).size, 3, 'Each variant renders with its own real styling')
+      assert.equal(await specimen.locator('[data-li-specimen-case="variant=destructive · disabled"] button').evaluate(node => node.disabled), true)
+      assert.equal(await specimen.locator('[data-li-specimen-strip="size"] [data-li-specimen-case]').count(), 3)
+      // The frame measures itself: taller than the old 360px clamp, exactly its content, no inner scrollbar.
+      const frame = button.locator('.ds-preview-iframe')
+      await button.locator('.ds-preview-iframe[data-measured]').waitFor()
+      const content = await specimen.locator('main').evaluate(node => [Math.ceil(node.getBoundingClientRect().height), innerHeight, document.documentElement.scrollHeight])
+      assert.ok(content[0] > 360, 'The Button grid is not clamped')
+      assert.equal(content[1], content[0], 'The frame is exactly as tall as its content')
+      assert.ok(content[2] <= content[1], 'No inner scrollbar')
+      assert.equal(await frame.evaluate(node => node.style.height), content[0] + 'px')
+
+      // Card composes its standard shape as one real Card instead of overlapping standalone parts.
       const card = ui.locator('[data-family="src/components/ui/card.tsx"]')
       await card.scrollIntoViewIfNeeded()
       const parts = card.locator('.ds-preview-iframe').contentFrame()
-      const cardTitle = parts.locator('[data-li-specimen-case="CardTitle"] [data-li-specimen-body]')
-      assert.equal(await cardTitle.textContent(), 'CardTitle', 'Each family part renders from the app source')
-      assert.ok(await cardTitle.isVisible())
-      assert.match(await card.locator('.ds-preview-caption').textContent(), /^Live · Vite · parts$/)
+      const composed = parts.locator('[data-li-specimen-composed="Card"]')
+      await composed.waitFor({ timeout: 30000 })
+      assert.equal(await composed.locator('[data-slot="card-title"]').textContent(), 'Card title')
+      const [header, content2] = await Promise.all(['card-header', 'card-content'].map(slot => composed.locator('[data-slot="' + slot + '"]').boundingBox()))
+      assert.ok(header.y + header.height <= content2.y + 1, 'Card header and content do not overlap')
+      assert.equal(await card.locator('.ds-provenance').textContent(), 'Vite live')
+
+      // Select composes a closed trigger; a separator never receives name text.
+      const select = ui.locator('[data-family="src/components/ui/select.tsx"]')
+      await select.scrollIntoViewIfNeeded()
+      const selectSpecimen = select.locator('.ds-preview-iframe').contentFrame()
+      await selectSpecimen.locator('[data-li-specimen-composed="Select"]').waitFor({ timeout: 30000 })
+      assert.equal(await selectSpecimen.getByText('SelectSeparator').count(), 0)
+
+      // Parts that need a parent fall back to a clean No preview frame: no "Requires parent context" boxes.
+      const form = ui.locator('[data-family="src/components/ui/form.tsx"]')
+      await form.scrollIntoViewIfNeeded()
+      await ui.locator('[data-family="src/components/ui/form.tsx"][data-preview="none"]').waitFor({ timeout: 30000 })
+      assert.equal(await form.locator('.ds-provenance').textContent(), 'No preview')
+      assert.equal(await form.locator('.ds-preview').isVisible(), false)
+      assert.equal(await form.getByRole('button', { name: 'Show uses of FormControl' }).count(), 1)
+      assert.equal(await sheet.getByText('Requires parent context').count(), 0)
+
+      // A small specimen shrinks below the initial frame height.
+      const input = ui.locator('.ds-card:not([data-family])', { has: h.page.getByRole('button', { name: 'Open feedback for Input', exact: true }) })
+      await input.scrollIntoViewIfNeeded()
+      await input.locator('.ds-preview-iframe[data-measured]').waitFor({ timeout: 30000 })
+      assert.ok(await input.locator('.ds-preview-iframe').evaluate(node => node.offsetHeight) < 120)
     } finally { await h.close() }
   })
+
+test('Variables mode splits sources from a Layers tree that reveals frames; light and dark colors, icon grids and verdicts keep positions', async t => {
+  const { dir, save } = await tempDir(t)
+  await save('app/package.json', '{"dependencies":{"tailwindcss":"^4.0.0"}}')
+  await save('app/theme.css', `@import "tailwindcss";
+    :root { --background: #ffffff; --card: #ffffff; --foreground: #111827; --border: #e5e7eb; }
+    .dark { --background: #111827; --card: #1f2937; --foreground: #ffffff; --border: #374151; }
+    @theme inline { --color-background: var(--background); --color-card: var(--card); --color-foreground: var(--foreground); --color-border: var(--border); }`)
+  await save('app/src/components/ui/button.tsx', 'export const Button = props => <button {...props} />')
+  await save('app/pages/Home.tsx', `import { Button } from '../src/components/ui/button'
+    import { Button as MuiButton, Tooltip, Dialog } from '@mui/material'
+    import { Check, X } from 'lucide-react'
+    export const Home = () => <><Button /><MuiButton /><Tooltip /><Dialog /><Check /><X /><Check /></>`)
+  await save('canvas/canvas-project.json', '{"version":1}')
+  const api = createReviewApi(join(dir, 'canvas'), async () => [], join(dir, 'app'))
+  const { h, sidebar, sheet, board } = await openSheet(api)
+  try {
+    // The same resizable divider as File mode, with its own remembered height.
+    const split = sidebar.getByRole('separator', { name: 'Resize Design system and Layers' })
+    const start = Number(await split.getAttribute('aria-valuenow'))
+    const box = await split.boundingBox()
+    await h.page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    await h.page.mouse.down()
+    await h.page.mouse.move(box.x + box.width / 2, box.y + 32, { steps: 4 })
+    await h.page.mouse.up()
+    assert.equal(Number(await split.getAttribute('aria-valuenow')), start + 32)
+    assert.equal(await h.page.evaluate(() => sessionStorage.getItem('inspectorDesignSystemSourcesHeight')), String(start + 32))
+    await split.press('ArrowUp')
+    assert.equal(Number(await split.getAttribute('aria-valuenow')), start + 24)
+
+    // Layers: boards → category sub-sections → families, with the workspace tree keyboard model.
+    const tree = sidebar.getByRole('tree', { name: 'Design system layers' })
+    const row = name => tree.getByRole('treeitem', { name, exact: true })
+    const line = name => row(name).locator('> .workspace-layer-line')
+    assert.deepEqual(await tree.locator('[aria-level="1"]').evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-label'))),
+      ['@mui/material', 'src/components/ui', 'theme.css', 'Icons'])
+    assert.deepEqual(await row('@mui/material').locator('[aria-level="2"]').evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-label'))),
+      ['Actions', 'Overlays & Containers'])
+    const overlays = row('@mui/material').getByRole('treeitem', { name: 'Overlays & Containers' })
+    await overlays.locator('> .workspace-layer-line').click()
+    await overlays.press('ArrowRight')
+    await overlays.press('ArrowDown')
+    const dialog = overlays.getByRole('treeitem', { name: 'Dialog' })
+    assert.equal(await dialog.evaluate(node => node.getRootNode().activeElement === node), true)
+    await dialog.press('Enter')
+    const frame = board('@mui/material').locator('.ds-frame', { has: h.page.getByRole('button', { name: 'Open feedback for Dialog', exact: true }) })
+    const stage = await sheet.locator('.ds-stage').boundingBox()
+    await h.page.waitForFunction(() => !document.querySelector('#design-system-sheet').shadowRoot.querySelector('.ds-boards[data-gliding]'))
+    const shown = await frame.boundingBox()
+    assert.ok(shown.x >= stage.x && shown.y >= stage.y && shown.x + shown.width <= stage.x + stage.width && shown.y + shown.height <= stage.y + stage.height,
+      'The chosen family is revealed on the canvas')
+    assert.equal(await dialog.evaluate(node => node.getRootNode().activeElement === node), true, 'Focus stays in the tree')
+    assert.equal(await dialog.getAttribute('aria-selected'), 'true')
+
+    // Grid mode scrolls to the chosen board instead of panning.
+    await sheet.getByRole('button', { name: 'Grid view' }).click()
+    await sheet.getByRole('button', { name: '1 column' }).click()
+    await line('theme.css').click()
+    await h.page.waitForFunction(() => document.querySelector('#design-system-sheet').shadowRoot.querySelector('.ds-stage').scrollTop > 0)
+    await sheet.getByRole('button', { name: 'Canvas view' }).click()
+
+    // Light and dark Base color → Semantic tokens cards: equal values share a row in light and split in dark.
+    const cards = board('theme.css').locator('.ds-semantic-card')
+    assert.deepEqual(await cards.locator('.ds-color-card-title').allTextContents(), ['Light', 'Dark'])
+    const rows = card => card.locator('.ds-color-row').evaluateAll(list => list.map(item => [...item.querySelectorAll('.ds-semantic-pill')].map(pill => pill.textContent)))
+    assert.deepEqual(await rows(cards.first()), [['background', 'card'], ['border'], ['foreground']])
+    assert.deepEqual((await rows(cards.last())).map(pills => pills.join()).sort(), ['background', 'border', 'card', 'foreground'])
+    const [lightBox, darkBox] = await cards.evaluateAll(list => list.map(card => card.getBoundingClientRect()))
+    assert.ok(Math.abs(lightBox.top - darkBox.top) < 1 && darkBox.left > lightBox.right, 'Light and Dark sit side by side')
+
+    // One dense Icon Grid per library; a tile opens its own verdict and Feedback.
+    const icons = board('Icons').locator('.ds-icon-grid')
+    assert.deepEqual(await icons.locator('.ds-category-title').allTextContents(), ['lucide-react'])
+    assert.deepEqual(await icons.locator('.ds-icon-name').allTextContents(), ['Check', 'X'])
+    await icons.getByRole('button', { name: 'Open feedback for Check, 2 uses' }).click()
+    await h.page.getByRole('button', { name: 'Verdict for Check: Set verdict' }).waitFor()
+    assert.equal(await icons.getByRole('button', { name: 'Show uses of Check' }).count(), 1)
+
+    // A verdict updates the frame in place: same positions for every frame and board.
+    const positions = () => sheet.locator('[data-frame-id]').evaluateAll(nodes => nodes.map(node => [node.dataset.frameId, node.offsetLeft, node.offsetTop, node.offsetWidth, node.offsetHeight]))
+    await row('@mui/material').getByRole('treeitem', { name: 'Actions' }).locator('> .workspace-layer-line').click()
+    await h.page.waitForFunction(() => !document.querySelector('#design-system-sheet').shadowRoot.querySelector('.ds-boards[data-gliding]'))
+    const before = await positions()
+    const mui = board('@mui/material')
+    await mui.getByRole('button', { name: 'Verdict for Button: Set verdict' }).click()
+    await sheet.getByRole('menuitemradio', { name: 'Phase out', exact: true }).click()
+    await mui.locator('.ds-frame[data-bucket="phase-out"]').waitFor()
+    assert.deepEqual(await positions(), before)
+
+    await sidebar.getByRole('button', { name: 'File', exact: true }).click()
+    assert.equal(await split.isVisible(), false)
+    assert.equal(await sidebar.getByRole('separator', { name: 'Resize Variants and Layers' }).isVisible(), true)
+  } finally { await h.close() }
+})

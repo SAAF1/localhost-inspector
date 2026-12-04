@@ -7,6 +7,7 @@ import { previewSpacing } from './spacing-preview.mjs'
 import './inventory-ui.mjs'
 import { createDesignSystemSheet } from './design-system-sheet.mjs'
 import { createScreenXRay, xrayHostId } from './screen-xray.mjs'
+import { createPaneSplit } from './sidebar-split.mjs'
 
 const ui = window.LocalhostInspector
 
@@ -33,45 +34,8 @@ export function connectSidebar({ data, dock, getFrame, selectedRoute, livePage, 
   header.append(name)
   const reviewPane = ui.element('div', 'workspace-variants')
   reviewPane.append(ui.element('h2', '', 'Variants'), reviewNavigation)
-  const split = ui.element('div', 'variant-split')
-  split.tabIndex = 0
-  split.setAttribute('role', 'separator')
-  split.setAttribute('aria-label', 'Resize Variants and Layers')
-  split.setAttribute('aria-orientation', 'horizontal')
-  let reviewHeight = 180
-  try { reviewHeight = Number(sessionStorage.getItem('inspectorVariantsHeight')) || reviewHeight } catch {}
-  function resizeReview(height, save = false) {
-    const minimum = Math.min(80, Math.floor(pane.clientHeight / 3))
-    const maximum = Math.max(minimum, pane.clientHeight - 180)
-    const next = Math.round(Math.max(minimum, Math.min(height, maximum)))
-    reviewPane.style.height = next + 'px'
-    split.setAttribute('aria-valuemin', String(minimum))
-    split.setAttribute('aria-valuemax', String(maximum))
-    split.setAttribute('aria-valuenow', String(next))
-    if (save) {
-      reviewHeight = next
-      try { sessionStorage.setItem('inspectorVariantsHeight', String(next)) } catch {}
-    }
-  }
-  let splitDragY = 0
-  let splitStartHeight = 0
-  split.onpointerdown = event => {
-    if (event.button !== 0) return
-    splitDragY = event.clientY
-    splitStartHeight = reviewPane.offsetHeight
-    split.setPointerCapture(event.pointerId)
-    split.focus({ preventScroll: true })
-    event.preventDefault()
-  }
-  split.onpointermove = event => {
-    if (split.hasPointerCapture(event.pointerId)) resizeReview(splitStartHeight + event.clientY - splitDragY, true)
-  }
-  split.onkeydown = event => {
-    if (!['ArrowDown', 'ArrowUp'].includes(event.key)) return
-    event.preventDefault()
-    resizeReview(reviewPane.offsetHeight + (event.key === 'ArrowDown' ? 8 : -8), true)
-  }
-  new ResizeObserver(() => { if (pane.clientHeight) resizeReview(reviewHeight) }).observe(pane)
+  const variantSplit = createPaneSplit(ui, { pane, top: reviewPane, label: 'Resize Variants and Layers', storageKey: 'inspectorVariantsHeight' })
+  const split = variantSplit.element
   let textStyleFormRequest = 0
   const recipeProperties = ['fontFamily', 'fontWeight', 'fontSize', 'lineHeight', 'letterSpacing']
   function openTextStyleForm(entry, anchor, onBack, onCreated, onDismiss) {
@@ -210,7 +174,10 @@ export function connectSidebar({ data, dock, getFrame, selectedRoute, livePage, 
     ? createDesignSystemSheet({ viewport: document.querySelector('#viewport'), dock, onClose: onCloseDesignSystem })
     : null
   pane.append(header, reviewPane, split, panel.element)
-  if (designSystem) pane.append(designSystem.sourceList)
+  // Variables mode keeps the same divider: Design system sources above, their Layers tree below.
+  const sourcesSplit = designSystem && createPaneSplit(ui, { pane, top: designSystem.sourceList,
+    label: 'Resize Design system and Layers', storageKey: 'inspectorDesignSystemSourcesHeight', defaultHeight: 240 })
+  if (designSystem) pane.append(designSystem.sourceList, sourcesSplit.element, designSystem.layersPanel)
   if (coverageFooter) pane.append(coverageFooter)
   const grip = ui.element('div', 'grip')
   grip.tabIndex = 0
@@ -396,14 +363,15 @@ export function connectSidebar({ data, dock, getFrame, selectedRoute, livePage, 
     const sheet = Boolean(designSystem) && view === 'Variables'
     panel.element.hidden = !open || sheet
     if (designSystem) {
-      designSystem.sourceList.hidden = !open || !sheet
+      designSystem.sourceList.hidden = sourcesSplit.element.hidden = designSystem.layersPanel.hidden = !open || !sheet
       if (coverageFooter) coverageFooter.hidden = sheet
       if (sheet) designSystem.open()
       else designSystem.close()
     }
     file.setAttribute('aria-pressed', String(view === 'File'))
     variables.setAttribute('aria-pressed', String(view === 'Variables'))
-    if (open && view === 'File') resizeReview(reviewHeight)
+    if (open && view === 'File') variantSplit.apply()
+    if (open && sheet) sourcesSplit.apply()
     if (open) {
       activeScope = pageScope()
       if (inventoryChanged) publish()

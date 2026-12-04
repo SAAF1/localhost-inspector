@@ -63,10 +63,12 @@ const assets = new Map([
   ['inventory-ui.mjs', ['inventory-ui.mjs', 'text/javascript']],
   ['workspace-sidebar.mjs', ['workspace-sidebar.mjs', 'text/javascript']],
   ...['design-system-sheet', 'design-system-cards', 'design-system-colors', 'design-system-canvas', 'design-system-filter', 'design-system-feedback', 'design-system-sources',
-    'design-system-typography', 'design-system-families'].map(name =>
+    'design-system-typography', 'design-system-families', 'design-system-boards', 'design-system-model', 'design-system-frames',
+    'design-system-shelves', 'design-system-layers', 'sidebar-split'].map(name =>
     [name + '.mjs', [name + '.mjs', 'text/javascript']]),
   ['design-system-sheet.css', ['design-system-sheet.css', 'text/css']],
   ['design-system-panels.css', ['design-system-panels.css', 'text/css']],
+  ['design-system-foundations.css', ['design-system-foundations.css', 'text/css']],
   ['workspace-coverage.mjs', ['workspace-coverage.mjs', 'text/javascript']],
   ['workspace-layers.mjs', ['workspace-layers.mjs', 'text/javascript']],
   ['workspace-layer-flows.mjs', ['workspace-layer-flows.mjs', 'text/javascript']],
